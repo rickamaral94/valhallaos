@@ -1,8 +1,9 @@
 package org.valhallaos.launcher.ui
 
 import android.view.KeyEvent
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -29,6 +30,8 @@ import org.valhallaos.launcher.ui.theme.ValhallaColors
 class GamepadRouter {
     var onPreviousSection: () -> Unit = {}
     var onNextSection: () -> Unit = {}
+    var onOptions: () -> Unit = {}
+    var onSearch: () -> Unit = {}
 
     /** Returns true when consumed; [dispatch] forwards a translated event. */
     fun route(event: KeyEvent, onBack: () -> Unit, dispatch: (KeyEvent) -> Boolean): Boolean {
@@ -36,10 +39,12 @@ class GamepadRouter {
         when (event.keyCode) {
             KeyEvent.KEYCODE_BUTTON_L1 -> if (firstDown) onPreviousSection()
             KeyEvent.KEYCODE_BUTTON_R1 -> if (firstDown) onNextSection()
+            KeyEvent.KEYCODE_BUTTON_X -> if (firstDown) onOptions()
+            KeyEvent.KEYCODE_BUTTON_Y -> if (firstDown) onSearch()
             KeyEvent.KEYCODE_BUTTON_B ->
                 if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) onBack()
-            // Repeats are dropped: holding A to open a game's page must not
-            // also press "Jogar" on that page.
+            // Repeats are dropped: holding A to open a page must not
+            // also press the first button of that page.
             KeyEvent.KEYCODE_BUTTON_A -> if (event.repeatCount == 0) {
                 return dispatch(
                     KeyEvent(
@@ -68,15 +73,23 @@ fun Modifier.focusRing(interactionSource: InteractionSource, shape: Shape): Modi
 
 /**
  * Makes a card a single focus stop with a ring, confirmed by touch or A.
- * [focusRequester] must precede [clickable], the node that takes the focus.
+ * [onLongPress] is the touch counterpart of X.
+ * [focusRequester] must precede the clickable, the node that takes the focus.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Modifier.gamepadCard(
     onConfirm: () -> Unit,
+    onLongPress: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
 ): Modifier {
     val interactionSource = remember { MutableInteractionSource() }
     return focusRing(interactionSource, RoundedCornerShape(12.dp))
         .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-        .clickable(interactionSource = interactionSource, indication = null) { onConfirm() }
+        .combinedClickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onLongClick = onLongPress,
+            onClick = onConfirm,
+        )
 }

@@ -1,23 +1,24 @@
 package org.valhallaos.launcher
 
+import android.app.Activity
+import android.content.Intent
 import android.view.InputDevice
 import android.view.KeyEvent
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onFirst
-import androidx.test.platform.app.InstrumentationRegistry
+import androidx.compose.ui.test.performTextInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -29,15 +30,16 @@ import org.robolectric.annotation.Config
 class GamepadNavigationTest {
 
     @get:Rule(order = 0)
-    val controllerMode = object : ExternalResource() {
-        override fun before() = InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
-    }
+    val device = FakeDevice(withGames = false)
 
     @get:Rule(order = 1)
     val rule = createAndroidComposeRule<MainActivity>()
 
-    @Before
-    fun firstScreenReady() = rule.waitForIdle()
+    /** Waits for the library's background work as well as for Compose. */
+    private fun settle(done: () -> Boolean) = rule.waitUntil(5_000) {
+        rule.waitForIdle()
+        done()
+    }
 
     private fun send(action: Int, code: Int, repeat: Int = 0) {
         rule.runOnUiThread {
@@ -56,51 +58,136 @@ class GamepadNavigationTest {
     private fun shows(text: String) =
         rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
 
+    private fun focusedText(): String =
+        rule.onAllNodes(isFocused()).fetchSemanticsNodes().joinToString { it.config.toString() }
+
     private fun assertFocused(text: String) {
+        try {
+            settle { focusedText().contains(text) }
+        } catch (e: ComposeTimeoutException) {
+            throw AssertionError("focus should be on '$text' but is on: ${focusedText()}")
+        }
         assertEquals("exactly one focused item", 1, rule.onAllNodes(isFocused()).fetchSemanticsNodes().size)
         rule.onNode(isFocused()).assertIsDisplayed()
-        rule.onAllNodes(hasClickAction() and hasText(text, substring = true)).onFirst().assertExists()
-        val label = rule.onNode(isFocused()).fetchSemanticsNode().config.toString()
-        assertTrue("focus on '$text' but was $label", label.contains(text))
     }
 
-    @Test
-    fun startsFocusedAndEveryPageKeepsFocus() {
-        assertFocused("Abrir")
+    /** From an empty library to six games, using the real folder picker flow. */
+    private fun addRoms() {
+        assertFocused("Adicionar jogos")
         press(KeyEvent.KEYCODE_BUTTON_A)
-        assertFocused("Jogar / Abrir")
+        assertFocused("Adicionar pasta")
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        val picker = shadowOf(rule.activity).nextStartedActivityForResult
+        assertEquals(Intent.ACTION_OPEN_DOCUMENT_TREE, picker.intent.action)
+        rule.runOnUiThread {
+            shadowOf(rule.activity).receiveResult(picker.intent, Activity.RESULT_OK, Intent().setData(FakeStorage.ROMS))
+        }
+        settle { shows("6 jogos de console") }
         press(KeyEvent.KEYCODE_BUTTON_B)
-        assertFocused("Abrir")
+        assertFocused("Chrono Trigger")
+    }
+
+    private fun startedPackage() = shadowOf(rule.activity).nextStartedActivity?.component?.packageName
+
+    @Test
+    fun everyPageStartsFocusedAndBGoesBack() {
+        addRoms()
+        press(KeyEvent.KEYCODE_BUTTON_X)
+        assertFocused("Jogar")
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        assertFocused("Chrono Trigger")
         press(KeyEvent.KEYCODE_BUTTON_R1)
-        assertTrue(shows("Aplicativos Android completos"))
-        assertFocused("Balanceado")
-        press(KeyEvent.KEYCODE_BUTTON_L1)
-        assertFocused("Abrir")
+        assertFocused("Configurações")
+        press(KeyEvent.KEYCODE_BUTTON_R1)
+        assertFocused("Adicionar pasta")
+        press(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_L1)
+        assertFocused("Chrono Trigger")
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        assertFalse(rule.activity.isFinishing)
     }
 
     @Test
-    fun backReturnsToTheSameCard() {
-        press(KeyEvent.KEYCODE_DPAD_DOWN) // the card centred under the hero
-        assertFocused("Tears of the Kingdom")
-        press(KeyEvent.KEYCODE_DPAD_RIGHT) // one press, one card
-        assertFocused("Crônicas da Maré")
-        press(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B)
-        assertFocused("Crônicas da Maré")
+    fun aPlaysAtOnceAndTheGameBecomesContinuar() {
+        addRoms()
+        repeat(4) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        assertFocused("Okami")
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals("xyz.aethersx2.android", startedPackage())
+        settle { shows("Continuar jogando") }
+        assertFocused("Okami")
     }
 
     @Test
-    fun holdingAOnlyOpensThePage() {
-        send(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_A)
-        send(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_A)
+    fun missingEmulatorIsExplainedAndNothingOpens() {
+        addRoms()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertFocused("Hades")
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertTrue(shows("Falta um emulador de Nintendo Switch"))
+        assertNull(startedPackage())
+        assertFalse(shows("Continuar jogando"))
+    }
+
+    @Test
+    fun xOpensOptionsAndBReturnsToTheSameCard() {
+        addRoms()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertFocused("Lumines")
+        press(KeyEvent.KEYCODE_BUTTON_X)
+        assertFocused("Jogar")
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_BUTTON_A)
+        assertFocused("★ Favorito")
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        assertFocused("★ Lumines")
+    }
+
+    @Test
+    fun scrolledListsStillStartFocusedAndXForgetsOldPages() {
+        addRoms()
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertFocused("Shadow of the Colossus")
+        press(KeyEvent.KEYCODE_BUTTON_R1)
+        assertFocused("Configurações")
+        press(KeyEvent.KEYCODE_BUTTON_R1)
+        assertFocused("Adicionar pasta")
+        press(KeyEvent.KEYCODE_BUTTON_X) // nothing here has options
+        assertFocused("Adicionar pasta")
+        press(KeyEvent.KEYCODE_BUTTON_R1)
+        assertFocused("Chrono Trigger")
+        press(KeyEvent.KEYCODE_BUTTON_X)
+        settle { shows("Super Nintendo") && shows("Favoritar") }
+    }
+
+    @Test
+    fun ySearchesWithoutAccentsAndPlays() {
+        addRoms()
+        press(KeyEvent.KEYCODE_BUTTON_Y)
+        assertFocused("Buscar jogo")
+        rule.onNode(isFocused()).performTextInput("configuracoes")
+        settle { shows("Configurações") }
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertFocused("Configurações")
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals("com.android.settings", startedPackage())
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        assertFocused("Chrono Trigger")
+    }
+
+    @Test
+    fun holdingADoesNotPressTheNextPage() {
+        assertFocused("Adicionar jogos")
+        press(KeyEvent.KEYCODE_BUTTON_A)
         repeat(3) { send(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_A, repeat = it + 1) }
-        send(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_A)
-        assertFocused("Jogar / Abrir")
-        assertFalse(shows("não está instalado/launchable"))
+        assertFocused("Adicionar pasta")
+        assertNull(shadowOf(rule.activity).nextStartedActivityForResult)
     }
 
     @Test
     fun ultraIsReachableWithTheControllerOnly() {
-        press(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_DOWN)
+        addRoms()
+        press(KeyEvent.KEYCODE_BUTTON_X)
+        assertFocused("Jogar")
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
         repeat(3) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
         assertFocused("Ultra Performance")
         press(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_DOWN)
@@ -108,13 +195,6 @@ class GamepadNavigationTest {
         press(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_DOWN)
         assertFocused("Aplicar Ultra Performance")
         press(KeyEvent.KEYCODE_BUTTON_A)
-        assertTrue(shows("Aceito pelo supervisor"))
-    }
-
-    @Test
-    fun backOnHomeDoesNotCloseTheLauncher() {
-        press(KeyEvent.KEYCODE_BUTTON_B)
-        assertFalse(rule.activity.isFinishing)
-        assertFocused("Abrir")
+        assertTrue(shows("nada mudou no aparelho"))
     }
 }

@@ -1,35 +1,34 @@
 package org.valhallaos.launcher.ui
 
+import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -41,59 +40,56 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import java.util.Date
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.valhallaos.launcher.data.InstalledAppsRepository
-import org.valhallaos.launcher.data.SampleLibrary
-import org.valhallaos.launcher.model.AppEntry
-import org.valhallaos.launcher.model.GameEntry
+import org.valhallaos.launcher.data.GameLauncher
+import org.valhallaos.launcher.data.Library
+import org.valhallaos.launcher.model.LibraryItem
 import org.valhallaos.launcher.model.PowerProfile
 import org.valhallaos.launcher.supervisor.SupervisorClient
 import org.valhallaos.launcher.supervisor.SupervisorRequest
 import org.valhallaos.launcher.supervisor.SupervisorResult
 import org.valhallaos.launcher.supervisor.SupervisorState
-import org.valhallaos.launcher.supervisor.UltraGate
 import org.valhallaos.launcher.ui.theme.ValhallaColors
 
-enum class Section(val label: String) { GAMES("Jogos"), APPS("Aplicativos") }
-
-/** Unified detail target for a game or an app. */
-private data class DetailTarget(
-    val title: String,
-    val packageName: String?,
-    val profile: PowerProfile,
-    val refreshHz: Int,
-    val subtitle: String,
-    val notes: String?,
-)
+enum class Section(val label: String) { GAMES("Jogos"), APPS("Aplicativos"), SETTINGS("Ajustes") }
 
 /**
- * SteamOS-like shell: top status bar, left icon rail, Jogos home (hero +
- * library row), Aplicativos categories, and a per-item detail screen with
- * mode controls that only *request* changes from the supervisor.
+ * Console shell: top status bar, section rail and the library. A plays, X
+ * opens an item's options, Y searches, B goes back. Power modes are only
+ * *requested* from the supervisor.
  */
 @Composable
-fun ValhallaLauncherApp(supervisor: SupervisorClient, gamepad: GamepadRouter = remember { GamepadRouter() }) {
+fun ValhallaLauncherApp(
+    supervisor: SupervisorClient,
+    library: Library,
+    gamepad: GamepadRouter = remember { GamepadRouter() },
+) {
     val context = LocalContext.current
-    val installedApps = remember { InstalledAppsRepository(context) }
+    val launcher = remember { GameLauncher(context) }
     val scope = rememberCoroutineScope()
     // Attached to one item of whichever page is showing: the item to start on.
     val pageFocus = remember { FocusRequester() }
-    val libraryScroll = rememberLazyListState()
+    val gamesGrid = rememberLazyGridState()
+    val appsGrid = rememberLazyGridState()
 
     var section by remember { mutableStateOf(Section.GAMES) }
-    var detail by remember { mutableStateOf<DetailTarget?>(null) }
+    var filter by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf<String?>(null) } // non-null: searching
+    var detailId by remember { mutableStateOf<String?>(null) }
+    var focused by remember { mutableStateOf<Pair<LibraryItem, String>?>(null) }
+    var returnTo by remember { mutableStateOf<String?>(null) } // card that gets the focus on B
     var supervisorState by remember { mutableStateOf<SupervisorState?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
-    var lastOpened by remember { mutableStateOf<String?>(null) } // focus returns here on B
+    val detail = detailId?.let(library::find)
 
     LaunchedEffect(Unit) {
         when (val result = supervisor.request(SupervisorRequest.QueryState)) {
@@ -101,25 +97,100 @@ fun ValhallaLauncherApp(supervisor: SupervisorClient, gamepad: GamepadRouter = r
             is SupervisorResult.Denied -> message = result.reason
         }
     }
+    LaunchedEffect(message) {
+        if (message != null) {
+            delay(MESSAGE_MS)
+            message = null
+        }
+    }
 
     fun showSection(target: Section) {
         section = target
-        detail = null
-        lastOpened = null
+        detailId = null
+        query = null
+        returnTo = null
+        focused = null // cards leaving the screen do not report losing focus
     }
 
+    fun openOptions(item: LibraryItem, card: String) {
+        returnTo = card
+        detailId = item.id
+    }
+
+    fun play(item: LibraryItem, card: String) {
+        returnTo = card
+        val problem = launcher.launch(item, library.preferredEmulator(item.system))
+        message = problem
+        if (problem == null && item.isGame) library.markPlayed(item)
+    }
+
+    val actions = ItemActions(
+        onPlay = ::play,
+        onOptions = ::openOptions,
+        onFocus = { item, card, hasFocus ->
+            if (hasFocus) focused = item to card else if (focused?.second == card) focused = null
+        },
+    )
+
     SideEffect {
-        gamepad.onPreviousSection = { showSection(Section.GAMES) }
-        gamepad.onNextSection = { showSection(Section.APPS) }
+        val sections = Section.entries
+        gamepad.onPreviousSection = { showSection(sections[(section.ordinal + sections.size - 1) % sections.size]) }
+        gamepad.onNextSection = { showSection(sections[(section.ordinal + 1) % sections.size]) }
+        gamepad.onOptions = { if (detail == null) focused?.let { (item, card) -> openOptions(item, card) } }
+        gamepad.onSearch = {
+            if (query == null) {
+                detailId = null
+                returnTo = null
+                focused = null
+                query = ""
+            }
+        }
     }
     // Always enabled: on a home screen, B at the root must not close it.
     BackHandler {
-        if (detail != null) detail = null else showSection(Section.GAMES)
+        when {
+            detailId != null -> detailId = null
+            query != null -> {
+                query = null
+                returnTo = null
+                focused = null
+            }
+            section != Section.GAMES -> showSection(Section.GAMES)
+            else -> filter = null
+        }
     }
 
-    // Lazy rows create their cards during layout, a frame or more later;
+    fun rescan() {
+        scope.launch { message = library.rescan() }
+    }
+    val pickRoms = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            library.addFolder(uri)
+            rescan()
+        }
+    }
+    val pickArt = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            library.chooseArtFolder(uri)
+            rescan()
+        }
+    }
+    val pickCover = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) detail?.let { library.setCover(it, uri) }
+    }
+    fun <T> pick(request: ActivityResultLauncher<T>, input: T) = try {
+        request.launch(input)
+    } catch (e: ActivityNotFoundException) {
+        message = "O seletor de arquivos do Android não está disponível."
+    }
+
+    // Lazy grids create their cards during layout, a frame or more later;
     // requestFocus() throws until the card exists.
     suspend fun focusPage() {
+        if (returnTo == null) { // starting on the first item, so it must be on screen
+            gamesGrid.requestScrollToItem(0)
+            appsGrid.requestScrollToItem(0)
+        }
         for (attempt in 1..10) {
             withFrameNanos { }
             if (runCatching { pageFocus.requestFocus() }.isSuccess) break
@@ -128,7 +199,7 @@ fun ValhallaLauncherApp(supervisor: SupervisorClient, gamepad: GamepadRouter = r
 
     // Each page change removes the focused card: without this the controller
     // would have nothing selected.
-    LaunchedEffect(section, detail) { focusPage() }
+    LaunchedEffect(section, detail?.id, query != null, library.loaded, library.games.isEmpty()) { focusPage() }
 
     // From touch back to the controller. Never steal a focus the D-pad press
     // itself has just placed.
@@ -136,26 +207,16 @@ fun ValhallaLauncherApp(supervisor: SupervisorClient, gamepad: GamepadRouter = r
     val inputMode = LocalInputModeManager.current.inputMode
     LaunchedEffect(inputMode) { if (!hasFocus) focusPage() }
 
-    fun applyResult(result: SupervisorResult) {
-        when (result) {
-            is SupervisorResult.Accepted -> {
-                supervisorState = result.state
-                message = if (supervisor.isSimulated) {
-                    "Aceito pelo supervisor (stub — nada foi aplicado no aparelho)."
-                } else {
-                    "Aceito pelo supervisor."
+    fun requestMode(item: LibraryItem, mode: PowerProfile, refreshHz: Int, ultraOptIn: Boolean) {
+        scope.launch {
+            val request = SupervisorRequest.ApplyProfile(item.packageName ?: item.id, mode, refreshHz, ultraOptIn)
+            message = when (val result = supervisor.request(request)) {
+                is SupervisorResult.Accepted -> {
+                    supervisorState = result.state
+                    if (supervisor.isSimulated) "Prévia aceita: nada mudou no aparelho." else "${mode.label} ativado."
                 }
+                is SupervisorResult.Denied -> "Negado: ${result.reason}"
             }
-            is SupervisorResult.Denied -> message = "Negado: ${result.reason}"
-        }
-    }
-
-    fun launch(target: DetailTarget) {
-        val intent = installedApps.launchIntent(target.packageName)
-        if (intent != null) {
-            context.startActivity(intent)
-        } else {
-            message = "\"${target.title}\" não está instalado/launchable neste aparelho."
         }
     }
 
@@ -163,57 +224,39 @@ fun ValhallaLauncherApp(supervisor: SupervisorClient, gamepad: GamepadRouter = r
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .safeDrawingPadding()
                 .onFocusChanged { hasFocus = it.hasFocus },
         ) {
-            TopBar(section = section, state = supervisorState, simulated = supervisor.isSimulated)
+            TopBar(supervisorState?.takeUnless { it.simulated })
             Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                Rail(
-                    section = section,
-                    onSelect = ::showSection,
-                )
+                Rail(section = section, onSelect = ::showSection)
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    val currentDetail = detail
+                    val search = query
                     when {
-                        currentDetail != null -> DetailScreen(
-                            target = currentDetail,
+                        detail != null -> DetailScreen(
+                            item = detail,
+                            favorite = detail.id in library.favorites,
                             pageFocus = pageFocus,
-                            installed = installedApps.isInstalled(currentDetail.packageName),
                             state = supervisorState,
                             simulated = supervisor.isSimulated,
-                            onLaunch = { launch(currentDetail) },
-                            onApplyMode = { mode, ultraOptIn ->
-                                scope.launch {
-                                    applyResult(
-                                        supervisor.request(
-                                            SupervisorRequest.ApplyProfile(
-                                                packageName = currentDetail.packageName ?: currentDetail.title,
-                                                profile = mode,
-                                                refreshHz = mode.refreshOrDefault(currentDetail.refreshHz),
-                                                ultraOptIn = ultraOptIn,
-                                            ),
-                                        ),
-                                    )
-                                }
-                            },
-                            onBack = { detail = null },
+                            onPlay = { play(detail, returnTo ?: detail.id) },
+                            onFavorite = { library.toggleFavorite(detail) },
+                            onCover = { pick(pickCover, arrayOf("image/*")) },
+                            onIsGame = { library.setIsGame(detail, it) },
+                            onApplyMode = { mode, hz, optIn -> requestMode(detail, mode, hz, optIn) },
                         )
+                        search != null -> SearchScreen(library, pageFocus, returnTo, search, { query = it }, actions)
                         section == Section.GAMES -> GamesHome(
-                            games = SampleLibrary.games,
-                            pageFocus = pageFocus,
-                            lastOpened = lastOpened,
-                            scroll = libraryScroll,
-                            onOpen = { game, card ->
-                                lastOpened = card
-                                detail = game.toDetailTarget()
-                            },
+                            library, filter, { filter = it }, gamesGrid, pageFocus, returnTo, actions,
+                            onSetup = { showSection(Section.SETTINGS) },
                         )
-                        else -> AppsHome(
-                            pageFocus = pageFocus,
-                            lastOpened = lastOpened,
-                            onOpen = { app ->
-                                lastOpened = app.id
-                                detail = app.toDetailTarget()
-                            },
+                        section == Section.APPS -> AppsHome(library, appsGrid, pageFocus, returnTo, actions)
+                        else -> SettingsScreen(
+                            library, launcher, pageFocus,
+                            onAddFolder = { pick(pickRoms, null) },
+                            onRemoveFolder = library::removeFolder,
+                            onArtFolder = { pick(pickArt, null) },
+                            onRescan = ::rescan,
                         )
                     }
                 }
@@ -230,29 +273,54 @@ fun ValhallaLauncherApp(supervisor: SupervisorClient, gamepad: GamepadRouter = r
     }
 }
 
+private const val MESSAGE_MS = 6_000L
+
 @Composable
-private fun TopBar(section: Section, state: SupervisorState?, simulated: Boolean) {
+private fun TopBar(state: SupervisorState?) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(ValhallaColors.Surface)
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .padding(horizontal = 24.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Valhalla OS", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
-        Spacer(Modifier.width(24.dp))
-        Text(section.label, color = ValhallaColors.Accent, fontWeight = FontWeight.SemiBold)
+        Text("Valhalla OS", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
         Spacer(Modifier.weight(1f))
-        val mock = if (simulated) " (MOCK)" else ""
-        val status = if (state == null) {
-            "supervisor: consultando…"
-        } else {
-            "${state.activeProfile.label} · ${state.refreshHz} Hz · " +
-                "bateria ${state.batteryPercent ?: "?"}% · " +
-                "${state.temperatureC?.toInt() ?: "?"} °C$mock"
-        }
-        Text(status, color = ValhallaColors.Muted)
+        val mode = state?.let { "${it.activeProfile.label} · ${it.refreshHz} Hz   " }.orEmpty()
+        Text(mode + deviceStatus(), color = ValhallaColors.Muted)
     }
+}
+
+/** Real battery and clock, updated by the system's own broadcasts. */
+@Composable
+private fun deviceStatus(): String {
+    val context = LocalContext.current
+    var battery by remember { mutableStateOf<String?>(null) }
+    var clock by remember { mutableStateOf("") }
+    DisposableEffect(context) {
+        fun tick() {
+            clock = DateFormat.getTimeFormat(context).format(Date())
+        }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) {
+                tick()
+                if (intent.action != Intent.ACTION_BATTERY_CHANGED) return
+                val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+                val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+                battery = if (level < 0) null else "${if (plugged) "⚡" else ""}${level * 100 / scale}%"
+            }
+        }
+        tick()
+        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED).apply {
+            addAction(Intent.ACTION_TIME_TICK)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    return listOfNotNull(battery, clock).joinToString("   ")
 }
 
 @Composable
@@ -288,306 +356,16 @@ private fun Rail(section: Section, onSelect: (Section) -> Unit) {
 }
 
 @Composable
-private fun GamesHome(
-    games: List<GameEntry>,
-    pageFocus: FocusRequester,
-    lastOpened: String?,
-    scroll: LazyListState,
-    onOpen: (GameEntry, card: String) -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        val hero = games.firstOrNull()
-        val startOnHero = games.none { it.id == lastOpened }
-        if (hero != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(ValhallaColors.SurfaceVariant, RoundedCornerShape(16.dp))
-                    .gamepadCard(
-                        onConfirm = { onOpen(hero, HERO_CARD) },
-                        focusRequester = pageFocus.takeIf { startOnHero },
-                    )
-                    .padding(16.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        hero.lastPlayedLabel ?: "Continuar jogando",
-                        color = ValhallaColors.Accent,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(hero.title, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
-                    Text(
-                        "${hero.profile.label} · ${hero.refreshHz} Hz · " +
-                            "Turnip ${hero.turnipLabel ?: "sistema"} · ${hero.presetStatus.label}",
-                        color = ValhallaColors.Muted,
-                    )
-                    Text("▶  Abrir", color = ValhallaColors.PlayGreen, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        Text("Biblioteca", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
-        LazyRow(state = scroll, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            items(games, key = { it.id }) { game ->
-                Box(
-                    modifier = Modifier
-                        .width(200.dp)
-                        .height(128.dp)
-                        .background(ValhallaColors.Surface, RoundedCornerShape(12.dp))
-                        .gamepadCard(
-                            onConfirm = { onOpen(game, game.id) },
-                            focusRequester = pageFocus.takeIf { game.id == lastOpened },
-                        )
-                        .padding(12.dp),
-                ) {
-                    Column {
-                        Text(
-                            game.title,
-                            fontWeight = FontWeight.Bold,
-                            color = ValhallaColors.OnSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            "${game.profile.label} · ${game.refreshHz} Hz",
-                            color = ValhallaColors.Muted,
-                            fontSize = 13.sp,
-                        )
-                        Text(game.presetStatus.label, color = ValhallaColors.Accent, fontSize = 13.sp)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AppsHome(
-    pageFocus: FocusRequester,
-    lastOpened: String?,
-    onOpen: (AppEntry) -> Unit,
-) {
-    val startOn = lastOpened ?: SampleLibrary.appCategories.firstOrNull()?.apps?.firstOrNull()?.id
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
-    ) {
-        Text(
-            "Aplicativos Android completos, sem virar grade genérica de celular. " +
-                "Play Store só na edição Full (Google real); Lite é o padrão.",
-            color = ValhallaColors.Muted,
-        )
-        SampleLibrary.appCategories.forEach { category ->
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(category.label, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
-                Text(category.description, color = ValhallaColors.Muted, fontSize = 13.sp)
-                category.apps.chunked(APP_COLUMNS).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        row.forEach { app ->
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .background(ValhallaColors.Surface, RoundedCornerShape(12.dp))
-                                    .gamepadCard(
-                                        onConfirm = { onOpen(app) },
-                                        focusRequester = pageFocus.takeIf { app.id == startOn },
-                                    )
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(app.label, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
-                                Text(
-                                    "${app.profile.label} · ${app.refreshHz} Hz",
-                                    color = ValhallaColors.Muted,
-                                    fontSize = 13.sp,
-                                )
-                            }
-                        }
-                        repeat(APP_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DetailScreen(
-    target: DetailTarget,
-    pageFocus: FocusRequester,
-    installed: Boolean,
-    state: SupervisorState?,
-    simulated: Boolean,
-    onLaunch: () -> Unit,
-    onApplyMode: (PowerProfile, Boolean) -> Unit,
-    onBack: () -> Unit,
-) {
-    var selectedMode by remember(target.title) { mutableStateOf(target.profile) }
-    var optIn by remember(target.title) { mutableStateOf(false) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(target.title, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
-        Text(target.subtitle, color = ValhallaColors.Muted)
-        Text(
-            "Pacote: ${target.packageName ?: "a confirmar"} · " +
-                if (installed) "instalado" else "não instalado neste aparelho",
-            color = ValhallaColors.Muted,
-        )
-        target.notes?.let { Text(it, color = ValhallaColors.OnSurface) }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PadButton(
-                text = "▶  Jogar / Abrir",
-                onClick = onLaunch,
-                modifier = Modifier.focusRequester(pageFocus),
-                color = ValhallaColors.PlayGreen,
-            )
-            PadButton(text = "Voltar (B)", onClick = onBack)
-        }
-
-        Text(
-            "Modo de energia",
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            color = ValhallaColors.OnSurface,
-        )
-        state?.let {
-            Text(
-                "Ativo agora${if (simulated) " (MOCK, nada é aplicado no aparelho)" else ""}: " +
-                    "${it.activeProfile.label} · ${it.refreshHz} Hz",
-                color = ValhallaColors.Accent,
-            )
-        }
-        Row(
-            modifier = Modifier.height(IntrinsicSize.Min), // all four cards equally tall
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            PowerProfile.entries.forEach { mode ->
-                val selected = mode == selectedMode
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .background(
-                            if (selected) ValhallaColors.SurfaceVariant else ValhallaColors.Surface,
-                            RoundedCornerShape(12.dp),
-                        )
-                        .gamepadCard(onConfirm = { selectedMode = mode })
-                        .padding(12.dp),
-                ) {
-                    Column {
-                        Text(
-                            if (selected) "✓ ${mode.label}" else mode.label,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            color = ValhallaColors.OnSurface,
-                        )
-                        Text(mode.description, color = ValhallaColors.Muted, fontSize = 12.sp)
-                        Text(
-                            "CPU ${mode.cpuPrimeMaxKhz / 1000} MHz\nGPU ${mode.gpuMaxMhz} MHz",
-                            color = ValhallaColors.Muted,
-                            fontSize = 12.sp,
-                        )
-                    }
-                }
-            }
-        }
-        if (selectedMode == PowerProfile.ULTRA) {
-            Text(
-                "Exige bateria ≥ ${UltraGate.MIN_BATTERY_PERCENT}% e no máximo " +
-                    "${UltraGate.MAX_START_TEMP_C.toInt()} °C para iniciar. Se esquentar, volta para Performance.",
-                color = ValhallaColors.Muted,
-            )
-            Row(
-                modifier = Modifier.gamepadCard(onConfirm = { optIn = !optIn }).padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Checkbox(checked = optIn, onCheckedChange = null)
-                Text(
-                    "Confirmo a GPU em overclock para este jogo nesta sessão",
-                    color = ValhallaColors.OnSurface,
-                )
-            }
-        }
-        PadButton(
-            text = "Aplicar ${selectedMode.label} · ${selectedMode.refreshOrDefault(target.refreshHz)} Hz",
-            onClick = { onApplyMode(selectedMode, optIn) },
-        )
-        Text(
-            "Ao sair do jogo, o supervisor restaura o perfil global (Balanceado).",
-            color = ValhallaColors.Muted,
-            fontSize = 13.sp,
-            style = MaterialTheme.typography.bodySmall,
-        )
-    }
-}
-
-/** Material button with the same focus ring as the cards. */
-@Composable
-private fun PadButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    color: Color = ValhallaColors.SurfaceVariant,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Button(
-        onClick = onClick,
-        modifier = modifier.focusRing(interactionSource, CircleShape),
-        colors = ButtonDefaults.buttonColors(containerColor = color),
-        interactionSource = interactionSource,
-    ) { Text(text) }
-}
-
-private const val HERO_CARD = "hero"
-private const val APP_COLUMNS = 3
-
-@Composable
 private fun FooterHints() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(ValhallaColors.Surface)
-            .padding(horizontal = 24.dp, vertical = 10.dp),
+            .padding(horizontal = 24.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        Text("A  Confirmar", color = ValhallaColors.Muted)
-        Text("B  Voltar", color = ValhallaColors.Muted)
-        Text("LB/RB  Jogos / Aplicativos", color = ValhallaColors.Muted)
-        Text("Direcional / analógico  Navegar", color = ValhallaColors.Muted)
+        listOf("A  Jogar / Abrir", "B  Voltar", "X  Opções", "Y  Buscar", "LB/RB  Seções").forEach {
+            Text(it, color = ValhallaColors.Muted)
+        }
     }
 }
-
-private fun GameEntry.toDetailTarget() = DetailTarget(
-    title = title,
-    packageName = packageName,
-    profile = profile,
-    refreshHz = refreshHz,
-    subtitle = "${kind.name} · ${profile.label} · $refreshHz Hz · " +
-        "Turnip ${turnipLabel ?: "sistema"} · ${presetStatus.label}",
-    notes = notes,
-)
-
-private fun AppEntry.toDetailTarget() = DetailTarget(
-    title = label,
-    packageName = packageName,
-    profile = profile,
-    refreshHz = refreshHz,
-    subtitle = "${profile.label} · $refreshHz Hz",
-    notes = notes,
-)

@@ -1,15 +1,13 @@
-# Valhalla Launcher — skeleton Android (Kotlin/Compose)
+# Valhalla Launcher — Android (Kotlin/Compose)
 
 Launcher real (não mock HTML) do Valhalla OS para o Odin 2 Portal: tela inicial
 estilo SteamOS, controlada por gamepad, com biblioteca de jogos, seção
 Aplicativos e detalhe por jogo/app com modo de energia pedido ao
 supervisor.
 
-**Estado: skeleton compilável por construção, ainda não compilado.** O
-ambiente onde ele foi escrito não tem JDK nem Android SDK, e nenhum SDK
-pesado foi baixado. A validação feita aqui é estrutural
-(`scripts/validate_structure.py`). A primeira compilação de verdade é o
-passo abaixo, numa máquina com JDK 17 + Android SDK 35.
+**Estado:** compila, e os testes JVM/Robolectric passam, incluindo a navegação
+só com o controle. Ainda não foi executado em um Odin. Os modos de energia são
+prévia: só mudam o aparelho quando o supervisor existir na ROM.
 
 ## O que tem
 
@@ -21,11 +19,19 @@ passo abaixo, numa máquina com JDK 17 + Android SDK 35.
   também LAUNCHER (testável como app comum na stock). **Nenhuma permissão**:
   sem INTERNET, sem `QUERY_ALL_PACKAGES` (visibilidade só via `<queries>`
   MAIN/LAUNCHER), sem root.
-- UI Compose (`ui/ValhallaLauncherApp.kt`): barra de estado, trilho
-  Jogos/Aplicativos, home com hero "Continuar jogando" + fileira de
-  biblioteca, Aplicativos por categoria (espelhando `config/apps.json`) e
-  tela de detalhe com perfil/refresh/Turnip, seletor dos
-  quatro modos de energia e confirmação por jogo no Ultra.
+- Biblioteca real (`data/`): jogos Android instalados + ROMs das pastas que a
+  pessoa adicionar em Ajustes (seletor do Android, só leitura, sem permissão de
+  armazenamento). Espera uma subpasta por console (`snes`, `ps2`, `switch`…).
+  O resultado fica em cache; só relê as pastas em "Atualizar biblioteca".
+- Emuladores (`data/RomSystems.kt`): pacotes, ações e extras tirados das tabelas
+  Android do ES-DE (MIT). Nenhum foi testado no Portal ainda. RetroArch precisa
+  do core já baixado e de acesso aos arquivos.
+- Capas: `covers`/`images` dentro do console, `downloaded_media` do ES-DE, ou
+  escolhida por jogo. Sem internet: o launcher não baixa capas.
+- Telas (`ui/`): Jogos (continuar, filtros por console, favoritos), Aplicativos,
+  Ajustes, busca e opções por item com os quatro modos de energia (prévia).
+- Botões: A joga, B volta, X opções, Y busca, LB/RB troca de seção. No toque,
+  segurar equivale a X.
 - Gamepad (`ui/GamepadFocus.kt`): direcional/analógico via busca de foco do
   Android, anel sempre visível, A confirma, B volta ao mesmo cartão, LB/RB
   troca de seção. No LineageOS o controle embutido do Portal aparece como
@@ -87,10 +93,8 @@ python3 scripts/validate_structure.py
 
 1. Confirmar no Odin o controle embutido: direcional, analógico, A/B, LB/RB
    e os layouts Xbox e Nintendo.
-2. Ícone do app (hoje sem `android:icon` — usa o padrão do sistema) e capas
-   reais da biblioteca.
-3. Biblioteca real: varredura de ports/emuladores + "Todos os aplicativos"
-   usando `InstalledAppsRepository`, persistência de perfil por jogo.
+2. Testar no Odin a abertura de cada emulador usado.
+3. Guardar o modo de energia por jogo quando o supervisor existir.
 4. Supervisor de verdade: serviço bound/AIDL no componente privilegiado,
    permissão de assinatura + checagem de UID, auditoria por concessão —
    trocando só a instância em `MainActivity` (`StubSupervisorClient` →

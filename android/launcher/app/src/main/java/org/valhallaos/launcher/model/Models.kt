@@ -1,13 +1,11 @@
 package org.valhallaos.launcher.model
 
 /**
- * Domain model for the Valhalla Launcher skeleton.
+ * Domain model for the Valhalla Launcher.
  *
  * Values mirror the project's existing configuration (config/profiles.json,
  * config/apps.json, config/presets.json) but are duplicated here on purpose:
- * the launcher must not read or mutate those files at runtime. When the real
- * ValhallaSettings/supervisor lands, this model is fed by that service instead
- * of [org.valhallaos.launcher.data.SampleLibrary].
+ * the launcher must not read or mutate those files at runtime.
  */
 
 /**
@@ -40,7 +38,20 @@ enum class PowerProfile(
     fun refreshOrDefault(hz: Int): Int = if (hz in refreshHzOptions) hz else defaultRefreshHz
 }
 
-enum class LibraryKind { PORT, EMULATOR, ANDROID_GAME }
+/** One game or app in the launcher: an installed package or a ROM file. */
+data class LibraryItem(
+    val id: String,
+    val title: String,
+    val isGame: Boolean,
+    /** Installed Android app; null for ROMs. */
+    val packageName: String? = null,
+    /** Console id from RomSystems; null for Android apps. */
+    val system: String? = null,
+    /** Content URI of the ROM file. */
+    val uri: String? = null,
+    /** Content URI of a picture; null falls back to icon or title. */
+    val cover: String? = null,
+)
 
 /** Verified/candidate seal, as in config/presets.json. Never a gain promise. */
 enum class PresetStatus(val label: String) {
@@ -48,40 +59,3 @@ enum class PresetStatus(val label: String) {
     CANDIDATE("◐ candidato"),
     NONE("sem preset"),
 }
-
-data class GameEntry(
-    val id: String,
-    val title: String,
-    /** Null when unknown/not installed yet; the UI must handle it. */
-    val packageName: String?,
-    val kind: LibraryKind,
-    val profile: PowerProfile,
-    val refreshHz: Int,
-    val turnipLabel: String?,
-    val presetStatus: PresetStatus = PresetStatus.NONE,
-    val lastPlayedLabel: String? = null,
-    val notes: String? = null,
-)
-
-data class AppEntry(
-    val id: String,
-    val label: String,
-    /** Package hint from config/apps.json; may not exist on the device. */
-    val packageName: String?,
-    val profile: PowerProfile,
-    val refreshHz: Int,
-    val notes: String? = null,
-)
-
-data class AppCategory(
-    val id: String,
-    val label: String,
-    val description: String,
-    val apps: List<AppEntry>,
-)
-
-/** An app actually installed on the device, resolved via PackageManager. */
-data class InstalledApp(
-    val label: String,
-    val packageName: String,
-)

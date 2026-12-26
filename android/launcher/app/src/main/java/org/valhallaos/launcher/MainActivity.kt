@@ -6,6 +6,9 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import org.valhallaos.launcher.data.Library
 import org.valhallaos.launcher.supervisor.StubSupervisorClient
 import org.valhallaos.launcher.supervisor.SupervisorClient
 import org.valhallaos.launcher.ui.GamepadRouter
@@ -21,15 +24,22 @@ class MainActivity : ComponentActivity() {
 
     private val supervisor: SupervisorClient = StubSupervisorClient()
     private val gamepad = GamepadRouter()
+    private val library by lazy { Library(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             ValhallaLauncherTheme {
-                ValhallaLauncherApp(supervisor = supervisor, gamepad = gamepad)
+                ValhallaLauncherApp(supervisor = supervisor, library = library, gamepad = gamepad)
             }
         }
+    }
+
+    /** Coming back from a store or an uninstall: show what is there now. */
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch { library.refreshApps() }
     }
 
     @SuppressLint("RestrictedApi") // false positive on ComponentActivity.dispatchKeyEvent
