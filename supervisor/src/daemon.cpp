@@ -127,8 +127,9 @@ bool Daemon::apply(double now, std::int64_t epoch, int uid, bool from_launcher) 
   req.uid = from_launcher ? uid : kRootUid;
   if (from_launcher) req.package_uid = uid;  // already compared in handle()
   req.game_id = session_ ? session_->id : "";
-  // The image that carries this daemon only builds after the backup and the
-  // AYN restore package are confirmed (rom/valhalla.mk), so the gate is open.
+  // Being on a device means the gate was already passed: the ROM only builds,
+  // and the package only installs, after whoever does it confirms the backup and
+  // the AYN restore package (rom/valhalla.mk, rom/package/instalar.sh).
   req.backup_verified = req.stock_confirmed = true;
   req.simulation = false;
   req.timestamp_epoch = epoch;

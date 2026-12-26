@@ -35,7 +35,8 @@ Riscos:
 - Verificado: aplica na árvore e as tabelas compilam no `dtc`. Não verificado:
   build completo do kernel, boot e estabilidade.
 
-`rom/setup.sh` aplica este patch junto com o resto. À mão, só depois do gate de backup + firmware stock + restauração:
+O pacote sobre a LineageOS oficial leva a mesma mudança pronta
+(`rom/package/`). Numa árvore de fontes, `rom/setup.sh` aplica este patch junto com o resto. À mão, só depois do gate de backup + firmware stock + restauração:
 
 ```bash
 git -C kernel/ayn/qcs8550-devicetrees apply 0001-gpu-719mhz-for-galaxy.patch

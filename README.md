@@ -26,7 +26,8 @@ Objetivo: uma camada gaming sobre fork do LineageOS oficial `odin2portal`, focad
 ## Estado
 
 O launcher e o serviço de energia (`valhallad`) estão prontos para entrar na ROM
-e testados juntos no computador; a ROM ainda não foi compilada nem instalada.
+e testados juntos no computador; já existe um pacote sobre a LineageOS oficial, que
+ainda não foi instalado em nenhum aparelho.
 Veja `rom/README.md` e `docs/supervisor-no-sistema.md`. As ferramentas de
 `tools/` só validam e simulam: nada neste repositório altera o aparelho sozinho.
 
