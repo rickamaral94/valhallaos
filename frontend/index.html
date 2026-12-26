@@ -377,13 +377,13 @@ main::-webkit-scrollbar{display:none}
     <div class="setting">
       <h3>Perfil de desempenho</h3>
       <div class="seg" id="profileSeg">
-        <button>Eco</button><button>Balanceado</button><button class="on">Performance</button><button class="hot">Overclock +5%</button>
+        <button>Econômico</button><button>Balanceado</button><button class="on">Performance</button><button class="hot">Ultra Performance</button>
       </div>
     </div>
     <div class="setting">
       <h3>Taxa de atualização</h3>
       <div class="seg" id="refreshSeg">
-        <button>40 Hz</button><button>60 Hz</button><button>90 Hz</button><button class="on">120 Hz</button>
+        <button>60 Hz</button><button>90 Hz</button><button class="on">120 Hz</button><button>165 Hz</button>
       </div>
     </div>
     <div class="setting">
@@ -397,9 +397,9 @@ main::-webkit-scrollbar{display:none}
       <div class="kv"><span>Resolução interna</span><b>80% · 1536×864</b></div>
       <div class="kv"><span>Ventoinha</span><b>Curva Performance</b></div>
       <div class="kv"><span>Layout de botões</span><b>Xbox</b></div>
-      <div class="kv"><span>Overclock</span><b>OC1 3.240/692 MHz · teto 3.360/719 MHz</b></div>
+      <div class="kv"><span>Ultra</span><b>CPU original · GPU 719 MHz · com carregador</b></div>
       <div class="kv"><span>Gates OC</span><b>Carregador · bateria ≥40% · início ≤70°C · sem overvolt</b></div>
-      <div class="kv"><span>Rollback OC</span><b>≥82°C stock · ≥85°C Balanceado + fan 100%</b></div>
+      <div class="kv"><span>Proteção</span><b>78°C volta a Performance · 85°C Balanceado + fan 100%</b></div>
       <div class="kv"><span>Preset</span><b id="kvPreset">✓ Verificado · evidência medida</b></div>
       <div class="kv"><span>Cache de shader</span><b>Por jogo · até 1 GB · prewarm verificado</b></div>
       <div class="kv"><span>Backup de save</span><b>Automático · 10 versões · sha256</b></div>
@@ -446,15 +446,15 @@ const games=[
   preset:"verified",sub:"Port recompilado no Odin. Última sessão de 42 min, cena densa estável a 40 fps nativos."},
  {title:"Tears of the Kingdom",short:"TOTK",cls:"c2",glyph:"◐",tag:"PORT",meta:"Performance · baseline",progress:31,session:"18 min",gpu:"19,2 ms",
   preset:"candidate",sub:"Port recompilado. Baseline da valhalla.31 pendente: cena densa, câmera parada, medir 60 s."},
- {title:"Crônicas da Maré",short:"MARÉ",cls:"c8",glyph:"≋",tag:"ANDROID",meta:"Eco · 60 Hz",progress:78,session:"1 h 05",gpu:"6,1 ms",
-  sub:"RPG de mesa com IA embutida. Perfil Eco, bateria primeiro."},
+ {title:"Crônicas da Maré",short:"MARÉ",cls:"c8",glyph:"≋",tag:"ANDROID",meta:"Econômico · 60 Hz",progress:78,session:"1 h 05",gpu:"6,1 ms",
+  sub:"RPG de mesa com IA embutida. Modo Econômico, bateria primeiro."},
  {title:"Emuladores",short:"EMU",cls:"c4",glyph:"▦",tag:"COLEÇÃO",meta:"Turnip por app",progress:0,session:"—",gpu:"—",
   sub:"Driver Turnip associado por emulador, com rollback rápido."},
  {title:"Ports",short:"PORTS",cls:"c6",glyph:"⬢",tag:"COLEÇÃO",meta:"Perfil por jogo",progress:0,session:"—",gpu:"—",
   sub:"Jogos portados com perfil, refresh e fan curve próprios."},
  {title:"Leves / Eco",short:"ECO",cls:"c3",glyph:"❧",tag:"COLEÇÃO",meta:"60 Hz · bateria",progress:0,session:"—",gpu:"—",
   sub:"Jogos leves em 60 Hz para esticar a bateria."},
- {title:"Pesados",short:"MAX",cls:"c5",glyph:"▲",tag:"COLEÇÃO",meta:"Performance / OC",progress:0,session:"—",gpu:"—",
+ {title:"Pesados",short:"MAX",cls:"c5",glyph:"▲",tag:"COLEÇÃO",meta:"Performance / Ultra",progress:0,session:"—",gpu:"—",
   sub:"Os que pedem tudo do Snapdragon 8 Gen 2."},
  {title:"Favoritos",short:"★",cls:"c7",glyph:"★",tag:"COLEÇÃO",meta:"Fixados por você",progress:0,session:"—",gpu:"—",
   sub:"Seus jogos fixados, sempre à mão."}
@@ -554,27 +554,27 @@ document.getElementById("librarySearch").addEventListener("input",e=>{
 const appCategories=[
  {title:"Internet",sub:"navegador e downloads",apps:[
   ["Chrome / Navegador","◎","c4","Balanceado · 60 Hz","Web completa; Chrome na Full ou navegador aberto na Lite"],
-  ["Downloads","↓","c8","Eco · 60 Hz","Arquivos baixados e instaladores"]]},
+  ["Downloads","↓","c8","Econômico · 60 Hz","Arquivos baixados e instaladores"]]},
  {title:"Arquivos",sub:"interno · SD · USB",apps:[
-  ["Arquivos","▦","c3","Eco · 60 Hz","Navegar, copiar e abrir ROMs, saves e mídia"],
-  ["Armazenamento","◫","c7","Eco · 60 Hz","Espaço livre, SD e limpeza segura"]]},
+  ["Arquivos","▦","c3","Econômico · 60 Hz","Navegar, copiar e abrir ROMs, saves e mídia"],
+  ["Armazenamento","◫","c7","Econômico · 60 Hz","Espaço livre, SD e limpeza segura"]]},
  {title:"Lojas e atualizações",sub:"instalar e manter",apps:[
   ["Google Play Store","▶","c6","Full · Balanceado","Só com serviços Google reais"],
   ["F-Droid","⬢","c1","Lite · Eco","Apps abertos"],
-  ["Obtainium","↻","c2","Eco · 60 Hz","APKs fora da Play Store, fonte conferida"],
+  ["Obtainium","↻","c2","Econômico · 60 Hz","APKs fora da Play Store, fonte conferida"],
   ["Atualizações Valhalla OS","⬆","c4","OTA assinado","Estável/beta com rollback A/B"]]},
  {title:"Mídia",sub:"vídeo · música · fotos",apps:[
   ["Galeria","▧","c5","Balanceado · 60 Hz","Capturas, fotos e vídeos"],
-  ["Música","♪","c2","Eco · 60 Hz","Biblioteca local"],
+  ["Música","♪","c2","Econômico · 60 Hz","Biblioteca local"],
   ["Vídeo / streaming","▷","c3","Balanceado · 60 Hz","DRM/Integrity podem limitar qualidade"]]},
  {title:"Ferramentas",sub:"diagnóstico e manutenção",apps:[
-  ["Gerenciador Turnip","⬣","c8","Eco · 60 Hz","Driver por jogo/emulador com rollback"],
+  ["Gerenciador Turnip","⬣","c8","Econômico · 60 Hz","Driver por jogo/emulador com rollback"],
   ["Medir desempenho","◴","c5","Performance · 120 Hz","Coleta comparável de 60 s"],
   ["Backup de saves","⛨","c6","Automático","Versões com sha256"],
   ["Terminal","⌘","c7","Avançado · oculto","Sem root automático"]]},
  {title:"Sistema",sub:"Android completo",apps:[
-  ["Configurações Android","⚙","c7","Eco · 60 Hz","Wi-Fi, Bluetooth, apps, contas e acessibilidade"],
-  ["Configurações Valhalla OS","◈","c1","Eco · 60 Hz","Perfis, fan, refresh, overlay e OTA"],
+  ["Configurações Android","⚙","c7","Econômico · 60 Hz","Wi-Fi, Bluetooth, apps, contas e acessibilidade"],
+  ["Configurações Valhalla OS","◈","c1","Econômico · 60 Hz","Perfis, fan, refresh, overlay e OTA"],
   ["Todos os aplicativos","▦","c4","Pesquisável","Grade completa de apps instalados"]]}
 ];
 const appRoot=document.getElementById("appCategories");

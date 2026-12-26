@@ -30,7 +30,7 @@ Riscos:
   códigos de seleção (`qcom,sku-codes`); os demais param em 680 MHz. O chip do
   Portal pode funcionar, travar ou mostrar artefatos: só medindo.
 - Com o patch, 719 MHz vira o máximo desde o boot. Enquanto o supervisor não
-  existir como serviço, nada restringe isso ao perfil Overclock.
+  existir como serviço, nada restringe isso ao modo Ultra.
 - Verificado: aplica na árvore e as tabelas compilam no `dtc`. Não verificado:
   build completo do kernel, boot e estabilidade.
 

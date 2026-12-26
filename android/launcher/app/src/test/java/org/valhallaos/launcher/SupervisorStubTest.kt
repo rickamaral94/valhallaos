@@ -1,90 +1,63 @@
 package org.valhallaos.launcher
 
 import kotlinx.coroutines.runBlocking
-import org.valhallaos.launcher.model.OcStage
-import org.valhallaos.launcher.model.PowerProfile
-import org.valhallaos.launcher.supervisor.OcGate
-import org.valhallaos.launcher.supervisor.StubSupervisorClient
-import org.valhallaos.launcher.supervisor.SupervisorRequest
-import org.valhallaos.launcher.supervisor.SupervisorResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.valhallaos.launcher.model.PowerProfile
+import org.valhallaos.launcher.supervisor.StubSupervisorClient
+import org.valhallaos.launcher.supervisor.SupervisorRequest.ApplyProfile
+import org.valhallaos.launcher.supervisor.SupervisorResult
+import org.valhallaos.launcher.supervisor.UltraGate
 
-/** Pure JVM tests for the OC gates and the stub's default-deny validation. */
+/** Pure JVM tests for the four modes and the stub's default-deny validation. */
 class SupervisorStubTest {
 
+    private val game = "com.example.game"
+
     @Test
-    fun stockStageNeedsNoGate() {
-        assertNull(
-            OcGate.denialReason(
-                stage = OcStage.OC0_STOCK,
-                explicitOptIn = false,
-                batteryPercent = null,
-                charging = null,
-                temperatureC = null,
-            ),
-        )
+    fun ultraIsPerformanceWithGpuOverclock() {
+        assertEquals(PowerProfile.PERFORMANCE.cpuPrimeMaxKhz, PowerProfile.ULTRA.cpuPrimeMaxKhz)
+        assertEquals(680, PowerProfile.PERFORMANCE.gpuMaxMhz)
+        assertEquals(719, PowerProfile.ULTRA.gpuMaxMhz)
     }
 
     @Test
-    fun ocRequiresOptInChargingBatteryAndValidSensor() {
-        val base = { optIn: Boolean, battery: Int?, charging: Boolean?, temp: Float? ->
-            OcGate.denialReason(OcStage.OC4_MAX, optIn, battery, charging, temp)
-        }
-        assertNotNull(base(false, 80, true, 55f)) // no opt-in
-        assertNotNull(base(true, 80, false, 55f)) // not charging
-        assertNotNull(base(true, 39, true, 55f)) // battery below 40%
-        assertNotNull(base(true, 80, true, null)) // invalid sensor
-        assertNotNull(base(true, 80, true, 71f)) // too hot to start
-        assertNull(base(true, 40, true, 70f)) // exactly at the gates: allowed
+    fun ultraRequiresOptInChargingBatteryAndValidSensor() {
+        assertNotNull(UltraGate.denialReason(false, 80, true, 55f)) // no opt-in
+        assertNotNull(UltraGate.denialReason(true, 80, false, 55f)) // not charging
+        assertNotNull(UltraGate.denialReason(true, 39, true, 55f)) // battery below 40%
+        assertNotNull(UltraGate.denialReason(true, 80, true, null)) // invalid sensor
+        assertNotNull(UltraGate.denialReason(true, 80, true, 71f)) // too hot to start
+        assertNull(UltraGate.denialReason(true, 40, true, 70f)) // exactly at the gates
     }
 
     @Test
     fun stubDeniesBlankPackageAndUnknownRefresh() = runBlocking {
         val stub = StubSupervisorClient()
-        assertTrue(
-            stub.request(
-                SupervisorRequest.ApplyProfile("", PowerProfile.ECO, 60),
-            ) is SupervisorResult.Denied,
-        )
-        assertTrue(
-            stub.request(
-                SupervisorRequest.ApplyProfile("com.example.game", PowerProfile.ECO, 75),
-            ) is SupervisorResult.Denied,
-        )
+        assertTrue(stub.request(ApplyProfile("", PowerProfile.ECO, 60)) is SupervisorResult.Denied)
+        assertTrue(stub.request(ApplyProfile(game, PowerProfile.ECO, 120)) is SupervisorResult.Denied)
+        assertEquals(60, PowerProfile.ECO.refreshOrDefault(120))
     }
 
     @Test
-    fun stubAcceptsOcOnlyWithOptInAndLabelsStateSimulated() = runBlocking {
+    fun ultraCannotSkipTheOptIn() = runBlocking {
         val stub = StubSupervisorClient()
-        assertTrue(
-            stub.request(
-                SupervisorRequest.RequestOcStage("com.example.game", OcStage.OC2, explicitOptIn = false),
-            ) is SupervisorResult.Denied,
-        )
-        val accepted = stub.request(
-            SupervisorRequest.RequestOcStage("com.example.game", OcStage.OC2, explicitOptIn = true),
-        )
-        assertTrue(accepted is SupervisorResult.Accepted)
+        assertTrue(stub.request(ApplyProfile(game, PowerProfile.ULTRA, 120)) is SupervisorResult.Denied)
+        val accepted = stub.request(ApplyProfile(game, PowerProfile.ULTRA, 120, ultraOptIn = true))
         val state = (accepted as SupervisorResult.Accepted).state
-        assertEquals(OcStage.OC2, state.activeOcStage)
-        assertEquals(PowerProfile.OVERCLOCK, state.activeProfile)
+        assertEquals(PowerProfile.ULTRA, state.activeProfile)
         assertTrue(state.simulated)
     }
 
     @Test
-    fun leavingOcProfileRestoresStockStage() = runBlocking {
-        val stub = StubSupervisorClient()
-        stub.request(
-            SupervisorRequest.RequestOcStage("com.example.game", OcStage.OC3, explicitOptIn = true),
-        )
-        val result = stub.request(
-            SupervisorRequest.ApplyProfile("com.example.game", PowerProfile.BALANCED, 60),
-        )
-        val state = (result as SupervisorResult.Accepted).state
-        assertEquals(OcStage.OC0_STOCK, state.activeOcStage)
+    fun everyModeAcceptsItsDefaultRefresh() = runBlocking {
+        for (mode in PowerProfile.entries) {
+            val result = StubSupervisorClient()
+                .request(ApplyProfile(game, mode, mode.defaultRefreshHz, ultraOptIn = true))
+            assertEquals(mode, (result as SupervisorResult.Accepted).state.activeProfile)
+        }
     }
 }

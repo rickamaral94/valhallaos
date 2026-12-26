@@ -27,7 +27,7 @@ int main() {
   const fs::path root =
       fs::temp_directory_path() / ("valhalla-realwrite-" + std::to_string(::getpid()));
   fs::create_directories(root / "valhalla");
-  const Node nodes[] = {Node::CpuPrimeMaxKhz, Node::GpuMaxHz, Node::FanPercent, Node::RefreshHz};
+  const Node nodes[] = {Node::CpuPrimeMaxKhz, Node::CpuPerformanceMaxKhz, Node::GpuMaxHz, Node::FanPercent, Node::RefreshHz};
   for (Node n : nodes) std::ofstream(root / relative_path(n)) << "0";
   const fs::path gate = root / "allow-write";
   std::ofstream(gate) << "1";
@@ -55,7 +55,7 @@ int main() {
     CHECK(!sup.apply(req).auth.allowed && backend.read(Node::FanPercent).value() == "0");
     req.backup_verified = req.stock_confirmed = true;
     CHECK(sup.apply(req).applied);
-    CHECK(backend.read(Node::CpuPrimeMaxKhz).value() == "2720000");
+    CHECK(backend.read(Node::CpuPrimeMaxKhz).value() == "2726400");
     CHECK(backend.read(Node::FanPercent).value() == "55");
   }
   {

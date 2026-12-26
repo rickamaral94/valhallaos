@@ -45,12 +45,12 @@ import org.valhallaos.launcher.data.InstalledAppsRepository
 import org.valhallaos.launcher.data.SampleLibrary
 import org.valhallaos.launcher.model.AppEntry
 import org.valhallaos.launcher.model.GameEntry
-import org.valhallaos.launcher.model.OcStage
 import org.valhallaos.launcher.model.PowerProfile
 import org.valhallaos.launcher.supervisor.SupervisorClient
 import org.valhallaos.launcher.supervisor.SupervisorRequest
 import org.valhallaos.launcher.supervisor.SupervisorResult
 import org.valhallaos.launcher.supervisor.SupervisorState
+import org.valhallaos.launcher.supervisor.UltraGate
 import org.valhallaos.launcher.ui.theme.ValhallaColors
 
 enum class Section(val label: String) { GAMES("Jogos"), APPS("Aplicativos") }
@@ -68,7 +68,7 @@ private data class DetailTarget(
 /**
  * SteamOS-like shell: top status bar, left icon rail, Jogos home (hero +
  * library row), Aplicativos categories, and a per-item detail screen with
- * profile/OC controls that only *request* changes from the supervisor.
+ * mode controls that only *request* changes from the supervisor.
  */
 @Composable
 fun ValhallaLauncherApp(supervisor: SupervisorClient) {
@@ -144,27 +144,15 @@ fun ValhallaLauncherApp(supervisor: SupervisorClient) {
                             state = supervisorState,
                             simulated = supervisor.isSimulated,
                             onLaunch = { launch(currentDetail) },
-                            onApplyProfile = {
+                            onApplyMode = { mode, ultraOptIn ->
                                 scope.launch {
                                     applyResult(
                                         supervisor.request(
                                             SupervisorRequest.ApplyProfile(
                                                 packageName = currentDetail.packageName ?: currentDetail.title,
-                                                profile = currentDetail.profile,
-                                                refreshHz = currentDetail.refreshHz,
-                                            ),
-                                        ),
-                                    )
-                                }
-                            },
-                            onRequestOc = { stage, optIn ->
-                                scope.launch {
-                                    applyResult(
-                                        supervisor.request(
-                                            SupervisorRequest.RequestOcStage(
-                                                packageName = currentDetail.packageName ?: currentDetail.title,
-                                                stage = stage,
-                                                explicitOptIn = optIn,
+                                                profile = mode,
+                                                refreshHz = mode.refreshOrDefault(currentDetail.refreshHz),
+                                                ultraOptIn = ultraOptIn,
                                             ),
                                         ),
                                     )
@@ -372,11 +360,10 @@ private fun DetailScreen(
     state: SupervisorState?,
     simulated: Boolean,
     onLaunch: () -> Unit,
-    onApplyProfile: () -> Unit,
-    onRequestOc: (OcStage, Boolean) -> Unit,
+    onApplyMode: (PowerProfile, Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
-    var selectedStage by remember(target.title) { mutableStateOf(OcStage.OC0_STOCK) }
+    var selectedMode by remember(target.title) { mutableStateOf(target.profile) }
     var optIn by remember(target.title) { mutableStateOf(false) }
 
     Column(
@@ -400,52 +387,43 @@ private fun DetailScreen(
                 onClick = onLaunch,
                 colors = ButtonDefaults.buttonColors(containerColor = ValhallaColors.PlayGreen),
             ) { Text("▶  Jogar / Abrir") }
-            Button(onClick = onApplyProfile) {
-                Text("Aplicar perfil ${target.profile.label} · ${target.refreshHz} Hz")
-            }
             Button(onClick = onBack) { Text("Voltar (B)") }
         }
 
         Text(
-            "Perfil de overclock (solicitação ao supervisor)",
+            "Modo de energia",
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             color = ValhallaColors.OnSurface,
         )
-        Text(
-            "CPU prime + GPU apenas, sem overvolt. Gates: carregando, bateria ≥ 40%, " +
-                "temperatura ≤ 70 °C e confirmação explícita por jogo. " +
-                if (simulated) "Supervisor em modo stub: nada é aplicado no aparelho." else "",
-            color = ValhallaColors.Muted,
-        )
         state?.let {
             Text(
-                "Estado atual${if (simulated) " (MOCK)" else ""}: ${it.activeProfile.label}, " +
-                    "${it.activeOcStage.label} (${it.activeOcStage.cpuPrimeMhz} / ${it.activeOcStage.gpuMhz} MHz), " +
-                    "${it.refreshHz} Hz",
+                "Ativo agora${if (simulated) " (MOCK, nada é aplicado no aparelho)" else ""}: " +
+                    "${it.activeProfile.label} · ${it.refreshHz} Hz",
                 color = ValhallaColors.Accent,
             )
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(OcStage.entries, key = { it.id }) { stage ->
-                val selected = stage == selectedStage
+            items(PowerProfile.entries, key = { it.id }) { mode ->
+                val selected = mode == selectedMode
                 Box(
                     modifier = Modifier
                         .background(
                             if (selected) ValhallaColors.SurfaceVariant else ValhallaColors.Surface,
                             RoundedCornerShape(12.dp),
                         )
-                        .gamepadCard(onConfirm = { selectedStage = stage })
+                        .gamepadCard(onConfirm = { selectedMode = mode })
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
                     Column {
                         Text(
-                            stage.label,
+                            mode.label,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                             color = ValhallaColors.OnSurface,
                         )
+                        Text(mode.description, color = ValhallaColors.Muted, fontSize = 12.sp)
                         Text(
-                            "${stage.cpuPrimeMhz} / ${stage.gpuMhz} MHz",
+                            "CPU ${mode.cpuPrimeMaxKhz / 1000} · GPU ${mode.gpuMaxMhz} MHz",
                             color = ValhallaColors.Muted,
                             fontSize = 12.sp,
                         )
@@ -453,15 +431,22 @@ private fun DetailScreen(
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = optIn, onCheckedChange = { optIn = it })
+        if (selectedMode == PowerProfile.ULTRA) {
             Text(
-                "Confirmo o overclock para este jogo nesta sessão",
-                color = ValhallaColors.OnSurface,
+                "Exige carregador, bateria ≥ ${UltraGate.MIN_BATTERY_PERCENT}% e no máximo " +
+                    "${UltraGate.MAX_START_TEMP_C.toInt()} °C para iniciar. Se esquentar, volta para Performance.",
+                color = ValhallaColors.Muted,
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = optIn, onCheckedChange = { optIn = it })
+                Text(
+                    "Confirmo a GPU em overclock para este jogo nesta sessão",
+                    color = ValhallaColors.OnSurface,
+                )
+            }
         }
-        Button(onClick = { onRequestOc(selectedStage, optIn) }) {
-            Text("Solicitar ${selectedStage.label} ao supervisor")
+        Button(onClick = { onApplyMode(selectedMode, optIn) }) {
+            Text("Aplicar ${selectedMode.label} · ${selectedMode.refreshOrDefault(target.refreshHz)} Hz")
         }
         Text(
             "Ao sair do jogo, o supervisor restaura o perfil global (Balanceado).",

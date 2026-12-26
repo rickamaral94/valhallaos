@@ -11,7 +11,7 @@ O fork começa mínimo: upstream intacto + overlay Valhalla OS. Nada de reescrev
 1. **Kernel/device (somente depois de baseline)**
    - Tabelas reais de OPP CPU/GPU lidas do aparelho, nunca chutadas.
    - Nós de fan/thermal mapeados e documentados.
-   - Overclock só se existir OPP acima do stock ou se patch de kernel for revisado e medido; sem aumento de voltagem na v1.
+   - Overclock só se existir OPP acima do stock ou se patch de kernel for revisado e medido; na GPU, no máximo a tensão que a Qualcomm define para o clock.
 
 2. **Root controlado + supervisor privilegiado pequeno**
    - Root liberado pelo Ricardo (26/12/2026), execução só após gate
@@ -55,4 +55,4 @@ O fork começa mínimo: upstream intacto + overlay Valhalla OS. Nada de reescrev
 
 ## Eficiência
 
-Eficiência não é só teto baixo: refresh por jogo (40/45/60/90/120 conforme o título), congelamento de background durante jogo, debloat reversível, fan curve com histerese para não oscilar, e perfil Eco que prioriza frame time estável em vez de pico de FPS.
+Eficiência não é só teto baixo: refresh por jogo (60/90/120/144/165; 40 fps em 120 Hz), congelamento de background durante jogo, debloat reversível, fan curve com histerese para não oscilar, e perfil Eco que prioriza frame time estável em vez de pico de FPS.

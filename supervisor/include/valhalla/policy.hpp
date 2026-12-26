@@ -6,45 +6,28 @@
 
 namespace valhalla {
 
-// Values mirror config/profiles.json + docs/perfis-e-overclock.md.
-// Stock: prime 3200 MHz, GPU 680 MHz. OC ceiling (candidate, no overvolt
-// in v1): prime 3360 MHz (+5.00%), GPU 719 MHz (+5.74%).
-inline constexpr int kStockPrimeMhz = 3200;
-inline constexpr int kStockGpuMhz = 680;
-inline constexpr int kOcCeilingPrimeMhz = 3360;
-inline constexpr int kOcCeilingGpuMhz = 719;
-inline constexpr double kOcMaxStartTempC = 70.0;
-inline constexpr double kOcMaxBatteryTempC = 45.0;  // candidate gate
+// Values mirror config/profiles.json (checked by tests/test_parity.py).
+// Performance is the chip's stock maximum; Ultra is the same CPU with the GPU
+// at 719 MHz, which only exists with kernel/for-galaxy applied.
+inline constexpr double kUltraMaxStartTempC = 70.0;
+inline constexpr double kUltraMaxBatteryTempC = 45.0;  // candidate gate
 inline constexpr double kCooldownUntilC = 65.0;
-inline constexpr int kOcMinBatteryPercent = 40;
 
-enum class ProfileId { Eco, Balanced, Performance, Overclock };
-enum class OcStageId { Oc0Stock, Oc1, Oc2, Oc3, Oc4Max };
+enum class ProfileId { Eco, Balanced, Performance, Ultra };
 enum class PolicyAction {
   Allow, Downgrade, Blocked, Rollback, Fallback, ThermalAbort, BatteryDowngrade
 };
 
 std::string to_string(ProfileId id);
-std::string to_string(OcStageId id);
 std::string to_string(PolicyAction action);
 std::optional<ProfileId> parse_profile(const std::string& text);
-std::optional<OcStageId> parse_oc_stage(const std::string& text);
-
-struct OcStage {
-  OcStageId id;
-  std::string label;
-  int cpu_prime_mhz;
-  int gpu_mhz;
-  int min_validation_minutes;
-};
 
 struct Profile {
   ProfileId id;
   std::string label;
-  int cpu_cap_percent_of_stock;
-  int gpu_cap_percent_of_stock;
-  int cpu_prime_cap_mhz;
-  int gpu_cap_mhz;
+  int cpu_prime_max_khz;        // Cortex-X3
+  int cpu_performance_max_khz;  // A715/A710; the A510 cluster stays stock
+  int gpu_max_mhz;
   int default_refresh_hz;
   std::vector<int> refresh_hz_options;
   std::vector<std::pair<double, int>> fan_curve;  // (temp_c, fan_percent)
@@ -58,7 +41,6 @@ struct Profile {
 
 struct PolicyInput {
   ProfileId requested = ProfileId::Balanced;
-  OcStageId stage = OcStageId::Oc1;
   int battery_percent = 80;
   double temp_c = 65.0;
   std::optional<double> battery_temp_c;
@@ -70,37 +52,30 @@ struct PolicyInput {
 };
 
 // Memory between decisions. Owned by the Supervisor, never by the caller: a
-// client must not be able to clear a cooldown or claim a validated stage.
+// client must not be able to clear a cooldown.
 struct PolicyState {
-  // Highest stage with sustained A/B validation on THIS device. Only the next
-  // one up may be requested, so by default nothing beyond OC1.
-  OcStageId validated_stage = OcStageId::Oc0Stock;
-  // Highest stage still usable in the current OC session (lowered by heat).
-  std::optional<OcStageId> session_ceiling;
-  bool oc_cooldown = false;  // after rollback: no OC until <= kCooldownUntilC
-  bool abort_hold = false;   // after abort: safe plan until <= kCooldownUntilC
+  // Ultra was lost to heat, charger, battery or a failure: it needs a NEW
+  // session (minutes_running == 0) started at <= kCooldownUntilC.
+  bool ultra_locked = false;
+  bool abort_hold = false;  // after abort: safe plan until <= kCooldownUntilC
 };
 
 struct PolicyDecision {
   ProfileId requested;
   ProfileId effective;
   PolicyAction action;
-  OcStageId requested_stage;
-  OcStageId effective_stage;
-  int cpu_prime_mhz;
+  int cpu_prime_khz;
+  int cpu_performance_khz;
   int gpu_mhz;
   int fan_percent;
   int refresh_hz;
-  bool overvolt_allowed = false;  // hard rule in v1, never true
   std::vector<std::string> reasons;
 };
 
 class PolicyEngine {
  public:
   static const std::vector<Profile>& profiles();
-  static const std::vector<OcStage>& oc_stages();
   static const Profile& profile(ProfileId id);
-  static const OcStage& oc_stage(OcStageId id);
   static int fan_percent_for(const Profile& profile, double temp_c);
   // Pure decision function: no I/O, no sysfs. Throws std::invalid_argument
   // on out-of-range input instead of guessing.

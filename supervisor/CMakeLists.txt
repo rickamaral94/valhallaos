@@ -50,4 +50,11 @@ if(BUILD_TESTING)
   target_compile_definitions(valhalla-supervisor-realwrite-tests PRIVATE VALHALLA_ALLOW_SYSFS_WRITE)
   target_compile_options(valhalla-supervisor-realwrite-tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME valhalla-supervisor-realwrite-tests COMMAND valhalla-supervisor-realwrite-tests)
+
+  # config/profiles.json and tools/profile_plan.py must agree with policy.cpp.
+  find_package(Python3 COMPONENTS Interpreter)
+  if(Python3_FOUND)
+    add_test(NAME valhalla-parity COMMAND Python3::Interpreter
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_parity.py $<TARGET_FILE:valhalla-supervisor>)
+  endif()
 endif()

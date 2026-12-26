@@ -2,7 +2,7 @@
 
 Launcher real (não mock HTML) do Valhalla OS para o Odin 2 Portal: tela inicial
 estilo SteamOS, controlada por gamepad, com biblioteca de jogos, seção
-Aplicativos e detalhe por jogo/app com perfil e solicitação de overclock ao
+Aplicativos e detalhe por jogo/app com modo de energia pedido ao
 supervisor.
 
 **Estado: skeleton compilável por construção, ainda não compilado.** O
@@ -24,27 +24,27 @@ passo abaixo, numa máquina com JDK 17 + Android SDK 35.
 - UI Compose (`ui/ValhallaLauncherApp.kt`): barra de estado, trilho
   Jogos/Aplicativos, home com hero "Continuar jogando" + fileira de
   biblioteca, Aplicativos por categoria (espelhando `config/apps.json`) e
-  tela de detalhe com perfil/refresh/Turnip, seletor de etapa OC
-  (Stock–OC4, 3.200/680 → 3.360/719 MHz) e confirmação explícita por jogo.
+  tela de detalhe com perfil/refresh/Turnip, seletor dos
+  quatro modos de energia e confirmação por jogo no Ultra.
 - Gamepad (`ui/GamepadFocus.kt`): D-pad/analógico via focus search do
   Compose, anel de foco sempre visível, A confirma, B volta, LB/RB troca de
   seção, foco inicial no hero. Toque também funciona.
-- Modelo (`model/Models.kt`): perfis Eco/Balanceado/Performance/Overclock,
-  etapas OC, jogos/apps/categorias — espelha `config/profiles.json`,
+- Modelo (`model/Models.kt`): modos Econômico/Balanceado/Performance/Ultra,
+  jogos/apps/categorias — espelha `config/profiles.json`,
   `config/apps.json` e `config/presets.json` sem ler nem alterar esses
   arquivos em runtime.
 - Supervisor (`supervisor/`): contrato fechado e seguro —
-  `SupervisorRequest` é sealed com apenas aplicar perfil, pedir etapa OC,
+  `SupervisorRequest` é sealed com apenas aplicar modo,
   liberar sessão e consultar estado. Não existe comando shell, caminho
-  sysfs, voltagem ou frequência arbitrária no protocolo. `OcGate` aplica os
+  sysfs, voltagem ou frequência arbitrária no protocolo. `UltraGate` aplica os
   gates de entrada (carregando, bateria ≥ 40%, temperatura ≤ 70 °C, opt-in
   explícito, sensor válido). `StubSupervisorClient` valida igual ao
   supervisor real especificado, mas **não executa nada** e marca o estado
   como simulado (UI mostra MOCK).
 - `data/InstalledAppsRepository.kt` — lista apps launchable e resolve
   intents de abertura; app ausente vira mensagem, nunca crash.
-- Testes JVM (`app/src/test/.../SupervisorStubTest.kt`) — gates de OC,
-  default-deny do stub e retorno ao stock ao sair do perfil OC.
+- Testes JVM (`app/src/test/.../SupervisorStubTest.kt`) — gates do Ultra,
+  default-deny do stub e taxas de tela por modo.
 
 ## Build (máquina com JDK 17 + Android SDK 35)
 

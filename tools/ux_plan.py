@@ -107,11 +107,11 @@ def diagnose(temp_c=60, battery=80, storage_free_gb=50, stutter=False,
              fps=40, frame_cap=40, driver_crashes=0, backup_age_days=0, update_pending=False):
     """Ajuda em linguagem simples, uma ação por vez, por prioridade."""
     out = []
-    if temp_c >= 82: out.append(("Está quente demais", "Pare o overclock e deixe esfriar; o console volta ao perfil seguro sozinho."))
+    if temp_c >= 82: out.append(("Está quente demais", "Saia do modo Ultra e deixe esfriar; o console volta ao perfil seguro sozinho."))
     elif temp_c >= 75: out.append(("Esquentando", "Use o perfil Balanceado ou ligue a ventoinha no modo forte."))
     if driver_crashes: out.append(("O jogo fechou", "Volte ao driver anterior com um toque; seu save não é apagado."))
     if storage_free_gb < 5: out.append(("Pouco espaço", "Libere espaço ou mova jogos para o cartão SD."))
-    if battery < 20: out.append(("Bateria baixa", "Conecte o carregador ou use o perfil Eco."))
+    if battery < 20: out.append(("Bateria baixa", "Conecte o carregador ou use o modo Econômico."))
     if stutter: out.append(("Travadinhas", "Deixe o cache do jogo terminar de preparar ou baixe a resolução interna para 80%."))
     if frame_cap and fps < frame_cap * 0.85: out.append(("Abaixo do alvo", "Experimente o preset verificado ou o perfil Performance."))
     if backup_age_days > 7: out.append(("Save sem backup recente", "Faça backup agora; leva segundos."))

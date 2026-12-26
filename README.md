@@ -9,7 +9,8 @@ gate de backup + firmware stock da AYN.
 
 Objetivo: uma camada gaming sobre fork do LineageOS oficial `odin2portal`, focada em jogos portados e emuladores, com:
 
-- perfis Eco, Balanceado, Performance e Overclock por etapas até 3.360 MHz (prime) / 719 MHz (GPU), sem overvolt na v1;
+- quatro modos de energia: Econômico, Balanceado, Performance (topo original
+  do chip) e Ultra Performance (o mesmo com GPU a 719 MHz);
 - supervisor térmico independente, com redução automática e corte do overclock;
 - frontend exclusivo, controlado pelo gamepad, como tela inicial, com seção Aplicativos estilo SteamOS;
 - gerenciador Turnip por jogo/emulador, com rollback;
@@ -30,7 +31,7 @@ Fase de desenho e protótipo dry-run. Nada aqui escreve em `sysfs`, altera frequ
 
 ```bash
 cd valhallaos
-python3 tools/profile_plan.py --profile overclock --battery 80 --temp-c 65 --charging --stage oc4-max
+python3 tools/profile_plan.py --profile ultra --battery 80 --temp-c 65 --charging --opt-in
 python3 tools/presets.py validate
 python3 tools/system_plan.py --demo
 python3 tools/apps_plan.py validate
@@ -44,12 +45,12 @@ python3 kernel/opp_patch.py generate kernel/examples/opp_inventory.example.json 
 python3 -m unittest discover -s tests -v
 ```
 
-Exemplo de bloqueio esperado: overclock com bateria baixa ou temperatura alta é rebaixado/bloqueado pela política.
+Exemplo de bloqueio esperado: Ultra com bateria baixa ou temperatura alta é rebaixado/bloqueado pela política.
 
 ## Documentos
 
 - `docs/arquitetura.md` — camadas do fork e fronteiras de segurança.
-- `docs/perfis-e-overclock.md` — perfis, limites e regras térmicas.
+- `docs/perfis-e-overclock.md` — modos de energia, limites e regras térmicas.
 - `docs/frontend.md` — UX do launcher exclusivo.
 - `docs/turnip-e-medicao.md` — drivers por app e protocolo A/B.
 - `docs/roadmap-riscos.md` — fases, gates e riscos.

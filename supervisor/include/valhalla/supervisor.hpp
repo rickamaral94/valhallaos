@@ -38,7 +38,7 @@ struct SupervisorResult {
 // Orchestrates allowlist -> policy -> backend writes, auditing every
 // decision and write. Denied requests write nothing but are audited.
 // Blocked/rollback/abort decisions still apply the *effective safe* plan
-// (e.g. Performance stock or Balanced + fan 100%), never the requested OC.
+// (e.g. Performance stock or Balanced + fan 100%), never the requested Ultra.
 class Supervisor {
  public:
   // `state` is trusted: the on-device daemon loads it from its own storage.

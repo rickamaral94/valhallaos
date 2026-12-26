@@ -9,13 +9,13 @@
    Root controlado entra aqui, após o gate: KernelSU preferido/Magisk
    fallback, supervisor único, allowlist, auditoria e rollback ensaiado.
 4. **Eficiência:** refresh por jogo, fan curves, background freeze; promover só com A/B.
-5. **Overclock experimental:** opt-in por jogo, sem overvolt, gates térmicos e sessão sustentada.
+5. **Ultra (GPU 719 MHz):** opt-in por jogo, tensão da Qualcomm, gates térmicos e sessão sustentada.
 6. **Kernel:** somente se medição mostrar gargalo que camada de usuário não resolve.
 
 ## Riscos principais
 
 - **Brick/sem volta:** mitigado pelo gate stock + backup; nunca relock sem AVB confirmado.
-- **Overclock:** calor, throttle, crash de GPU, artefato, bateria e vida útil. Mitigação: 105% candidato, sem overvolt, carregador, fan agressiva, abort térmico e reprovação permanente após crash.
+- **Overclock:** calor, throttle, crash de GPU, artefato, bateria e vida útil. Mitigação: só GPU a 719 MHz, tensão da Qualcomm, carregador, fan agressiva, abort térmico e reprovação permanente após crash.
 - **Play Integrity/Google:** alguns apps/jogos podem recusar; edições Lite/Full e aviso claro.
 - **Manutenção:** fork exige acompanhar upstream; overlay pequeno e testes automatizados reduzem custo.
 - **Build pesado:** Android completo pede máquina forte/CI longo; começar por overlay e apps, não recompilar tudo a cada ajuste.

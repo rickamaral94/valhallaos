@@ -10,30 +10,34 @@ package org.valhallaos.launcher.model
  * of [org.valhallaos.launcher.data.SampleLibrary].
  */
 
-/** Power profiles, same ids/labels as config/profiles.json. */
-enum class PowerProfile(val id: String, val label: String, val defaultRefreshHz: Int) {
-    ECO("eco", "Eco", 60),
-    BALANCED("balanced", "Balanceado", 60),
-    PERFORMANCE("performance", "Performance", 90),
-    OVERCLOCK("overclock", "Overclock", 90),
-}
-
 /**
- * Overclock stages from config/profiles.json (Snapdragon 8 Gen 2 / Adreno
- * 740). CPU prime + GPU only, stock voltage (no overvolt in v1). These are
- * ceilings the supervisor may grant; the launcher only *requests* a stage.
+ * The four power modes, same ids/labels/ceilings as config/profiles.json.
+ * PERFORMANCE is the chip's stock maximum; ULTRA only raises the GPU. These
+ * are ceilings the supervisor may grant; the launcher only *requests* a mode.
  */
-enum class OcStage(
+enum class PowerProfile(
     val id: String,
     val label: String,
-    val cpuPrimeMhz: Int,
-    val gpuMhz: Int,
+    val description: String,
+    val cpuPrimeMaxKhz: Int,
+    val gpuMaxMhz: Int,
+    val defaultRefreshHz: Int,
+    val refreshHzOptions: Set<Int>,
 ) {
-    OC0_STOCK("oc0-stock", "Stock", 3_200, 680),
-    OC1("oc1", "OC1", 3_240, 692),
-    OC2("oc2", "OC2", 3_280, 704),
-    OC3("oc3", "OC3", 3_320, 712),
-    OC4_MAX("oc4-max", "OC4 máximo candidato", 3_360, 719),
+    ECO("eco", "Econômico", "Bateria e silêncio", 1_977_600, 401, 60, setOf(60)),
+    BALANCED("balanced", "Balanceado", "Padrão do dia a dia", 2_726_400, 550, 60, setOf(60, 90, 120)),
+    PERFORMANCE(
+        "performance", "Performance", "Topo original do chip",
+        3_187_200, 680, 120, setOf(60, 90, 120, 144, 165),
+    ),
+    ULTRA(
+        "ultra", "Ultra Performance", "Performance com GPU em overclock",
+        3_187_200, 719, 120, setOf(60, 90, 120, 144, 165),
+    ),
+    ;
+
+    /** [hz] when this mode offers it, otherwise the mode's default. */
+    fun refreshOrDefault(hz: Int): Int = if (hz in refreshHzOptions) hz else defaultRefreshHz
 }
 
 enum class LibraryKind { PORT, EMULATOR, ANDROID_GAME }

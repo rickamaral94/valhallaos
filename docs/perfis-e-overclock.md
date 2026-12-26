@@ -1,98 +1,51 @@
-# Perfis e overclock +5% — Valhalla OS v1
+# Modos de energia — Valhalla OS
 
-Fonte única: `config/profiles.json`. Protótipo dry-run: nada aqui escreve no
-aparelho, altera frequência, fan ou voltagem. Antes de aplicar qualquer clock,
-confirmar as OPPs reais do Odin 2 Portal Pro em inventário read-only e cumprir
-os gates de backup + firmware stock da AYN.
+Fonte única: `config/profiles.json`, espelhada em `supervisor/src/policy.cpp`
+(comparados por `supervisor/tests/test_parity.py`) e no launcher. Protótipo:
+nada aqui escreve no aparelho.
 
-## Clocks exatos de referência
+| Modo | CPU prime (X3) | CPU performance | GPU | Tela | Uso |
+|---|---:|---:|---:|---:|---|
+| **Econômico** | 1.977,6 MHz | 1.651,2 MHz | 401 MHz | 60 Hz | bateria e silêncio |
+| **Balanceado** | 2.726,4 MHz | 2.323,2 MHz | 550 MHz | 60 Hz (até 120) | padrão |
+| **Performance** | 3.187,2 MHz | 2.803,2 MHz | 680 MHz | 120 Hz (até 165) | topo original do chip |
+| **Ultra Performance** | 3.187,2 MHz | 2.803,2 MHz | **719 MHz** | 120 Hz (até 165) | Performance + GPU em overclock |
 
-Snapdragon 8 Gen 2 / Adreno 740:
+- São tetos: o sistema continua baixando o clock quando o jogo não precisa.
+- Todos os valores são degraus que existem nas tabelas do QCS8550. Os núcleos
+  de eficiência ficam sempre no original (2.016 MHz).
+- Os tetos do Econômico e do Balanceado são ponto de partida, a ajustar por
+  medição de consumo no aparelho.
+- O painel tem 60, 90, 120, 144 e 165 Hz. Para 40 fps, usar 120 Hz; para 45,
+  usar 90 Hz.
 
-| Bloco | Stock | Teto OC candidato | Delta |
-|---|---:|---:|---:|
-| CPU prime Cortex-X3 | 3.200 MHz | 3.360 MHz | +5,00% |
-| GPU Adreno 740 | 680 MHz | 719 MHz | +5,74% |
-| CPU performance A715/A710 | 2.800 MHz | 2.800 MHz | stock na v1 |
-| CPU eficiência A510 | 2.000 MHz | 2.000 MHz | stock na v1 |
+## Ultra Performance
 
-Honestidade de conta: 719 MHz é o teto candidato tipo bin Galaxy aprovado
-como alvo; matematicamente é +5,74% sobre 680 MHz. Um +5,00% exato de GPU
-seria 714 MHz. A v1 só sobe prime + GPU para limitar calor; os demais
-clusters ficam stock.
+Só existe com o patch `kernel/for-galaxy/`. Sem ele, a GPU para em 680 MHz e o
+Ultra equivale ao Performance. A CPU não sobe: ver o motivo no README do patch.
 
-**Atualização:** a árvore real do kernel do Portal mostrou que a GPU a 719 MHz
-tem patch possível, com o corner da Qualcomm (`SVS_L2`, acima do de 680 MHz),
-e que 3.360 MHz na CPU não tem caminho conhecido pelo kernel. Para a GPU, isso
-substitui o "sem overvolt" abaixo. Ver `kernel/for-galaxy/README.md`.
+Para entrar: confirmação por jogo, carregador, bateria ≥40%, chip ≤70 °C,
+bateria ≤45 °C (candidato) e sensor válido.
 
-## Etapas intermediárias
-
-Nunca pular direto ao teto. Cada etapa só promove após validação sustentada
-da anterior, sem crash, artefato ou abort.
-
-| Etapa | Prime | GPU | Validação mínima |
-|---|---:|---:|---:|
-| OC0 Stock | 3.200 MHz | 680 MHz | baseline 10 min |
-| OC1 | 3.240 MHz | 692 MHz | 10 min |
-| OC2 | 3.280 MHz | 704 MHz | 10 min |
-| OC3 | 3.320 MHz | 712 MHz | 15 min |
-| OC4 máximo candidato | 3.360 MHz | 719 MHz | 30 min |
-
-Se uma etapa exigir overvolt para existir ou ficar estável, ela não entra na
-v1. **Sem overvolt** é regra dura, não preferência.
-
-## Gates de entrada
-
-- Opt-in explícito por jogo; nunca global permanente.
-- Carregador conectado e bateria ≥40%.
-- Temperatura inicial ≤70 °C após pré-resfriamento com fan a 100% por 60 s.
-- Sensor térmico válido; leitura inválida/ausente bloqueia OC.
-- Temperatura de bateria: gate candidato ≤45 °C, a confirmar com o sensor
-  real do Portal Pro.
-- Fan em curva agressiva do perfil Overclock desde o início.
-
-## Gates em execução, abort e rollback
-
-| Evento | Ação |
+| Durante o jogo | Ação |
 |---|---|
-| ≥78 °C (suave) | descer um estágio OC |
-| ≥82 °C (duro) | rollback para Performance stock 3.200/680 MHz |
-| ≥85 °C (abort) | Balanceado + fan 100% até ≤65 °C |
-| Carregador desconectado | rollback imediato para Performance stock |
-| Bateria <40% | rollback para Performance stock |
-| Sensor inválido | fallback Balanceado + fan 100% |
-| Crash de GPU/driver ou artefato | rollback e estágio rejeitado neste aparelho |
-| Revisão aos 15 min | continuar só com temperatura, frametime e bateria saudáveis |
+| ≥78 °C, carregador fora ou bateria <40% | volta para Performance |
+| ≥85 °C | Balanceado + fan 100% até ≤65 °C |
+| Sensor inválido ou falha de escrita | Balanceado + fan 100% |
 
-Emergência nunca sobe o teto: se o perfil já é menor que Balanceado (Eco),
-ele é mantido, com fan a 100%. A fan é sempre a primeira escrita. Estágio
-perdido por calor não volta na mesma sessão.
+Depois de sair por qualquer desses motivos, o Ultra só volta em nova sessão
+com ≤65 °C, para não ficar oscilando.
 
-Rollback é sempre para clock stock conhecido, nunca “tentar outro OC” no meio
-de uma falha. Novo teste só após esfriar a ≤65 °C e registrar o motivo.
+## Proteção dos outros modos
 
-## A/B: pico não promove, sustentado promove
+Abort em 82 °C (Econômico), 84 °C (Balanceado) e 86 °C (Performance), com fan
+a 100% até ≤65 °C. Emergência nunca sobe o teto: o Econômico continua
+Econômico. Bateria abaixo do mínimo do modo (5/10/20%) desce um modo.
 
-1. Mesma cena, câmera fixa, save, brilho, refresh, Turnip e resolução.
-2. Alternar Stock/OC/Stock/OC; descartar aquecimento inicial.
-3. **Pico:** janela de 60 s só para triagem. Pico bonito não promove etapa.
-4. **Sustentado:** janelas de 15 e 30 min decidem. Registrar fps real, 1% low,
-   frametime p95/p99, GPU ms, CPU main/render, clocks residentes, tempo em
-   throttle, temperatura inicial/final/máxima, fan, bateria e Wh/h.
-5. Promoção exige ganho sustentado ≥2% em 1% low ou redução ≥2% de GPU ms,
-   acima do ruído entre repetições, sem abort/crash/artefato.
-6. Se o ganho some após aquecer, o estágio é reprovado mesmo com pico alto:
-   o teto útil é o sustentado, não o de benchmark curto.
+## Quando o Ultra é aprovado
 
-## Perfis
-
-| Perfil | Teto prime/GPU | Refresh padrão | Uso |
-|---|---:|---:|---|
-| Eco | 65%/60% do stock | 60 Hz | leves, bateria, silêncio |
-| Balanceado | 85%/85% do stock | 60 Hz | padrão Valhalla OS |
-| Performance | 3.200/680 MHz | 90 Hz | pesados no teto stock |
-| Overclock | até 3.360/719 MHz por etapas | 90 Hz | experimento opt-in com gates |
-
-Refresh casado com o jogo (40/45/60/90/120) e background não essencial
-congelado continuam valendo em todos os perfis.
+1. Mesma cena, câmera fixa, brilho, tela, Turnip e resolução.
+2. Alternar Performance/Ultra/Performance/Ultra, descartando o aquecimento.
+3. Decidem as janelas de 15 e 30 min, não o pico de 60 s.
+4. Exige ganho sustentado ≥2% em 1% low ou em GPU ms, acima do ruído, sem
+   abort, crash ou artefato. O ganho teórico máximo é 5,7%.
