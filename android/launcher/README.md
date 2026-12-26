@@ -101,3 +101,24 @@ python3 scripts/validate_structure.py
    e os layouts Xbox e Nintendo.
 2. Testar no Odin a abertura de cada emulador usado.
 3. Conferir os modos de energia na ROM instalada (`../../rom/README.md`).
+
+## Versão 0.6.0 em teste
+
+O último jogo ocupa toda a faixa quando é o único recente. Para usar uma
+arte panorâmica, coloque por exemplo `ps2/fanart/Exemplo (USA).webp` junto
+à biblioteca de `ps2/Exemplo (USA).iso` e escolha **Atualizar biblioteca**.
+A capa em `ps2/covers/Exemplo (USA).png` continua independente. A prioridade
+dos fundos é `fanart`, `backgrounds`, `screenshots`, primeiro no console e
+depois na pasta de mídia do ES-DE. São aceitos PNG, JPEG e WebP. Sem fundo
+legível, o destaque usa uma paisagem desenhada no próprio launcher.
+
+A busca prepara os nomes uma vez enquanto a página está aberta. A ordenação
+só recalcula as chaves quando a lista de origem muda. Imagens são reduzidas
+preservando a proporção, até 420 × 640 para capas e 1280 × 720 para fundos.
+A memória reservada às imagens em cache tem limites separados, cerca de
+24 MiB para capas e 6 MiB para fundos. Isso não limita o consumo do app inteiro.
+
+A lista de emuladores ignora atividades privadas, desativadas ou que exigem
+permissão ausente. Se o Android recusar a retomada de uma ROM, o launcher
+avisa em vez de reiniciar o jogo sozinho. O teste `portalHomeFrames` grava
+as imagens de inspeção em `app/build/portal/` durante a suíte do launcher.

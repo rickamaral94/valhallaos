@@ -66,10 +66,16 @@ class Library(private val context: Context) {
     private var emulators by mutableStateOf(entries("emulator:"))
     private var power by mutableStateOf(entries("power:"))
 
+    // Normalize once per title. A cover or category change does not change order.
+    private val sorted by derivedStateOf {
+        (androidApps + roms).map { RomFiles.searchable(it.title) to it }
+            .sortedBy { it.first }.map { it.second }
+    }
+
     private val everything by derivedStateOf {
-        (androidApps + roms)
-            .map { it.copy(isGame = gameOverrides[it.id] ?: it.isGame, cover = covers[it.id] ?: it.cover) }
-            .sortedBy { RomFiles.searchable(it.title) }
+        val overrides = gameOverrides
+        val pictures = covers
+        sorted.map { it.copy(isGame = overrides[it.id] ?: it.isGame, cover = pictures[it.id] ?: it.cover) }
     }
     val games by derivedStateOf { everything.filter { it.isGame } }
     val apps by derivedStateOf { everything.filter { !it.isGame } }
@@ -232,6 +238,7 @@ class Library(private val context: Context) {
                 id = o.getString("uri"), title = o.getString("title"), isGame = true,
                 system = o.getString("system"), uri = o.getString("uri"),
                 cover = if (o.has("cover")) o.getString("cover") else null,
+                panorama = if (o.has("panorama")) o.getString("panorama") else null,
             )
         }
     } catch (e: IOException) {
@@ -245,7 +252,7 @@ class Library(private val context: Context) {
         items.forEach {
             array.put(
                 JSONObject().put("uri", it.uri).put("title", it.title)
-                    .put("system", it.system).putOpt("cover", it.cover),
+                    .put("system", it.system).putOpt("cover", it.cover).putOpt("panorama", it.panorama),
             )
         }
         val temp = File(cache.path + ".tmp")

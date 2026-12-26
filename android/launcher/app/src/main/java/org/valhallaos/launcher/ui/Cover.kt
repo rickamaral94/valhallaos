@@ -49,6 +49,11 @@ import kotlinx.coroutines.withContext
 import org.valhallaos.launcher.model.LibraryItem
 import org.valhallaos.launcher.ui.theme.ValhallaColors
 
+internal fun boundedSize(width: Int, height: Int, maxWidth: Int, maxHeight: Int): Pair<Int, Int> {
+    val scale = minOf(1.0, maxWidth.toDouble() / width, maxHeight.toDouble() / height)
+    return (width * scale).toInt().coerceAtLeast(1) to (height * scale).toInt().coerceAtLeast(1)
+}
+
 /** Two colours of one item: [main] lights the screen around it. */
 class Tint(val main: Color, val deep: Color)
 
@@ -57,6 +62,15 @@ class Artwork(val picture: ImageBitmap, val light: ImageBitmap, val tint: Tint)
 
 /** Decodes pictures at card size; keeps at most 24 MB in memory. */
 private object ArtLoader {
+    private val landscapes = object : LruCache<String, ImageBitmap>(6 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 / 1024 + 1
+    }
+
+    fun panorama(context: Context, uri: String): ImageBitmap? =
+        landscapes.get(uri) ?: decode(context, Uri.parse(uri), 1280, 720)?.asImageBitmap()?.also {
+            landscapes.put(uri, it)
+        }
+
     private const val MAX_WIDTH_PX = 420
     private const val ICON_PX = 192
 
@@ -75,13 +89,11 @@ private object ArtLoader {
         return Artwork(bitmap.asImageBitmap(), light.asImageBitmap(), tintOf(light)).also { memory.put(key(item), it) }
     }
 
-    private fun decode(context: Context, uri: Uri): Bitmap? = try {
+    private fun decode(context: Context, uri: Uri, maxWidth: Int = MAX_WIDTH_PX, maxHeight: Int = 640): Bitmap? = try {
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE // its pixels are read for the light
-            val width = info.size.width
-            if (width > MAX_WIDTH_PX) {
-                decoder.setTargetSize(MAX_WIDTH_PX, (info.size.height * MAX_WIDTH_PX / width).coerceAtLeast(1))
-            }
+            val (w, h) = boundedSize(info.size.width, info.size.height, maxWidth, maxHeight)
+            decoder.setTargetSize(w, h)
         }
     } catch (e: IOException) {
         null // missing or damaged picture
@@ -173,6 +185,18 @@ fun rememberArtwork(item: LibraryItem): Artwork? {
             if (value == null) value = withContext(Dispatchers.IO) { ArtLoader.load(context, item) }
         }
         art
+    }
+}
+
+@Composable
+fun rememberPanorama(uri: String?): ImageBitmap? {
+    if (uri == null) return null
+    val context = LocalContext.current
+    return key(uri) {
+        val picture by produceState<ImageBitmap?>(null) {
+            value = withContext(Dispatchers.IO) { ArtLoader.panorama(context, uri) }
+        }
+        picture
     }
 }
 

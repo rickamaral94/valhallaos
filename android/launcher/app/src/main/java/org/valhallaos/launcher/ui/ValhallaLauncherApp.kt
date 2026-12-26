@@ -156,7 +156,12 @@ fun ValhallaLauncherApp(
         val emulator = library.preferredEmulator(item.system)
         val still = library.openGame?.takeIf { it.id == item.id && !restart }
         val app = still?.packageName ?: launcher.packageFor(item, emulator)
-        val problem = if (still != null && launcher.resume(still.packageName)) null else launcher.launch(item, emulator)
+        val problem = when {
+            still == null -> launcher.launch(item, emulator)
+            launcher.resume(still.packageName) -> null
+            item.packageName != null -> launcher.launch(item, emulator)
+            else -> "Não foi possível retomar. Para reiniciar, aperte X e escolha Começar de novo."
+        }
         message = problem
         if (problem == null) {
             if (app != null) library.markOpened(item, app)
@@ -409,15 +414,19 @@ private const val LIGHT_DELAY_MS = 150L
 private fun Backdrop(item: LibraryItem?) {
     Crossfade(item, animationSpec = tween(450), label = "backdrop") { shown ->
         if (shown != null) {
-            ArtLight(shown, rememberArtwork(shown), Modifier.fillMaxSize(), alpha = 0.62f)
+            val art = rememberArtwork(shown)
+            if (shown.isGame && art == null) {
+                Fjord(tintFor(shown, null).main)
+            } else {
+                ArtLight(shown, art, Modifier.fillMaxSize(), alpha = 0.62f)
+            }
         } else {
-            Box(Modifier.fillMaxSize().background(AURORA))
+            Fjord(Color(0xFF4EDAC6))
         }
     }
     Box(Modifier.fillMaxSize().background(BACKDROP_SHADE))
 }
 
-private val AURORA = Brush.linearGradient(listOf(Color(0xFF1D7F78), Color(0xFF243B8F), Color(0xFF3A1D66)))
 private val BACKDROP_SHADE = Brush.verticalGradient(
     0f to SCRIM.copy(alpha = 0.45f), 0.55f to SCRIM.copy(alpha = 0.72f), 1f to SCRIM.copy(alpha = 0.96f),
 )

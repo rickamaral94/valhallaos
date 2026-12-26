@@ -71,6 +71,8 @@ data class LibraryItem(
     val uri: String? = null,
     /** Content URI of a picture; null falls back to icon or title. */
     val cover: String? = null,
+    /** Optional local landscape artwork, independent of the portrait cover. */
+    val panorama: String? = null,
 )
 
 /** Verified/candidate seal, as in config/presets.json. Never a gain promise. */

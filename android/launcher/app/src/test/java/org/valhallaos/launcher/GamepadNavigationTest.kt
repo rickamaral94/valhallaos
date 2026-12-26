@@ -301,4 +301,38 @@ class GamepadNavigationTest {
         assertFocused("Chrono Trigger")
         assertTrue(shows("Opções"))
     }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun portalHomeFrames() {
+        fun frame(name: String) {
+            rule.mainClock.advanceTimeBy(1000)
+            rule.waitForIdle()
+            rule.runOnUiThread {
+                val view = rule.activity.window.decorView
+                val bitmap = android.graphics.Bitmap.createBitmap(1920, 1080, android.graphics.Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(bitmap)
+                assertTrue(view.width in 1919..1920 && view.height == 1080)
+                canvas.scale(1920f / view.width, 1f)
+                view.draw(canvas)
+                val file = java.io.File("build/portal/$name.png")
+                requireNotNull(file.parentFile).mkdirs()
+                file.outputStream().use {
+                    assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+                bitmap.recycle()
+            }
+        }
+        assertFocused("Adicionar jogos")
+        frame("inicio")
+        addRoms()
+        frame("biblioteca")
+        repeat(4) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        assertFocused("Okami")
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals("xyz.aethersx2.android", startedPackage())
+        home(fromGame = true)
+        assertFocused("Voltar ao jogo")
+        frame("retomar")
+    }
 }

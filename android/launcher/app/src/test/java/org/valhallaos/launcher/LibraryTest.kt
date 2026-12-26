@@ -136,4 +136,41 @@ class LibraryTest {
         Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 7)
         assertNull(Library(context).apply { homePressed(); shown() }.openGame)
     }
+
+    @Test
+    fun localPanoramaSurvivesRestartAndNeverReplacesCover() = runBlocking {
+        FakeStorage.files += listOf(
+            "primary:ROMs/snes/screenshots/Chrono Trigger (USA).png",
+            "primary:ROMs/snes/fanart/Chrono Trigger (USA).webp",
+            "primary:ROMs/snes/fanart/Not a game.sfc",
+        )
+        assertEquals("6 jogos de console na biblioteca.", library.rescan())
+        val item = game("Chrono Trigger")
+        assertTrue(Uri.decode(item.panorama!!).contains("/fanart/"))
+        assertTrue(Uri.decode(item.cover!!).contains("/covers/"))
+        FakeStorage.available = false
+        val reopened = Library(context)
+        reopened.refreshApps()
+        assertEquals(item, reopened.find(item.id))
+    }
+
+    @Test
+    fun badDocumentDoesNotStartPathOnlyEmulator() {
+        val launcher = GameLauncher(context)
+        val rom = game("Chrono Trigger")
+        for (uri in listOf("content://other/document/primary%3Afoo", "content://com.android.externalstorage.documents/invalid")) {
+            assertNotNull(launcher.launch(rom.copy(uri = uri), null))
+        }
+        assertNull(shadowOf(context as android.app.Application).nextStartedActivity)
+    }
+
+    @Test
+    fun privateEmulatorActivityIsIgnored() {
+        val pkg = "xyz.aethersx2.android"
+        val manager = context.packageManager
+        val info = manager.getPackageInfo(pkg, android.content.pm.PackageManager.GET_ACTIVITIES)
+        info.activities!!.first().exported = false
+        shadowOf(manager).installPackage(info)
+        assertNull(GameLauncher(context).packageFor(game("Okami"), null))
+    }
 }

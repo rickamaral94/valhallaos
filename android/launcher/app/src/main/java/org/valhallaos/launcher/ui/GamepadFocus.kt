@@ -105,13 +105,17 @@ fun Modifier.focusHighlight(
         .drawWithContent {
             val a = amount
             if (a > 0f && glow != null) {
-                for (step in 1..9) {
-                    val out = (step * 2).dp.toPx()
+                // Paint only the halo. Filling the entire tile repeatedly is
+                // especially wasteful behind the opaque landscape card.
+                val band = 3.dp.toPx()
+                for (step in 0 until 6) {
+                    val out = (step + 0.5f) * band
                     drawRoundRect(
-                        glow.copy(alpha = 0.045f * a),
+                        glow.copy(alpha = (6 - step) * 0.055f * a),
                         topLeft = Offset(-out, -out),
                         size = Size(size.width + 2 * out, size.height + 2 * out),
                         cornerRadius = CornerRadius(radius.toPx() + out),
+                        style = Stroke(band),
                     )
                 }
             }
