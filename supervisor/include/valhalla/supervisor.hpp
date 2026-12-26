@@ -23,6 +23,8 @@ struct SupervisorRequest {
   bool simulation = true;  // CLI is simulation-only; real path needs the gate
   std::int64_t timestamp_epoch = 0;
   std::optional<std::int64_t> grant_expires_epoch;
+  std::optional<int> package_uid;    // see AuthContext
+  bool game_session_active = false;  // see AuthContext
 };
 
 struct SupervisorResult {
@@ -39,15 +41,18 @@ struct SupervisorResult {
 // (e.g. Performance stock or Balanced + fan 100%), never the requested OC.
 class Supervisor {
  public:
-  Supervisor(ISysfsBackend& backend, AuditLog& audit)
-      : backend_(backend), audit_(audit) {}
+  // `state` is trusted: the on-device daemon loads it from its own storage.
+  Supervisor(ISysfsBackend& backend, AuditLog& audit, PolicyState state = {})
+      : backend_(backend), audit_(audit), state_(state) {}
   SupervisorResult apply(const SupervisorRequest& request);
+  const PolicyState& state() const { return state_; }
 
  private:
   bool apply_plan(const SupervisorRequest& request, const PolicyDecision& plan,
-                  SupervisorResult& result);
+                  SupervisorResult& result, bool best_effort);
   ISysfsBackend& backend_;
   AuditLog& audit_;
+  PolicyState state_;
 };
 
 }  // namespace valhalla

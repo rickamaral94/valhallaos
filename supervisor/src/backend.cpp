@@ -1,5 +1,10 @@
 #include "valhalla/backend.hpp"
 
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
@@ -125,14 +130,25 @@ WriteResult LinuxSysfsBackend::write(Node node, const std::string& value) {
     r.message = "negado: caminho fora da raiz sysfs configurada";
     return r;
   }
-  std::ofstream out(*path, std::ios::trunc);
-  if (!out) {
-    r.message = "erro ao abrir no sysfs para escrita";
+  // Plain syscalls: sysfs reports a rejected value through write(2) itself,
+  // which a buffered stream would only see after we had said "ok". No O_CREAT:
+  // a missing node is an error, not a new file.
+  int fd = ::open(path->c_str(), O_WRONLY | O_TRUNC | O_CLOEXEC);
+  if (fd < 0) {
+    r.message = std::string("erro ao abrir no sysfs para escrita: ") + std::strerror(errno);
     return r;
   }
-  out << value;
-  r.ok = static_cast<bool>(out);
-  r.message = r.ok ? "escrita real realizada" : "erro durante escrita sysfs";
+  ssize_t n;
+  do {
+    n = ::write(fd, value.data(), value.size());
+  } while (n < 0 && errno == EINTR);
+  const int write_errno = n < 0 ? errno : 0;
+  const bool closed = ::close(fd) == 0;
+  r.ok = n == static_cast<ssize_t>(value.size()) && closed;
+  r.message = r.ok ? "escrita real realizada"
+                   : "erro durante escrita sysfs: " +
+                         std::string(write_errno ? std::strerror(write_errno)
+                                                 : "escrita incompleta");
   return r;
 #endif
 }

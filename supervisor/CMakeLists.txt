@@ -40,4 +40,14 @@ if(BUILD_TESTING)
   target_link_libraries(valhalla-supervisor-tests PRIVATE valhalla_supervisor_core)
   target_compile_options(valhalla-supervisor-tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME valhalla-supervisor-tests COMMAND valhalla-supervisor-tests)
+
+  # The real write path is compiled ONLY into this test binary, which writes
+  # exclusively under a temporary directory.
+  get_target_property(VALHALLA_CORE_SOURCES valhalla_supervisor_core SOURCES)
+  add_executable(valhalla-supervisor-realwrite-tests
+    tests/test_real_write.cpp ${VALHALLA_CORE_SOURCES})
+  target_include_directories(valhalla-supervisor-realwrite-tests PRIVATE include)
+  target_compile_definitions(valhalla-supervisor-realwrite-tests PRIVATE VALHALLA_ALLOW_SYSFS_WRITE)
+  target_compile_options(valhalla-supervisor-realwrite-tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME valhalla-supervisor-realwrite-tests COMMAND valhalla-supervisor-realwrite-tests)
 endif()

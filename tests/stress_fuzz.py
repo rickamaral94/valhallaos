@@ -19,6 +19,7 @@ def oc_matrix():
         [False,True],[False,True],[False,True],[0,1,15,30]):
         r=profile_plan.decide(prof,batt,float(temp),charging,sensor_ok=sensor,opt_in=optin,stage=stage,minutes=minutes)
         n+=1
+        safe='eco' if prof=='eco' else 'balanced'  # emergência nunca sobe o teto
         assert r['effective'] in profile_plan.ORDER
         if 'clocks_mhz' in r:
             assert r['clocks_mhz']['cpu_prime']<=3360 and r['clocks_mhz']['gpu']<=719
@@ -30,8 +31,8 @@ def oc_matrix():
             if minutes==0: assert temp<=70
         if r['action']=='blocked': blocked+=1
         if r['action']=='thermal_abort':
-            abort+=1; assert r['effective']=='balanced'
-        if not sensor: assert r['action']=='fallback' and r['effective']=='balanced'
+            abort+=1; assert r['effective']==safe
+        if not sensor: assert r['action']=='fallback' and r['effective']==safe
     return n,allow,blocked,abort
 
 def oc_fuzz(rng,iters=60000):

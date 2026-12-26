@@ -26,6 +26,10 @@ class ProfilesTest(unittest.TestCase):
         self.assertEqual(decide("performance", 10, 60, False)["effective"], "balanced")
         self.assertEqual(decide("overclock", 80, 60, True, sensor_ok=False)["effective"], "balanced")
 
+    def test_emergency_never_raises_eco(self):
+        self.assertEqual(decide("eco", 80, 82, False)["effective"], "eco")
+        self.assertEqual(decide("eco", 80, 50, False, sensor_ok=False)["effective"], "eco")
+
     def test_exact_stock_and_oc_ceiling_clocks(self):
         cfg = load_config()
         stock = cfg["silicon"]["stock_clocks_mhz"]

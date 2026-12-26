@@ -101,6 +101,15 @@ AuthDecision Allowlist::authorize(const AuthContext& ctx) {
   if (!ctx.simulation && !gate_open)
     return deny("gate fechado: execucao real exige backup verificado + stock AYN confirmado");
 
+  // Identity: a package name alone is just a claim.
+  if (ctx.package == kSupervisorPackage) {
+    if (ctx.uid != kRootUid && ctx.uid != kSystemUid)
+      return deny("UID " + std::to_string(ctx.uid) + " nao e o supervisor");
+  } else if (ctx.package_uid ? *ctx.package_uid != ctx.uid : !ctx.simulation) {
+    return deny("identidade nao verificada: UID " + std::to_string(ctx.uid) +
+                " nao confirmado para " + ctx.package);
+  }
+
   AuthDecision ok;
   ok.allowed = true;
   ok.simulation_only = ctx.simulation;  // simulation never executes for real
@@ -119,8 +128,15 @@ AuthDecision Allowlist::authorize(const AuthContext& ctx) {
       return deny("default-deny: sem concessao por jogo para " + ctx.package);
     if (!ctx.user_confirmed)
       return deny("concessao por jogo exige confirmacao do usuario");
-    if (ctx.grant_expires_epoch && ctx.now_epoch > *ctx.grant_expires_epoch)
-      return deny("concessao por jogo expirada");
+    if (ctx.grant_expires_epoch) {
+      if (ctx.now_epoch >= *ctx.grant_expires_epoch)
+        return deny("concessao por jogo expirada");
+      if (*ctx.grant_expires_epoch > ctx.now_epoch + kTemporaryGrantMinutesMax * 60)
+        return deny("concessao temporaria acima de " +
+                    std::to_string(kTemporaryGrantMinutesMax) + " minutos");
+    } else if (!ctx.simulation && !ctx.game_session_active) {
+      return deny("concessao sem prazo exige sessao de jogo ativa");
+    }
     if (!scope_ops(ctx.game_scope).count(ctx.operation))
       return deny("operacao fora do escopo concedido ao jogo (" + to_string(ctx.game_scope) + ")");
     ok.disposition = "allow_via_supervisor";

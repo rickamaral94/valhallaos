@@ -56,9 +56,13 @@ v1. **Sem overvolt** é regra dura, não preferência.
 | ≥85 °C (abort) | Balanceado + fan 100% até ≤65 °C |
 | Carregador desconectado | rollback imediato para Performance stock |
 | Bateria <40% | rollback para Performance stock |
-| Sensor inválido | fallback Balanceado |
+| Sensor inválido | fallback Balanceado + fan 100% |
 | Crash de GPU/driver ou artefato | rollback e estágio rejeitado neste aparelho |
 | Revisão aos 15 min | continuar só com temperatura, frametime e bateria saudáveis |
+
+Emergência nunca sobe o teto: se o perfil já é menor que Balanceado (Eco),
+ele é mantido, com fan a 100%. A fan é sempre a primeira escrita. Estágio
+perdido por calor não volta na mesma sessão.
 
 Rollback é sempre para clock stock conhecido, nunca “tentar outro OC” no meio
 de uma falha. Novo teste só após esfriar a ≤65 °C e registrar o motivo.

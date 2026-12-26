@@ -134,7 +134,11 @@ PolicyDecision finish(const PolicyInput& in, ProfileId effective, PolicyAction a
 }
 }  // namespace
 
-PolicyDecision PolicyEngine::decide(const PolicyInput& in) {
+ProfileId PolicyEngine::safe_profile(ProfileId id) {
+  return by_order(std::min(order(id), order(ProfileId::Balanced)));
+}
+
+PolicyDecision PolicyEngine::decide(const PolicyInput& in, const PolicyState& state) {
   if (in.battery_percent < 0 || in.battery_percent > 100)
     throw std::invalid_argument("battery_percent fora de 0..100");
   if (!std::isfinite(in.temp_c) || in.temp_c < -20 || in.temp_c > 120)
@@ -147,16 +151,25 @@ PolicyDecision PolicyEngine::decide(const PolicyInput& in) {
   const Profile& req = profile(in.requested);
   const bool runtime = in.minutes_running > 0;
 
-  // Watchdog: invalid/absent sensor => Balanced stock, safe fan.
+  const ProfileId safe = safe_profile(in.requested);
+  const std::string safe_label = profile(safe).label;
+
+  // Watchdog: invalid/absent sensor => Balanced stock (or lower), safe fan.
   if (!in.sensor_ok)
-    return finish(in, ProfileId::Balanced, PolicyAction::Fallback, OcStageId::Oc0Stock,
-                  {"sensor termico invalido/ausente; fallback Balanceado, fan segura"}, 100);
+    return finish(in, safe, PolicyAction::Fallback, OcStageId::Oc0Stock,
+                  {"sensor termico invalido/ausente; fallback " + safe_label +
+                   ", fan segura"}, 100);
 
   // Thermal abort beats everything else.
   if (in.temp_c >= req.thermal_abort_c)
-    return finish(in, ProfileId::Balanced, PolicyAction::ThermalAbort, OcStageId::Oc0Stock,
-                  {num(in.temp_c) + "C >= abort " + num(req.thermal_abort_c) +
-                   "C; Balanceado + fan 100% ate <= " + num(kCooldownUntilC) + "C"}, 100);
+    return finish(in, safe, PolicyAction::ThermalAbort, OcStageId::Oc0Stock,
+                  {num(in.temp_c) + "C >= abort " + num(req.thermal_abort_c) + "C; " +
+                   safe_label + " + fan 100% ate <= " + num(kCooldownUntilC) + "C"}, 100);
+  const bool cooled = in.temp_c <= kCooldownUntilC;
+  if (state.abort_hold && !cooled)
+    return finish(in, safe, PolicyAction::ThermalAbort, OcStageId::Oc0Stock,
+                  {"resfriando apos abort: " + num(in.temp_c) + "C; " + safe_label +
+                   " + fan 100% ate <= " + num(kCooldownUntilC) + "C"}, 100);
 
   if (in.requested == ProfileId::Overclock) {
     auto blocked_or_rollback = [&](std::string reason) {
@@ -167,6 +180,10 @@ PolicyDecision PolicyEngine::decide(const PolicyInput& in) {
     if (!in.opt_in)
       return finish(in, ProfileId::Performance, PolicyAction::Blocked, OcStageId::Oc0Stock,
                     {"overclock exige opt-in explicito por jogo"});
+    if (static_cast<int>(in.stage) > static_cast<int>(state.validated_stage) + 1)
+      return finish(in, ProfileId::Performance, PolicyAction::Blocked, OcStageId::Oc0Stock,
+                    {to_string(in.stage) + " exige validacao sustentada do estagio anterior; "
+                     "validado ate " + to_string(state.validated_stage)});
     if (!in.charging)
       return blocked_or_rollback(runtime
           ? "carregador desconectado; rollback imediato para Performance stock 3200/680 MHz"
@@ -177,14 +194,20 @@ PolicyDecision PolicyEngine::decide(const PolicyInput& in) {
     if (in.battery_temp_c && *in.battery_temp_c > kOcMaxBatteryTempC)
       return blocked_or_rollback("temperatura de bateria " + num(*in.battery_temp_c) +
                                  "C > gate candidato 45C");
+    if (state.oc_cooldown && !cooled)
+      return blocked_or_rollback("resfriando apos rollback: overclock so volta com <= " +
+                                 num(kCooldownUntilC) + "C");
     if (!runtime && in.temp_c > kOcMaxStartTempC)
       return finish(in, ProfileId::Performance, PolicyAction::Blocked, OcStageId::Oc0Stock,
                     {"inicio OC exige <= 70C apos pre-resfriamento fan 100% por 60s"});
     if (in.temp_c >= req.thermal_hard_c)  // 82C runtime
       return finish(in, ProfileId::Performance, PolicyAction::Rollback, OcStageId::Oc0Stock,
                     {num(in.temp_c) + "C >= limite duro 82C; rollback Performance stock 3200/680 MHz"});
+    // A stage lost to heat stays lost for the rest of the session.
+    OcStageId stage = in.stage;
+    if (runtime && state.session_ceiling) stage = std::min(stage, *state.session_ceiling);
     if (in.temp_c >= req.thermal_soft_c) {  // 78C runtime: descend one stage
-      int idx = static_cast<int>(in.stage);
+      int idx = static_cast<int>(stage);
       if (idx > 0) {
         auto lower = static_cast<OcStageId>(idx - 1);
         return finish(in, ProfileId::Overclock, PolicyAction::Downgrade, lower,
@@ -193,7 +216,10 @@ PolicyDecision PolicyEngine::decide(const PolicyInput& in) {
       return finish(in, ProfileId::Performance, PolicyAction::Rollback, OcStageId::Oc0Stock,
                     {num(in.temp_c) + "C >= limite suave 78C ja em oc0-stock; rollback Performance"});
     }
-    return finish(in, ProfileId::Overclock, PolicyAction::Allow, in.stage, {});
+    if (stage != in.stage)
+      return finish(in, ProfileId::Overclock, PolicyAction::Downgrade, stage,
+                    {"estagio limitado a " + to_string(stage) + " nesta sessao"});
+    return finish(in, ProfileId::Overclock, PolicyAction::Allow, stage, {});
   }
 
   // Non-OC profiles: soft/hard are monitor/reduce signals (fan curve does
@@ -215,6 +241,26 @@ PolicyDecision PolicyEngine::decide(const PolicyInput& in) {
     return finish(in, lower, PolicyAction::BatteryDowngrade, OcStageId::Oc0Stock, reasons);
   }
   return finish(in, in.requested, action, OcStageId::Oc0Stock, reasons);
+}
+
+PolicyState PolicyEngine::next_state(const PolicyState& state, const PolicyInput& in,
+                                     const PolicyDecision& d) {
+  PolicyState next = state;
+  if (in.sensor_ok && in.temp_c <= kCooldownUntilC)
+    next.oc_cooldown = next.abort_hold = false;
+
+  if (d.effective == ProfileId::Overclock) {
+    if (in.minutes_running <= 0) next.session_ceiling.reset();  // accepted new session
+    if (d.effective_stage < in.stage) next.session_ceiling = d.effective_stage;
+  }
+  if (d.action == PolicyAction::ThermalAbort) next.abort_hold = true;
+  if (d.action == PolicyAction::ThermalAbort || d.action == PolicyAction::Rollback ||
+      d.action == PolicyAction::Fallback) {
+    // Ends the OC session: cool down, then go through the entry gates again.
+    next.oc_cooldown = true;
+    next.session_ceiling = OcStageId::Oc0Stock;
+  }
+  return next;
 }
 
 }  // namespace valhalla
