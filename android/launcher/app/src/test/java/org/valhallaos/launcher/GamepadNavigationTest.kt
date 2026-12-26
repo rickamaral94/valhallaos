@@ -11,6 +11,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.onRoot
 import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
@@ -91,6 +96,37 @@ class GamepadNavigationTest {
     }
 
     private fun startedPackage() = shadowOf(rule.activity).nextStartedActivity?.component?.packageName
+
+    @Test
+    fun drawerDoesNotLaunchOrMoveBehindIt() {
+        addRoms()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertFocused("Hades")
+        press(KeyEvent.KEYCODE_BUTTON_THUMBR)
+        settle { shows("RAM em uso") }
+        assertTrue(shows("sem serviço Valhalla"))
+        press(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_BUTTON_A)
+        assertNull(startedPackage())
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        settle { !shows("RAM em uso") }
+        assertFocused("Hades")
+        press(KeyEvent.KEYCODE_BUTTON_THUMBR, KeyEvent.KEYCODE_BUTTON_THUMBR)
+        settle { !shows("RAM em uso") }
+        assertFocused("Hades")
+    }
+
+    @Test
+    fun drawerOpensByTouchAndSwipe() {
+        assertFocused("Adicionar jogos")
+        rule.onNodeWithContentDescription("Abrir desempenho").performTouchInput { click() }
+        settle { shows("RAM em uso") }
+        rule.onNodeWithContentDescription("Fechar desempenho").performTouchInput { click() }
+        settle { !shows("RAM em uso") }
+        rule.onRoot().performTouchInput { swipeLeft(startX = width - 22f, endX = width * .55f) }
+        settle { shows("RAM em uso") }
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        settle { !shows("RAM em uso") }
+    }
 
     @Test
     fun everyPageStartsFocusedAndBGoesBack() {

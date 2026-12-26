@@ -283,6 +283,18 @@ bool PortalBackend::enforce(Node node, long limit) {
 
 PortalBackend::Clocks PortalBackend::clocks() const {
   Clocks result;
+  if (!ready()) {
+    result.within_limits = false;
+    return result;
+  }
+  // Query only when someone asks for status, never on the watchdog path.
+  const auto dir = cpu_prime_.substr(0, cpu_prime_.rfind('/') + 1);
+  const long khz = number(dir + "scaling_cur_freq").value_or(0);
+  auto hz = number(root_ + kKgsl + "/gpuclk");
+  if (!hz || *hz <= 0) hz = number(root_ + kKgsl + "/devfreq/cur_freq");
+  if (khz >= 1000 && khz <= 5000000) result.prime_now_mhz = khz / 1000;
+  if (hz && *hz >= 1000000 && *hz <= 2000000000L) result.gpu_now_mhz = *hz / 1000000;
+
   for (Node node : kClocks) {
     const auto it = asked_.find(node);
     const long limit = it == asked_.end() ? 0 : driver_limit(node, it->second);

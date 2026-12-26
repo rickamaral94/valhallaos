@@ -19,6 +19,11 @@ class Power(private val client: SupervisorClient) {
     var problem by mutableStateOf<String?>(null)
         private set
 
+    suspend fun sample(): SupervisorState? = lock.withLock {
+        val service = client as? OsSupervisorClient ?: return@withLock null
+        (service.observe() as? SupervisorResult.Accepted)?.state
+    }
+
     suspend fun refresh() {
         send(SupervisorRequest.Status)
     }

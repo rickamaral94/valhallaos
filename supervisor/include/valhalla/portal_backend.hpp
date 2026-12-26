@@ -44,6 +44,9 @@ class PortalBackend : public ISysfsBackend {
   // Enforce upper bounds independently. Never undo a lower kernel limit.
   bool reassert();
   struct Clocks {
+    // Optional driver samples. Zero means the node did not supply a reading.
+    long prime_now_mhz = 0;
+    long gpu_now_mhz = 0;
     long prime_mhz = 0;
     long gpu_mhz = 0;
     bool within_limits = true;

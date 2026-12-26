@@ -279,6 +279,9 @@ std::string Daemon::status() const {
     << ",\"verified\":" << flag(plan_ && verified_ && clocks.within_limits)
     << ",\"limited\":" << flag(clocks.limited)
     << ",\"note\":" << text(note_)
+    << ",\"cpu_now_mhz\":" << clocks.prime_now_mhz
+    << ",\"gpu_now_mhz\":" << clocks.gpu_now_mhz
+    << ",\"sensor_ok\":" << flag(sensors_.thermal_ok)
     << ",\"cpu_mhz\":" << clocks.prime_mhz
     << ",\"gpu_mhz\":" << clocks.gpu_mhz
     << ",\"fan_level\":" << backend_.fan_level()

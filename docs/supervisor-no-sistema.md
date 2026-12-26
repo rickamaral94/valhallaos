@@ -81,3 +81,15 @@ VALHALLAD=$PWD/../../build/valhallad gradle :app:testDebugUnitTest
 ```
 
 Sem `VALHALLAD`, os testes que ligam as duas partes são pulados.
+
+## Painel de desempenho do launcher 0.7.0
+
+O pedido existente `status` também devolve `cpu_now_mhz`, `gpu_now_mhz`
+e `sensor_ok`. O serviço consulta `scaling_cur_freq` do grupo principal e
+`gpuclk` do KGSL, com alternativa em `devfreq/cur_freq`. O driver pode
+informar a frequência solicitada. As leituras são amostras e não médias.
+Zero significa ausência de amostra válida. Os campos antigos `cpu_mhz`
+e `gpu_mhz` continuam sendo tetos. Se faltar leitura térmica válida, o
+painel não exibe a temperatura anterior. Nenhuma regra de acesso nova
+é necessária para compilar. A disponibilidade desses arquivos no Portal
+e a leitura sob SELinux ainda dependem de teste no aparelho.

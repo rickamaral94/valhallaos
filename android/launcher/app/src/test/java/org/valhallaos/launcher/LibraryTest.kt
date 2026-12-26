@@ -173,4 +173,25 @@ class LibraryTest {
         shadowOf(manager).installPackage(info)
         assertNull(GameLauncher(context).packageFor(game("Okami"), null))
     }
+
+    @Test
+    fun panelReadsOnlyStatusAndHandlesOldServices() = runBlocking {
+        val base = """{"ok":true,"global":"balanced","global_hz":60,"session":"","effective":"balanced",
+            "refresh_hz":60,"verified":true,"limited":false,"note":"","cpu_mhz":2726,"gpu_mhz":550,
+            "temp_c":42,"fan_level":3,"battery":70,"ultra":true}"""
+        var answer = base
+        val service = org.valhallaos.launcher.supervisor.OsSupervisorClient(
+            exchange = { assertEquals("status", it); answer },
+            refreshRate = { _, _ -> error("read-only sample must not write screen settings") },
+        )
+        val power = org.valhallaos.launcher.supervisor.Power(service)
+        assertNull(power.sample()!!.gpuNowMhz)
+        answer = base.dropLast(1) + ""","cpu_now_mhz":1651,"gpu_now_mhz":348,"sensor_ok":false}"""
+        val sample = power.sample()!!
+        assertEquals(1651, sample.cpuNowMhz)
+        assertEquals(348, sample.gpuNowMhz)
+        assertNull(sample.temperatureC)
+        answer = "bad data"
+        assertNull(power.sample())
+    }
 }

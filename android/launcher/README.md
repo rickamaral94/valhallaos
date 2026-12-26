@@ -122,3 +122,32 @@ A lista de emuladores ignora atividades privadas, desativadas ou que exigem
 permissão ausente. Se o Android recusar a retomada de uma ROM, o launcher
 avisa em vez de reiniciar o jogo sozinho. O teste `portalHomeFrames` grava
 as imagens de inspeção em `app/build/portal/` durante a suíte do launcher.
+
+## 0.7.0 · Painel de desempenho
+
+Na tela do launcher, pressione o analógico direito (R3), toque em
+**Desempenho** ou arraste a alça da borda direita para dentro. Feche com
+B, R3, toque fora ou deslizando o painel para a direita. O Android pode
+reservar a borda ao gesto de voltar. O atalho inferior continua disponível.
+
+- No Android original, o painel mostra RAM, taxa da tela e informações da
+  bateria fornecidas pelo Android. RAM em uso é o total menos a memória que
+  o Android considera disponível, em GiB. A taxa da tela não mede FPS.
+- Na ROM, o painel consulta o serviço em modo de leitura. Cada linha de
+  frequência mostra o valor informado pelo driver e o teto, em MHz. O valor
+  da CPU se refere ao grupo principal. Não é uma porcentagem de utilização.
+  A temperatura do chip é a maior leitura suavizada dos sensores de CPU e GPU.
+  A ventoinha usa a escala de 0 a 8 do Portal, sem conversão para RPM.
+- Um traço indica leitura indisponível. Nenhum valor de demonstração é
+  usado pelo aplicativo. Depois de cada consulta o painel espera dois
+  segundos. A coleta para ao fechar o painel ou deixar o launcher.
+- O painel não se sobrepõe a outros aplicativos. Voltar ao launcher via Home
+  pode restaurar o perfil do console. Os valores vistos ali não descrevem
+  necessariamente o jogo antes da troca de tela.
+- O gráfico guarda as últimas 24 amostras de frequência em relação ao teto
+  de cada leitura. As interrupções ficam em branco. Esse gráfico não mede
+  utilização, FPS ou velocidade do jogo. O histórico fica na memória e
+  recomeça ao reabrir o painel.
+- `GalleryTest` e `ServiceGalleryTest` geram imagens de inspeção em
+  `app/build/gallery`. A tela 19 usa um serviço simulado e números de
+  teste. As capturas não são medições do aparelho.

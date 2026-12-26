@@ -55,6 +55,8 @@ data class SupervisorState(
     val temperatureC: Int? = null,
     /** The kernel has the 719 MHz step. */
     val ultraAvailable: Boolean = true,
+    val cpuNowMhz: Int? = null,
+    val gpuNowMhz: Int? = null,
 )
 
 /** Entry gates for Ultra, mirroring config/profiles.json. */

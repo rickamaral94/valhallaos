@@ -354,7 +354,31 @@ static void choices_survive_and_stopping_is_safe() {
   CHECK(Settings::parse("mode=eco hz=60 locked=1 hold=1").policy.abort_hold);
 }
 
+static void clock_samples_are_optional_and_read_only() {
+  Rig r;
+  r.run(1);
+  const auto before = r.audit.entries().size();
+  CHECK(has(r.ask("status"), "\"cpu_now_mhz\":0"));
+  CHECK(has(r.ask("status"), "\"gpu_now_mhz\":0"));
+  auto cpu = "sys/devices/system/cpu/cpufreq/policy7/scaling_cur_freq";
+  auto gpu = "sys/class/kgsl/kgsl-3d0/gpuclk";
+  r.portal.set(cpu, "1651200");
+  r.portal.set(gpu, "348000000");
+  const auto s = r.ask("status");
+  CHECK(has(s, "\"cpu_now_mhz\":1651") && has(s, "\"gpu_now_mhz\":348"));
+  CHECK(has(s, "\"cpu_mhz\":2726") && has(s, "\"gpu_mhz\":550"));
+  CHECK(has(s, "\"sensor_ok\":true"));
+  r.portal.set(cpu, "off");
+  r.portal.set(gpu, "-1");
+  r.portal.set("sys/class/kgsl/kgsl-3d0/devfreq/cur_freq", "401000000");
+  CHECK(has(r.ask("status"), "\"gpu_now_mhz\":401"));
+  CHECK(has(r.ask("status"), "\"cpu_now_mhz\":0"));
+  CHECK(r.portal.get(cpu) == "off" && r.portal.get(gpu) == "-1");
+  CHECK(r.audit.entries().size() == before);
+}
+
 int main() {
+  clock_samples_are_optional_and_read_only();
   every_mode_reaches_the_hardware();
   a_game_has_its_own_mode_until_it_ends();
   only_the_launcher_and_only_known_requests();

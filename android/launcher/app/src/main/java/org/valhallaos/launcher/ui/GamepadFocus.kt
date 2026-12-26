@@ -52,6 +52,8 @@ class GamepadRouter {
     var onPreviousSection: () -> Unit = {}
     var onNextSection: () -> Unit = {}
     var onOptions: () -> Unit = {}
+    var panelOpen = false
+    var onPanel: () -> Unit = {}
     var onSearch: () -> Unit = {}
 
     /** The Home button arrives as an Intent, not as a key. */
@@ -60,6 +62,17 @@ class GamepadRouter {
     /** Returns true when consumed; [dispatch] forwards a translated event. */
     fun route(event: KeyEvent, onBack: () -> Unit, dispatch: (KeyEvent) -> Boolean): Boolean {
         val firstDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_THUMBR) {
+            if (firstDown) onPanel()
+            return true
+        }
+        if (panelOpen) {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_BUTTON_B ||
+                event.keyCode == KeyEvent.KEYCODE_ESCAPE) {
+                if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) onBack()
+            }
+            return event.keyCode != KeyEvent.KEYCODE_VOLUME_UP && event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN
+        }
         when (event.keyCode) {
             KeyEvent.KEYCODE_BUTTON_L1 -> if (firstDown) onPreviousSection()
             KeyEvent.KEYCODE_BUTTON_R1 -> if (firstDown) onNextSection()
