@@ -261,6 +261,36 @@ static void drift_is_corrected_and_reported() {
   CHECK(has(r.ask("status"), "\"verified\":true") && r.portal.gpu() == "680");
 }
 
+static void lower_limits_are_respected_per_policy() {
+  Rig r;
+  r.portal.cpu(5, 2803200);
+  r.ask("global mode=balanced hz=60");
+  r.portal.cpu(3, 1651200);
+  r.portal.cpu(5, 2803200);
+  r.portal.cpu(7, 1977600);
+  r.portal.set("sys/class/kgsl/kgsl-3d0/max_clock_mhz", "401");
+  CHECK(has(r.ask("status"), "\"verified\":false"));
+  r.run(100);
+  CHECK(r.portal.get("sys/devices/system/cpu/cpufreq/policy5/scaling_max_freq") == "2323200");
+  CHECK(r.portal.perf() == "1651200" && r.portal.prime() == "1977600" && r.portal.gpu() == "401");
+  auto s = r.ask("global mode=balanced hz=90");
+  CHECK(r.portal.perf() == "1651200" && r.portal.prime() == "1977600" && r.portal.gpu() == "401");
+  CHECK(has(s, "\"verified\":true") && has(s, "\"limited\":true"));
+  CHECK(has(s, "\"cpu_mhz\":1977") && has(s, "\"gpu_mhz\":401"));
+  r.portal.cpu(7, 2726400);
+  r.portal.set("sys/class/kgsl/kgsl-3d0/max_clock_mhz", "550");
+  CHECK(has(r.ask("status"), "\"limited\":true"));  // only policy3 is low
+  r.portal.cpu(3, 2323200);
+  CHECK(has(r.ask("status"), "\"limited\":false"));
+  r.portal.cpu(3, 0);
+  CHECK(has(r.ask("status"), "\"verified\":false"));
+  CHECK(!r.backend.reassert() && r.portal.perf() == "0");
+  fs::remove(r.portal.root / "sys/devices/system/cpu/cpufreq/policy3/scaling_max_freq");
+  r.portal.cpu(7, 3187200);
+  CHECK(!r.backend.reassert() && r.portal.prime() == "2726400");
+  CHECK(has(r.ask("status"), "\"verified\":false"));
+}
+
 static void a_kernel_that_only_says_yes_is_caught() {
   struct Deaf : PortalBackend {
     using PortalBackend::PortalBackend;
@@ -332,6 +362,7 @@ int main() {
   heat_cuts_and_does_not_come_back();
   the_fan_is_never_below_stock();
   drift_is_corrected_and_reported();
+  lower_limits_are_respected_per_policy();
   a_kernel_that_only_says_yes_is_caught();
   a_restart_does_not_forget_the_heat();
   broken_sensors_mean_safe_mode();

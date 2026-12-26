@@ -35,7 +35,11 @@ ainda pode baixá-la por calor ou economia de bateria.
 ## O serviço continua cuidando
 
 - Confere tudo a cada segundo com um jogo aberto e a cada cinco fora dele.
-  Se algo levantar um limite, ele corrige.
+  Enquanto o teto pedido não mudar, o serviço corrige apenas os valores acima
+  dele. Se o Android reduzir o teto, o serviço respeita essa redução, inclusive
+  quando muda apenas a ventoinha ou a taxa da tela. Os grupos de CPU são
+  verificados separadamente. Uma troca de teto pelo perfil continua aplicando
+  o novo pedido e conferindo a resposta do kernel.
 - A ventoinha sobe na hora e só desce depois de 15 s.
 - Sensor ilegível, falha de escrita ou parada do serviço levam ao Balanceado.
 - Hardware diferente do esperado: não escreve nada e diz o que faltou.
@@ -52,8 +56,9 @@ session id=<jogo> mode=<eco|balanced|performance|ultra> hz=<n> confirm=<0|1>
 end
 ```
 
-`verified` diz se o kernel confirmou; `limited`, se ele está segurando os
-clocks por calor; `note`, por que o modo atual não é o pedido. Não existe
+`verified` exige confirmação e leitura válida dos tetos de CPU e GPU dentro
+dos limites. `limited` indica que pelo menos um teto lido está abaixo do pedido.
+Isso, sozinho, não determina a causa da redução. `note` explica a decisão do serviço. Não existe
 comando de shell, caminho, voltagem nem frequência livre.
 
 ## Limites conhecidos

@@ -266,9 +266,7 @@ std::string Daemon::status() const {
   if (!backend_.ready()) return error(backend_.problem());
   auto text = [](const std::string& v) { return "\"" + json_escape(v) + "\""; };
   auto flag = [](bool v) { return std::string(v ? "true" : "false"); };
-  auto actual = [this](Node n, long unit) {
-    return std::to_string(std::strtol(backend_.read(n).value_or("0").c_str(), nullptr, 10) / unit);
-  };
+  const auto clocks = backend_.clocks();
   const ProfileId effective = plan_ ? plan_->effective : ProfileId::Balanced;
   std::ostringstream o;
   o << "{\"ok\":true"
@@ -278,11 +276,11 @@ std::string Daemon::status() const {
     << ",\"requested\":" << text(to_string(requested_))
     << ",\"effective\":" << text(to_string(effective))
     << ",\"refresh_hz\":" << (plan_ ? plan_->refresh_hz : 60)
-    << ",\"verified\":" << flag(plan_ && verified_)
-    << ",\"limited\":" << flag(backend_.limited())
+    << ",\"verified\":" << flag(plan_ && verified_ && clocks.within_limits)
+    << ",\"limited\":" << flag(clocks.limited)
     << ",\"note\":" << text(note_)
-    << ",\"cpu_mhz\":" << actual(Node::CpuPrimeMaxKhz, 1000)
-    << ",\"gpu_mhz\":" << actual(Node::GpuMaxHz, 1000000)
+    << ",\"cpu_mhz\":" << clocks.prime_mhz
+    << ",\"gpu_mhz\":" << clocks.gpu_mhz
     << ",\"fan_level\":" << backend_.fan_level()
     << ",\"temp_c\":" << std::lround(temp_c_)
     << ",\"battery\":" << sensors_.battery_percent

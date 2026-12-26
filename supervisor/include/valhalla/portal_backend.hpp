@@ -41,11 +41,15 @@ class PortalBackend : public ISysfsBackend {
 
   bool gpu_supports(int mhz) const;
   Sensors sense();
-  // Something else raised a ceiling, or the kernel lowered it: ask again.
-  // Returns false when a node ended above what was asked.
+  // Enforce upper bounds independently. Never undo a lower kernel limit.
   bool reassert();
-  // The kernel is holding a lower ceiling than requested (heat).
-  bool limited();
+  struct Clocks {
+    long prime_mhz = 0;
+    long gpu_mhz = 0;
+    bool within_limits = true;
+    bool limited = false;
+  };
+  Clocks clocks() const;
   // Keeps the fan at the profile's speed, never below the stock curve.
   bool cool();
   int fan_level();
@@ -59,6 +63,7 @@ class PortalBackend : public ISysfsBackend {
   std::optional<std::string> get(const std::string& path) const;
   std::optional<long> number(const std::string& path) const;
   std::vector<std::string> paths(Node node) const;
+  bool enforce(Node node, long limit);
 
   std::string root_;
   std::string problem_ = "ainda procurando o hardware";

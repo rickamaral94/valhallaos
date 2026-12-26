@@ -14,6 +14,13 @@ namespace valhalla {
 namespace fs = std::filesystem;
 namespace {
 
+constexpr Node kClocks[] = {Node::CpuPrimeMaxKhz, Node::CpuPerformanceMaxKhz, Node::GpuMaxHz};
+
+// Compare in the units exported by each driver (kHz for CPU, MHz for GPU).
+long driver_limit(Node node, const std::string& requested) {
+  return std::strtol(requested.c_str(), nullptr, 10) / (node == Node::GpuMaxHz ? 1000000L : 1L);
+}
+
 constexpr const char* kCpufreq = "sys/devices/system/cpu/cpufreq";
 constexpr const char* kKgsl = "sys/class/kgsl/kgsl-3d0";
 constexpr const char* kThermal = "sys/class/thermal";
@@ -151,7 +158,7 @@ std::optional<std::string> PortalBackend::read(Node node) {
   std::optional<long> highest;
   for (const auto& path : paths(node)) {
     auto v = number(path);
-    if (!v) return std::nullopt;
+    if (!v || *v <= 0) return std::nullopt;
     highest = std::max(highest.value_or(*v), *v);
   }
   if (!highest) return std::nullopt;
@@ -184,8 +191,15 @@ WriteResult PortalBackend::write(Node node, const std::string& value) {
       return r;
     default: break;
   }
-  const std::string text =
-      node == Node::GpuMaxHz ? std::to_string(wanted / 1000000L) : std::to_string(wanted);
+  const long limit = driver_limit(node, value);
+  const auto previous = asked_.find(node);
+  if (previous != asked_.end() && previous->second == value) {
+    // Fan or refresh changes can reapply an otherwise unchanged profile.
+    r.ok = enforce(node, limit);
+    r.message = r.ok ? "dentro do teto" : "não foi possível confirmar o teto";
+    return r;
+  }
+  const std::string text = std::to_string(limit);
   asked_[node] = value;
   for (const auto& path : paths(node))
     if (!put(path, text, &r.message)) return r;
@@ -231,25 +245,60 @@ Sensors PortalBackend::sense() {
 }
 
 bool PortalBackend::reassert() {
+  if (!ready()) return false;
   bool ok = true;
-  for (Node node : {Node::CpuPrimeMaxKhz, Node::CpuPerformanceMaxKhz, Node::GpuMaxHz}) {
-    auto it = asked_.find(node);
-    if (it == asked_.end() || read(node).value_or("") == it->second) continue;
-    ok = write(node, it->second).ok && ok;
+  for (Node node : kClocks) {
+    const auto it = asked_.find(node);
+    if (it == asked_.end()) continue;
+    ok = enforce(node, driver_limit(node, it->second)) && ok;
   }
   return ok;
 }
 
-bool PortalBackend::limited() {
-  for (Node node : {Node::CpuPrimeMaxKhz, Node::CpuPerformanceMaxKhz, Node::GpuMaxHz}) {
-    auto it = asked_.find(node);
-    if (it == asked_.end()) continue;
-    const auto actual = read(node);
-    if (actual && std::strtol(actual->c_str(), nullptr, 10) <
-                      std::strtol(it->second.c_str(), nullptr, 10))
-      return true;
+bool PortalBackend::enforce(Node node, long limit) {
+  bool ok = true;
+  for (const auto& path : paths(node)) {
+    auto current = number(path);
+    if (!current || *current <= 0) {
+      ok = false;
+      continue;
+    }
+    if (*current <= limit) continue;
+    // One CPU policy can be throttled while another exceeds the profile.
+    // Never write the entire group to correct only one of them.
+    std::string error;
+    if (!put(path, std::to_string(limit), &error)) {
+      ok = false;
+      continue;
+    }
+    for (int attempt = 0; attempt < 5; ++attempt) {
+      if (attempt) ::usleep(20000);
+      current = number(path);
+      if (current && *current > 0 && *current <= limit) break;
+    }
+    if (!current || *current <= 0 || *current > limit) ok = false;
   }
-  return false;
+  return ok;
+}
+
+PortalBackend::Clocks PortalBackend::clocks() const {
+  Clocks result;
+  for (Node node : kClocks) {
+    const auto it = asked_.find(node);
+    const long limit = it == asked_.end() ? 0 : driver_limit(node, it->second);
+    for (const auto& path : paths(node)) {
+      const auto current = number(path);
+      if (!current || *current <= 0) {
+        result.within_limits = false;
+        continue;
+      }
+      if (node == Node::CpuPrimeMaxKhz) result.prime_mhz = *current / 1000;
+      if (node == Node::GpuMaxHz) result.gpu_mhz = *current;
+      if (*current > limit) result.within_limits = false;
+      if (*current < limit) result.limited = true;
+    }
+  }
+  return result;
 }
 
 // The trips of kalamap-moorechip-thermal.dtsi: one level every 5 °C, from
