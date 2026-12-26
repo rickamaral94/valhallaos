@@ -36,6 +36,12 @@ static PolicyInput oc_input() {
   in.opt_in = true;
   return in;
 }
+// OC1..OC3 already validated on this device, so OC4 may be requested.
+static PolicyState validated() {
+  PolicyState s;
+  s.validated_stage = OcStageId::Oc3;
+  return s;
+}
 static AuthContext auth_ctx() {
   AuthContext ctx;
   ctx.package = kSupervisorPackage;
@@ -82,7 +88,7 @@ int main() {
 
   // ---- Policy: happy paths ----
   {
-    auto d = PolicyEngine::decide(oc_input());
+    auto d = PolicyEngine::decide(oc_input(), validated());
     CHECK(d.action == PolicyAction::Allow && d.effective == ProfileId::Overclock);
     CHECK(d.cpu_prime_mhz == 3360 && d.gpu_mhz == 719 && !d.overvolt_allowed);
     CHECK(d.refresh_hz == 90 && d.fan_percent == 85);
@@ -105,43 +111,43 @@ int main() {
 
   // ---- Policy: OC entry gates ----
   { auto in = oc_input(); in.opt_in = false;
-    auto d = PolicyEngine::decide(in);
+    auto d = PolicyEngine::decide(in, validated());
     CHECK(d.action == PolicyAction::Blocked && d.effective == ProfileId::Performance);
     CHECK(d.cpu_prime_mhz == 3200 && d.gpu_mhz == 680); }
   { auto in = oc_input(); in.charging = false;
-    CHECK(PolicyEngine::decide(in).action == PolicyAction::Blocked); }
+    CHECK(PolicyEngine::decide(in, validated()).action == PolicyAction::Blocked); }
   { auto in = oc_input(); in.battery_percent = 39;
-    CHECK(PolicyEngine::decide(in).action == PolicyAction::Blocked); }
+    CHECK(PolicyEngine::decide(in, validated()).action == PolicyAction::Blocked); }
   { auto in = oc_input(); in.temp_c = 71;
-    CHECK(PolicyEngine::decide(in).action == PolicyAction::Blocked); }
+    CHECK(PolicyEngine::decide(in, validated()).action == PolicyAction::Blocked); }
   { auto in = oc_input(); in.battery_temp_c = 46;
-    CHECK(PolicyEngine::decide(in).action == PolicyAction::Blocked); }
+    CHECK(PolicyEngine::decide(in, validated()).action == PolicyAction::Blocked); }
   { auto in = oc_input(); in.battery_temp_c = 45; in.temp_c = 70;
-    CHECK(PolicyEngine::decide(in).action == PolicyAction::Allow); }
+    CHECK(PolicyEngine::decide(in, validated()).action == PolicyAction::Allow); }
 
   // ---- Policy: runtime thermal gates ----
   { auto in = oc_input(); in.minutes_running = 10; in.temp_c = 78;
-    auto d = PolicyEngine::decide(in);  // soft: descend one stage
+    auto d = PolicyEngine::decide(in, validated());  // soft: descend one stage
     CHECK(d.action == PolicyAction::Downgrade && d.effective_stage == OcStageId::Oc3);
     CHECK(d.cpu_prime_mhz == 3320 && d.gpu_mhz == 712); }
   { auto in = oc_input(); in.minutes_running = 10; in.temp_c = 82;
-    auto d = PolicyEngine::decide(in);  // hard: rollback stock
+    auto d = PolicyEngine::decide(in, validated());  // hard: rollback stock
     CHECK(d.action == PolicyAction::Rollback && d.effective == ProfileId::Performance);
     CHECK(d.cpu_prime_mhz == 3200 && d.gpu_mhz == 680); }
   { auto in = oc_input(); in.minutes_running = 10; in.temp_c = 85;
-    auto d = PolicyEngine::decide(in);  // abort: Balanced + fan 100
+    auto d = PolicyEngine::decide(in, validated());  // abort: Balanced + fan 100
     CHECK(d.action == PolicyAction::ThermalAbort && d.effective == ProfileId::Balanced);
     CHECK(d.fan_percent == 100); }
   { auto in = oc_input(); in.minutes_running = 5; in.charging = false;
-    CHECK(PolicyEngine::decide(in).action == PolicyAction::Rollback); }
+    CHECK(PolicyEngine::decide(in, validated()).action == PolicyAction::Rollback); }
   { auto in = oc_input(); in.minutes_running = 5; in.battery_percent = 30;
-    CHECK(PolicyEngine::decide(in).action == PolicyAction::Rollback); }
+    CHECK(PolicyEngine::decide(in, validated()).action == PolicyAction::Rollback); }
   { auto in = oc_input(); in.sensor_ok = false;
-    auto d = PolicyEngine::decide(in);
+    auto d = PolicyEngine::decide(in, validated());
     CHECK(d.action == PolicyAction::Fallback && d.effective == ProfileId::Balanced);
     CHECK(d.fan_percent == 100); }
   { bool threw = false;
-    try { auto in = oc_input(); in.battery_percent = 101; PolicyEngine::decide(in); }
+    try { auto in = oc_input(); in.battery_percent = 101; PolicyEngine::decide(in, validated()); }
     catch (const std::invalid_argument&) { threw = true; }
     CHECK(threw); }
 
@@ -257,7 +263,7 @@ int main() {
 
   // ---- Supervisor end-to-end (simulation) ----
   {
-    FakeBackend fake; AuditLog audit; Supervisor sup(fake, audit);
+    FakeBackend fake; AuditLog audit; Supervisor sup(fake, audit, validated());
     SupervisorRequest req;
     req.policy = oc_input();
     req.timestamp_epoch = 2000;
@@ -270,7 +276,7 @@ int main() {
   }
   {
     // Unknown game package, no grant: denied, zero writes, still audited.
-    FakeBackend fake; AuditLog audit; Supervisor sup(fake, audit);
+    FakeBackend fake; AuditLog audit; Supervisor sup(fake, audit, validated());
     SupervisorRequest req;
     req.policy = oc_input();
     req.package = "com.exemplo.jogo";
@@ -283,7 +289,7 @@ int main() {
   }
   {
     // Blocked OC (no charger) applies the safe Performance-stock plan.
-    FakeBackend fake; AuditLog audit; Supervisor sup(fake, audit);
+    FakeBackend fake; AuditLog audit; Supervisor sup(fake, audit, validated());
     SupervisorRequest req;
     req.policy = oc_input(); req.policy.charging = false;
     req.timestamp_epoch = 2000;
@@ -294,7 +300,7 @@ int main() {
   }
   {
     // Backend failure mid-plan triggers Balanced fallback, audited.
-    FakeBackend fake; AuditLog audit; Supervisor sup(fake, audit);
+    FakeBackend fake; AuditLog audit; Supervisor sup(fake, audit, validated());
     fake.fail_node(Node::GpuMaxHz);
     SupervisorRequest req;
     req.policy = oc_input();
@@ -305,6 +311,130 @@ int main() {
     bool saw_error = false;
     for (const auto& e : audit.entries()) if (e.result == "error") saw_error = true;
     CHECK(saw_error);
+  }
+
+  // ---- Regression: an emergency never raises a ceiling ----
+  for (const Profile& p : PolicyEngine::profiles()) {
+    for (bool sensor_ok : {true, false}) {
+      PolicyInput in; in.requested = p.id; in.sensor_ok = sensor_ok;
+      in.temp_c = p.thermal_abort_c; in.minutes_running = 5;
+      auto d = PolicyEngine::decide(in);
+      CHECK(d.cpu_prime_mhz <= p.cpu_prime_cap_mhz && d.gpu_mhz <= p.gpu_cap_mhz);
+      CHECK(d.cpu_prime_mhz <= 2720 && d.gpu_mhz <= 578 && d.fan_percent == 100);
+    }
+  }
+  {
+    PolicyInput in; in.requested = ProfileId::Eco; in.temp_c = 82;
+    auto d = PolicyEngine::decide(in);
+    CHECK(d.action == PolicyAction::ThermalAbort && d.effective == ProfileId::Eco);
+    CHECK(d.cpu_prime_mhz == 2080 && d.gpu_mhz == 408);
+    // Same for the backend-failure fallback.
+    FakeBackend fake; AuditLog audit; Supervisor sup(fake, audit);
+    fake.fail_next_write();
+    SupervisorRequest req; req.policy = in; req.policy.temp_c = 50;
+    CHECK(!sup.apply(req).applied);
+    CHECK(fake.read(Node::CpuPrimeMaxKhz).value() == "2080000");
+    CHECK(fake.read(Node::FanPercent).value() == "100");
+  }
+
+  // ---- Regression: fan does not depend on the other nodes ----
+  for (Node broken : {Node::CpuPrimeMaxKhz, Node::GpuMaxHz, Node::RefreshHz}) {
+    FakeBackend fake; AuditLog audit; Supervisor sup(fake, audit, validated());
+    fake.fail_node(broken);
+    SupervisorRequest req; req.policy = oc_input();
+    req.policy.temp_c = 86; req.policy.minutes_running = 5;
+    auto r = sup.apply(req);
+    CHECK(!r.applied && r.writes.front().node == Node::FanPercent);
+    CHECK(fake.read(Node::FanPercent).value() == "100");
+    if (broken != Node::CpuPrimeMaxKhz)
+      CHECK(fake.read(Node::CpuPrimeMaxKhz).value() == "2720000");
+    if (broken != Node::GpuMaxHz) CHECK(fake.read(Node::GpuMaxHz).value() == "578000000");
+    CHECK(audit.verify());
+  }
+  {
+    // Fan itself broken: ceilings still come down.
+    FakeBackend fake; AuditLog audit; Supervisor sup(fake, audit, validated());
+    fake.fail_node(Node::FanPercent);
+    SupervisorRequest req; req.policy = oc_input();
+    CHECK(!sup.apply(req).applied);
+    CHECK(fake.read(Node::CpuPrimeMaxKhz).value() == "2720000");
+    CHECK(sup.state().oc_cooldown);
+  }
+
+  // ---- Regression: caller identity and grant lifetime ----
+  { auto c = auth_ctx(); c.uid = 10234;  // claims to be the supervisor
+    CHECK(!Allowlist::authorize(c).allowed);
+    c.uid = kSystemUid;
+    CHECK(Allowlist::authorize(c).allowed); }
+  for (const char* package : {kSettingsPackage, "com.exemplo.jogo"}) {
+    auto c = auth_ctx(); c.package = package; c.uid = 10234;
+    c.game_scope = GameScope::ProfileOnly; c.user_confirmed = true;
+    c.backup_verified = c.stock_confirmed = true;
+    c.simulation = false; c.game_session_active = true;
+    CHECK(!Allowlist::authorize(c).allowed);  // real execution, UID not confirmed
+    c.package_uid = 10999;
+    CHECK(!Allowlist::authorize(c).allowed);
+    c.simulation = true;
+    CHECK(!Allowlist::authorize(c).allowed);  // known mismatch: denied in simulation too
+    c.simulation = false; c.package_uid = 10234;
+    CHECK(Allowlist::authorize(c).allowed);
+  }
+  { auto c = auth_ctx(); c.package = "com.exemplo.jogo"; c.uid = 10234; c.package_uid = 10234;
+    c.game_scope = GameScope::ProfileOnly; c.user_confirmed = true;
+    c.backup_verified = c.stock_confirmed = true; c.simulation = false;
+    CHECK(!Allowlist::authorize(c).allowed);  // no deadline, no active session
+    c.grant_expires_epoch = 1000 + 15 * 60;
+    CHECK(Allowlist::authorize(c).allowed);
+    c.grant_expires_epoch = 1000 + 15 * 60 + 1;
+    CHECK(!Allowlist::authorize(c).allowed);
+    c.grant_expires_epoch = 1000;  // expires exactly now
+    CHECK(!Allowlist::authorize(c).allowed); }
+
+  // ---- Regression: OC remembers heat and validation ----
+  {
+    auto in = oc_input();
+    for (double minutes : {0.0, 5.0}) {
+      in.minutes_running = minutes;
+      auto d = PolicyEngine::decide(in);  // nothing validated: OC4 refused
+      CHECK(d.action == PolicyAction::Blocked && d.effective == ProfileId::Performance);
+    }
+    in.minutes_running = 0; in.stage = OcStageId::Oc1;
+    CHECK(PolicyEngine::decide(in).action == PolicyAction::Allow);
+    in.stage = OcStageId::Oc2;
+    CHECK(PolicyEngine::decide(in).action == PolicyAction::Blocked);
+  }
+  {
+    FakeBackend fake; AuditLog audit; Supervisor sup(fake, audit, validated());
+    auto step = [&](double temp, double minutes) {
+      SupervisorRequest req; req.policy = oc_input();
+      req.policy.temp_c = temp; req.policy.minutes_running = minutes;
+      return sup.apply(req).decision;
+    };
+    CHECK(step(65, 0).effective_stage == OcStageId::Oc4Max);
+    CHECK(step(80, 1).effective_stage == OcStageId::Oc3);
+    CHECK(step(80, 2).effective_stage == OcStageId::Oc2);  // keeps descending
+    CHECK(step(70, 3).effective_stage == OcStageId::Oc2);  // does not climb back
+    CHECK(step(80, 4).effective_stage == OcStageId::Oc1);
+    CHECK(step(80, 5).effective_stage == OcStageId::Oc0Stock);
+    CHECK(step(80, 6).action == PolicyAction::Rollback);
+    CHECK(step(77, 7).effective == ProfileId::Performance);  // cooling
+    CHECK(step(66, 0).action == PolicyAction::Blocked);      // new entry, still warm
+    CHECK(step(65, 8).cpu_prime_mhz == 3200);  // cooled, but same session: stock
+    CHECK(step(65, 0).effective_stage == OcStageId::Oc4Max);  // new session
+
+    CHECK(step(86, 1).effective == ProfileId::Balanced);
+    CHECK(step(77, 2).effective == ProfileId::Balanced);
+    // The hold also covers other profiles, and an unauthorized caller
+    // reporting a low temperature cannot clear it.
+    SupervisorRequest forged; forged.package = "com.exemplo.jogo";
+    forged.policy.temp_c = 30;
+    CHECK(!sup.apply(forged).auth.allowed && sup.state().abort_hold);
+    SupervisorRequest perf; perf.policy.requested = ProfileId::Performance;
+    perf.policy.temp_c = 66;
+    auto held = sup.apply(perf).decision;
+    CHECK(held.effective == ProfileId::Balanced && held.fan_percent == 100);
+    perf.policy.temp_c = 65;
+    CHECK(sup.apply(perf).decision.effective == ProfileId::Performance);
   }
 
   std::cout << (g_failures == 0 ? "PASS" : "FAIL") << ": " << (g_checks - g_failures)

@@ -26,6 +26,7 @@ void usage() {
       "  valhalla-supervisor simulate --profile eco|balanced|performance|overclock\n"
       "      --battery N --temp-c C [--charging] [--opt-in] [--sensor-broken]\n"
       "      [--stage oc0-stock|oc1|oc2|oc3|oc4-max] [--minutes N]\n"
+      "      [--validated-stage oc0-stock|oc1|oc2|oc3|oc4-max]\n"
       "      [--battery-temp-c C] [--refresh-hz N]\n"
       "      [--package PKG] [--uid N] [--game-id ID]\n"
       "      [--game-scope none|profile_only|turnip_only|profile_and_turnip]\n"
@@ -97,6 +98,7 @@ int main(int argc, char** argv) {
   std::string gate_file;
   std::string operation_text;
   bool profile_set = false;
+  PolicyState state;
 
   try {
     for (int i = 2; i < argc; ++i) {
@@ -113,6 +115,10 @@ int main(int argc, char** argv) {
         auto s = parse_oc_stage(value());
         if (!s) { std::cerr << "estagio desconhecido\n"; return 64; }
         req.policy.stage = *s;
+      } else if (a == "--validated-stage") {
+        auto s = parse_oc_stage(value());
+        if (!s) { std::cerr << "estagio desconhecido\n"; return 64; }
+        state.validated_stage = *s;
       } else if (a == "--battery") req.policy.battery_percent = std::stoi(value());
       else if (a == "--temp-c") req.policy.temp_c = std::stod(value());
       else if (a == "--battery-temp-c") req.policy.battery_temp_c = std::stod(value());
@@ -193,7 +199,7 @@ int main(int argc, char** argv) {
     return 64;
   }
 
-  Supervisor supervisor(*backend, audit);
+  Supervisor supervisor(*backend, audit, state);
   SupervisorResult r;
   try {
     r = supervisor.apply(req);

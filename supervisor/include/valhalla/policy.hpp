@@ -69,6 +69,18 @@ struct PolicyInput {
   std::optional<int> refresh_hz;
 };
 
+// Memory between decisions. Owned by the Supervisor, never by the caller: a
+// client must not be able to clear a cooldown or claim a validated stage.
+struct PolicyState {
+  // Highest stage with sustained A/B validation on THIS device. Only the next
+  // one up may be requested, so by default nothing beyond OC1.
+  OcStageId validated_stage = OcStageId::Oc0Stock;
+  // Highest stage still usable in the current OC session (lowered by heat).
+  std::optional<OcStageId> session_ceiling;
+  bool oc_cooldown = false;  // after rollback: no OC until <= kCooldownUntilC
+  bool abort_hold = false;   // after abort: safe plan until <= kCooldownUntilC
+};
+
 struct PolicyDecision {
   ProfileId requested;
   ProfileId effective;
@@ -92,7 +104,13 @@ class PolicyEngine {
   static int fan_percent_for(const Profile& profile, double temp_c);
   // Pure decision function: no I/O, no sysfs. Throws std::invalid_argument
   // on out-of-range input instead of guessing.
-  static PolicyDecision decide(const PolicyInput& input);
+  static PolicyDecision decide(const PolicyInput& input, const PolicyState& state = {});
+  // State to carry into the next decision, after `decision` was taken.
+  static PolicyState next_state(const PolicyState& state, const PolicyInput& input,
+                                const PolicyDecision& decision);
+  // Balanced, or the given profile when it is already lower: an emergency
+  // must never raise a ceiling.
+  static ProfileId safe_profile(ProfileId id);
 };
 
 }  // namespace valhalla

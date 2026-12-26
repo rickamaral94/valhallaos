@@ -60,11 +60,13 @@ def decide(profile, battery, temp_c, charging, sensor_ok=True, opt_in=True, stag
     stage_index, stage_data = oc_stage(stage)
     reasons = []
     effective = profile
+    # Emergência nunca sobe o teto: Balanceado, ou o próprio perfil se já for menor.
+    safe = ORDER[min(ORDER.index(profile), ORDER.index("balanced"))]
     if not sensor_ok:
-        return {"requested": profile, "effective": "balanced", "action": "fallback",
+        return {"requested": profile, "effective": safe, "action": "fallback",
                 "reasons": ["sensor térmico inválido/ausente"]}
     if temp_c >= p["thermal_abort_c"]:
-        return {"requested": profile, "effective": "balanced", "action": "thermal_abort",
+        return {"requested": profile, "effective": safe, "action": "thermal_abort",
                 "reasons": [f"{temp_c}°C >= abort {p['thermal_abort_c']}°C; fan 100% até esfriar"]}
     if temp_c >= p["thermal_hard_c"] and ORDER.index(profile) > ORDER.index("performance"):
         effective, reasons = "performance", [f"{temp_c}°C >= limite duro {p['thermal_hard_c']}°C"]

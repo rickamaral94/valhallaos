@@ -28,10 +28,15 @@ bool is_allowlisted(Operation op);
 inline constexpr const char* kSupervisorPackage = "org.valhallaos.supervisor";
 inline constexpr const char* kSettingsPackage = "org.valhallaos.settings";
 inline constexpr int kTemporaryGrantMinutesMax = 15;
+inline constexpr int kRootUid = 0;
+inline constexpr int kSystemUid = 1000;
 
 struct AuthContext {
   std::string package;
-  int uid = -1;
+  int uid = -1;                    // from the kernel/Binder, never from the client
+  // UID that PackageManager reports for `package`. Must match `uid`; required
+  // for real execution of anything but the supervisor itself.
+  std::optional<int> package_uid;
   Operation operation = Operation::Unknown;
   std::string game_id;
   GameScope game_scope = GameScope::None;
@@ -40,7 +45,10 @@ struct AuthContext {
   bool stock_confirmed = false;    // execution gate, part 2 (stock AYN)
   bool simulation = true;          // simulation never executes for real
   std::int64_t now_epoch = 0;
+  // A game grant lives either until a deadline (manual grant, at most
+  // kTemporaryGrantMinutesMax ahead) or while its game session is active.
   std::optional<std::int64_t> grant_expires_epoch;
+  bool game_session_active = false;
 };
 
 struct AuthDecision {
