@@ -305,8 +305,8 @@ def main():
         for name in ("system_ext", "vendor_boot", "dtbo"):
             os.replace(work / f"{name}.img", out / f"{name}.img")
     (out / "build.txt").write_text(build + "\n")
-    shutil.copy(ROOT / "rom/package/instalar.sh", out)
-    shutil.copy(ROOT / "rom/package/LEIA-ME.md", out)
+    for name in ("instalar.sh", "instalar.bat", "instalar.ps1", "LEIA-ME.md"):
+        shutil.copy(ROOT / "rom/package" / name, out)
     sums = "".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in sorted(out.glob("*.img")))
     (out / "SHA256SUMS").write_text(sums)
     print(sums + f"Pronto, sobre a LineageOS {build}.")

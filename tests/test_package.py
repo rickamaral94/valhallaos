@@ -16,11 +16,14 @@ case "$*" in
   *ro.product.device) echo "${DEVICE:-odin2portal}";;
   *incremental) echo "${BUILD:-abc}";;
   *capacity) echo "${BATTERY:-80}";;
+  *"dumpsys battery") echo "  level: ${BATTERY:-80}";;
 esac
 """
-FASTBOOT = """#!/bin/sh
+FASTBOOT = r"""#!/bin/sh
 echo "fastboot $*" >> "$LOG"
 case "$*" in
+  devices) [ -n "$NO_DRIVER" ] || printf "123\tfastboot\n";;
+  flash*) [ -z "$FLASH_FAILS" ];;
   "getvar is-userspace") echo "is-userspace: yes" >&2;;
   "getvar product") echo "product: odin2portal" >&2;;
   "getvar snapshot-update-status") echo "snapshot-update-status: ${SNAPSHOT:-none}" >&2;;
@@ -70,6 +73,52 @@ class InstallerTest(unittest.TestCase):
         r, flashed = self.install("sistema")
         self.assertNotEqual(r.returncode, 0)
         self.assertEqual(flashed, [])
+
+
+PWSH = os.environ.get("PWSH") or shutil.which("pwsh")
+
+
+@unittest.skipUnless(PWSH, "PowerShell não instalado (variável PWSH)")
+class WindowsInstallerTest(InstallerTest):
+    """The same rules for instalar.ps1, with a stand-in for cmd.exe."""
+
+    def setUp(self):
+        super().setUp()
+        shutil.copy(ROOT / "rom/package/instalar.ps1", self.dir)
+        (self.dir / "cmd").write_text('#!/bin/sh\nexec sh -c "$2"\n')
+        (self.dir / "cmd").chmod(0o755)
+
+    def install(self, what, **env):
+        log = self.dir / "log"
+        log.write_text("")
+        answer = "TENHO\n" if env.pop("VALHALLA_RESTORE_CONFIRMED", "true") == "true" else "sim\n"
+        env = {"PATH": f"/:{self.dir}:{os.environ['PATH']}", "LOG": str(log), "HOME": str(self.dir),
+               "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT": "1", "VALHALLA_ESPERA": "1", **env}
+        r = subprocess.run([PWSH, "-NoProfile", "-File", self.dir / "instalar.ps1", *([what] if what else [])],
+                           input=env.pop("MENU", "") + answer, env=env, capture_output=True, text=True, timeout=60)
+        r.stderr += r.stdout  # Write-Host
+        return r, [line for line in log.read_text().splitlines() if " flash " in line]
+
+    def test_menu(self):
+        r, flashed = self.install("", MENU="1\n")
+        self.assertEqual((r.returncode, flashed), (0, ["fastboot flash system_ext system_ext.img"]), r.stderr)
+        r, flashed = self.install("", MENU="9\n")
+        self.assertEqual((r.returncode, flashed), (1, []))
+
+    def test_missing_driver_and_failed_write_are_explained(self):
+        r, flashed = self.install("gpu", NO_DRIVER="1")
+        self.assertEqual((r.returncode, flashed), (1, []))
+        self.assertIn("driver", r.stderr)
+        r, flashed = self.install("gpu", FLASH_FAILS="1")
+        self.assertEqual((r.returncode, len(flashed)), (1, 1))
+        self.assertIn("NÃO reinicie", r.stderr)
+
+    def test_files_open_in_windows_powershell(self):
+        """5.1 needs the BOM to read accents; cmd needs CRLF."""
+        ps1, bat = ((ROOT / "rom/package" / n).read_bytes() for n in ("instalar.ps1", "instalar.bat"))
+        self.assertTrue(ps1.startswith(b"\xef\xbb\xbf"))
+        for data in (ps1, bat):
+            self.assertEqual(data.count(b"\n"), data.count(b"\r\n"))
 
 
 class PolicyTest(unittest.TestCase):
