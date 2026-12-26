@@ -21,6 +21,11 @@ como alvo; matematicamente é +5,74% sobre 680 MHz. Um +5,00% exato de GPU
 seria 714 MHz. A v1 só sobe prime + GPU para limitar calor; os demais
 clusters ficam stock.
 
+**Atualização:** a árvore real do kernel do Portal mostrou que a GPU a 719 MHz
+tem patch possível, com o corner da Qualcomm (`SVS_L2`, acima do de 680 MHz),
+e que 3.360 MHz na CPU não tem caminho conhecido pelo kernel. Para a GPU, isso
+substitui o "sem overvolt" abaixo. Ver `kernel/for-galaxy/README.md`.
+
 ## Etapas intermediárias
 
 Nunca pular direto ao teto. Cada etapa só promove após validação sustentada
