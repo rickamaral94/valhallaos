@@ -31,7 +31,7 @@ Fase de desenho e protótipo dry-run. Nada aqui escreve em `sysfs`, altera frequ
 
 ```bash
 cd valhallaos
-python3 tools/profile_plan.py --profile ultra --battery 80 --temp-c 65 --charging --opt-in
+python3 tools/profile_plan.py --profile ultra --battery 80 --temp-c 65 --opt-in
 python3 tools/presets.py validate
 python3 tools/system_plan.py --demo
 python3 tools/apps_plan.py validate

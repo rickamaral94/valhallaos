@@ -80,7 +80,7 @@
       "refresh_hz_options": [60, 90, 120, 144, 165],
       "fan_curve": [[45, 45], [55, 65], [65, 85], [75, 100], [82, 100]],
       "min_battery_percent": 40,
-      "requires_charging": true,
+      "requires_charging": false,
       "requires_explicit_opt_in": true,
       "thermal_soft_c": 78,
       "thermal_hard_c": 82,

@@ -35,7 +35,7 @@ def load_profiles(path=ROOT / "config" / "profiles.json"):
     assert [perf[c] for c in CEILINGS] == top + [stock["gpu_mhz"]], "performance = topo do chip"
     assert [ultra[c] for c in CEILINGS] == top + [silicon["gpu_overclock"]["gpu_mhz"]], (
         "ultra = performance + overclock só na GPU")
-    assert ultra["requires_charging"] and ultra["requires_explicit_opt_in"]
+    assert ultra["requires_explicit_opt_in"]
     return profiles
 
 
@@ -80,7 +80,7 @@ def decide(profile, battery, temp_c, charging=False, sensor_ok=True, opt_in=Fals
         leave = "rollback" if running else "blocked"
         if not opt_in:
             return result("performance", "blocked", "Ultra exige confirmação por jogo")
-        if not charging:
+        if req["requires_charging"] and not charging:
             return result("performance", leave, "Ultra exige carregador conectado")
         if battery < req["min_battery_percent"]:
             return result("performance", leave, f"bateria {battery}% < {req['min_battery_percent']}%")

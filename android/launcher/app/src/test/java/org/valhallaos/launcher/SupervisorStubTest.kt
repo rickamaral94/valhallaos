@@ -25,13 +25,12 @@ class SupervisorStubTest {
     }
 
     @Test
-    fun ultraRequiresOptInChargingBatteryAndValidSensor() {
-        assertNotNull(UltraGate.denialReason(false, 80, true, 55f)) // no opt-in
-        assertNotNull(UltraGate.denialReason(true, 80, false, 55f)) // not charging
-        assertNotNull(UltraGate.denialReason(true, 39, true, 55f)) // battery below 40%
-        assertNotNull(UltraGate.denialReason(true, 80, true, null)) // invalid sensor
-        assertNotNull(UltraGate.denialReason(true, 80, true, 71f)) // too hot to start
-        assertNull(UltraGate.denialReason(true, 40, true, 70f)) // exactly at the gates
+    fun ultraRequiresOptInBatteryAndValidSensor() {
+        assertNotNull(UltraGate.denialReason(false, 80, 55f)) // no opt-in
+        assertNotNull(UltraGate.denialReason(true, 39, 55f)) // battery below 40%
+        assertNotNull(UltraGate.denialReason(true, 80, null)) // invalid sensor
+        assertNotNull(UltraGate.denialReason(true, 80, 71f)) // too hot to start
+        assertNull(UltraGate.denialReason(true, 40, 70f)) // exactly at the gates
     }
 
     @Test

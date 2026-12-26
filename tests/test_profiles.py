@@ -23,10 +23,13 @@ class ProfilesTest(unittest.TestCase):
         self.assertEqual((d["action"], d["effective"], d["gpu_max_mhz"]), ("allow", "ultra", 719))
 
     def test_ultra_gates_fall_back_to_performance(self):
-        for kw in ({"charging": False}, {"opt_in": False}, {"battery": 39}, {"temp_c": 71}):
+        for kw in ({"opt_in": False}, {"battery": 39}, {"temp_c": 71}):
             d = ultra(**kw)
             self.assertEqual((d["action"], d["effective"], d["gpu_max_mhz"]),
                              ("blocked", "performance", 680), kw)
+
+    def test_ultra_runs_on_battery(self):
+        self.assertEqual(ultra(charging=False, battery=40)["effective"], "ultra")
 
     def test_ultra_heat(self):
         self.assertEqual(ultra(temp_c=77, minutes=5)["effective"], "ultra")

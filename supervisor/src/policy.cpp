@@ -43,7 +43,7 @@ const std::vector<Profile>& PolicyEngine::profiles() {
       {ProfileId::Performance, "Performance", 3187200, 2803200, 680, 120, {60,90,120,144,165},
        {{45,30},{55,50},{65,70},{75,90},{82,100}}, 20, false, false, 78, 82, 86},
       {ProfileId::Ultra, "Ultra Performance", 3187200, 2803200, 719, 120, {60,90,120,144,165},
-       {{45,45},{55,65},{65,85},{75,100},{82,100}}, 40, true, true, 78, 82, 85},
+       {{45,45},{55,65},{65,85},{75,100},{82,100}}, 40, false, true, 78, 82, 85},
   };
   return kProfiles;
 }
@@ -138,7 +138,7 @@ PolicyDecision PolicyEngine::decide(const PolicyInput& in, const PolicyState& st
     if (!in.opt_in)
       return finish(in, ProfileId::Performance, PolicyAction::Blocked,
                     {"Ultra exige opt-in explicito por jogo"});
-    if (!in.charging) return leave("Ultra exige carregador conectado");
+    if (req.requires_charging && !in.charging) return leave("Ultra exige carregador conectado");
     if (in.battery_percent < req.min_battery_percent)
       return leave("bateria " + std::to_string(in.battery_percent) + "% < minimo " +
                    std::to_string(req.min_battery_percent) + "% para Ultra");

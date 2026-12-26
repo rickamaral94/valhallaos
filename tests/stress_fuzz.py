@@ -18,7 +18,7 @@ def check(prof,batt,temp,charging,optin,sensor,minutes,hz):
     assert all(r[c]<=asked[c] for c in CAPS)  # nenhuma decisão sobe o teto pedido
     assert r['refresh_hz'] in _prof[r['effective']]['refresh_hz_options'] and r['reasons']
     if r['gpu_max_mhz']>680:
-        assert prof=='ultra' and charging and optin and sensor and batt>=40 and temp<78
+        assert prof=='ultra' and optin and sensor and batt>=40 and temp<78
         if minutes==0: assert temp<=70
     if not sensor or temp>=asked['thermal_abort_c']:
         assert r['fan_percent']==100 and all(r[c]<=_prof['balanced'][c] for c in CAPS)

@@ -433,7 +433,7 @@ private fun DetailScreen(
         }
         if (selectedMode == PowerProfile.ULTRA) {
             Text(
-                "Exige carregador, bateria ≥ ${UltraGate.MIN_BATTERY_PERCENT}% e no máximo " +
+                "Exige bateria ≥ ${UltraGate.MIN_BATTERY_PERCENT}% e no máximo " +
                     "${UltraGate.MAX_START_TEMP_C.toInt()} °C para iniciar. Se esquentar, volta para Performance.",
                 color = ValhallaColors.Muted,
             )

@@ -31,7 +31,6 @@ static PolicyInput ultra_input() {
   in.requested = ProfileId::Ultra;
   in.battery_percent = 80;
   in.temp_c = 65;
-  in.charging = true;
   in.opt_in = true;
   return in;
 }
@@ -98,10 +97,13 @@ int main() {
       CHECK(d.action == (minutes > 0 ? PolicyAction::Rollback : PolicyAction::Blocked));
       CHECK(d.effective == ProfileId::Performance && d.gpu_mhz == 680);
     };
-    { auto in = ultra_input(); in.charging = false; expect_performance(in); }
     { auto in = ultra_input(); in.battery_percent = 39; expect_performance(in); }
     { auto in = ultra_input(); in.battery_temp_c = 46; expect_performance(in); }
     { auto in = ultra_input(); in.temp_c = 78; expect_performance(in); }
+  }
+  for (bool charging : {false, true}) {  // Ultra also runs on battery
+    auto in = ultra_input(); in.charging = charging;
+    CHECK(PolicyEngine::decide(in).effective == ProfileId::Ultra);
   }
   { auto in = ultra_input(); in.opt_in = false;
     CHECK(PolicyEngine::decide(in).action == PolicyAction::Blocked); }
@@ -261,10 +263,10 @@ int main() {
     CHECK(audit.verify());
   }
   {
-    // Blocked Ultra (no charger) applies the safe Performance-stock plan.
+    // Blocked Ultra (low battery) applies the safe Performance-stock plan.
     FakeBackend fake; AuditLog audit; Supervisor sup(fake, audit);
     SupervisorRequest req;
-    req.policy = ultra_input(); req.policy.charging = false;
+    req.policy = ultra_input(); req.policy.battery_percent = 39;
     req.timestamp_epoch = 2000;
     auto r = sup.apply(req);
     CHECK(r.applied && r.decision.action == PolicyAction::Blocked);

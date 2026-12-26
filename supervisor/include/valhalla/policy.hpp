@@ -54,7 +54,7 @@ struct PolicyInput {
 // Memory between decisions. Owned by the Supervisor, never by the caller: a
 // client must not be able to clear a cooldown.
 struct PolicyState {
-  // Ultra was lost to heat, charger, battery or a failure: it needs a NEW
+  // Ultra was lost to heat, battery or a failure: it needs a NEW
   // session (minutes_running == 0) started at <= kCooldownUntilC.
   bool ultra_locked = false;
   bool abort_hold = false;  // after abort: safe plan until <= kCooldownUntilC

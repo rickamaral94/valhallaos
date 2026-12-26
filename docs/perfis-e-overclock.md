@@ -24,12 +24,13 @@ nada aqui escreve no aparelho.
 Só existe com o patch `kernel/for-galaxy/`. Sem ele, a GPU para em 680 MHz e o
 Ultra equivale ao Performance. A CPU não sobe: ver o motivo no README do patch.
 
-Para entrar: confirmação por jogo, carregador, bateria ≥40%, chip ≤70 °C,
-bateria ≤45 °C (candidato) e sensor válido.
+Para entrar: confirmação por jogo, bateria ≥40%, chip ≤70 °C,
+bateria ≤45 °C (candidato) e sensor válido. Funciona fora da tomada; para voltar a
+exigir carregador, use `requires_charging` no config e em `policy.cpp`.
 
 | Durante o jogo | Ação |
 |---|---|
-| ≥78 °C, carregador fora ou bateria <40% | volta para Performance |
+| ≥78 °C ou bateria <40% | volta para Performance |
 | ≥85 °C | Balanceado + fan 100% até ≤65 °C |
 | Sensor inválido ou falha de escrita | Balanceado + fan 100% |
 

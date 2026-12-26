@@ -15,7 +15,7 @@
 ## Riscos principais
 
 - **Brick/sem volta:** mitigado pelo gate stock + backup; nunca relock sem AVB confirmado.
-- **Overclock:** calor, throttle, crash de GPU, artefato, bateria e vida útil. Mitigação: só GPU a 719 MHz, tensão da Qualcomm, carregador, fan agressiva, abort térmico e reprovação permanente após crash.
+- **Overclock:** calor, throttle, crash de GPU, artefato, bateria e vida útil. Mitigação: só GPU a 719 MHz, tensão da Qualcomm, bateria ≥40%, fan agressiva, abort térmico e reprovação permanente após crash.
 - **Play Integrity/Google:** alguns apps/jogos podem recusar; edições Lite/Full e aviso claro.
 - **Manutenção:** fork exige acompanhar upstream; overlay pequeno e testes automatizados reduzem custo.
 - **Build pesado:** Android completo pede máquina forte/CI longo; começar por overlay e apps, não recompilar tudo a cada ajuste.

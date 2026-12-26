@@ -16,7 +16,7 @@ class StubSupervisorClient(
         activeProfile = PowerProfile.BALANCED,
         refreshHz = 60,
         // Simulated readings, labelled MOCK in the UI. Chosen so the Ultra gate
-        // can pass in the demo path (charging, battery ≥ 40%, temp ≤ 70 °C).
+        // can pass in the demo path (battery ≥ 40%, temp ≤ 70 °C).
         batteryPercent = 80,
         charging = true,
         temperatureC = 55f,
@@ -41,7 +41,6 @@ class StubSupervisorClient(
                     request.profile == PowerProfile.ULTRA -> UltraGate.denialReason(
                         optIn = request.ultraOptIn,
                         batteryPercent = state.batteryPercent,
-                        charging = state.charging,
                         temperatureC = state.temperatureC,
                     )
                     else -> null

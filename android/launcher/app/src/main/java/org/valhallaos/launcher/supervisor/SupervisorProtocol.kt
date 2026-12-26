@@ -75,11 +75,9 @@ object UltraGate {
     fun denialReason(
         optIn: Boolean,
         batteryPercent: Int?,
-        charging: Boolean?,
         temperatureC: Float?,
     ): String? {
         if (!optIn) return "Ultra exige confirmação por jogo."
-        if (charging != true) return "Ultra exige o aparelho carregando."
         if (batteryPercent == null || batteryPercent < MIN_BATTERY_PERCENT) {
             return "Ultra exige bateria ≥ $MIN_BATTERY_PERCENT%."
         }

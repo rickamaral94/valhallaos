@@ -35,7 +35,7 @@ firmware stock oficial da AYN + restauração confirmada.
 - **Concessão de jogo** vale enquanto a sessão está ativa ou, se temporária,
   por no máximo 15 minutos.
 - **Ultra com memória** (`PolicyState`, do supervisor, não do cliente): depois
-  de cair por calor, bateria, carregador ou falha, só volta em nova sessão com
+  de cair por calor, bateria ou falha, só volta em nova sessão com
   ≤65 °C.
 
 Os caminhos de nó (`valhalla/cpu_prime_max_khz` etc.) são um mapeamento
@@ -73,19 +73,19 @@ ctest --test-dir build --output-on-failure
 ```bash
 # Ultra dentro dos gates
 ./build/valhalla-supervisor simulate --profile ultra --battery 80 \
-  --temp-c 65 --charging --opt-in
+  --temp-c 65 --opt-in
 
-# Bloqueio esperado: Ultra sem carregador -> Performance, exit 2
-./build/valhalla-supervisor simulate --profile ultra --battery 80 \
+# Bloqueio esperado: Ultra com bateria baixa -> Performance, exit 2
+./build/valhalla-supervisor simulate --profile ultra --battery 39 \
   --temp-c 65 --opt-in
 
 # Em execução: 78 °C devolve a GPU ao topo original (Performance)
 ./build/valhalla-supervisor simulate --profile ultra --battery 80 \
-  --temp-c 78 --charging --opt-in --minutes 10
+  --temp-c 78 --opt-in --minutes 10
 
 # Allowlist: jogo sem concessão / operação da denylist
 ./build/valhalla-supervisor simulate --profile ultra --battery 80 \
-  --temp-c 65 --charging --opt-in --package com.exemplo.jogo
+  --temp-c 65 --opt-in --package com.exemplo.jogo
 ./build/valhalla-supervisor simulate --operation voltage_write_v1
 
 ./build/valhalla-supervisor profiles
