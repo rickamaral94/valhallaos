@@ -1,9 +1,12 @@
 package org.valhallaos.launcher.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -12,12 +15,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -28,16 +31,23 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -71,24 +81,60 @@ private data class DetailTarget(
  * mode controls that only *request* changes from the supervisor.
  */
 @Composable
-fun ValhallaLauncherApp(supervisor: SupervisorClient) {
+fun ValhallaLauncherApp(supervisor: SupervisorClient, gamepad: GamepadRouter = remember { GamepadRouter() }) {
     val context = LocalContext.current
     val installedApps = remember { InstalledAppsRepository(context) }
     val scope = rememberCoroutineScope()
-    val initialFocus = remember { FocusRequester() }
+    // Attached to one item of whichever page is showing: the item to start on.
+    val pageFocus = remember { FocusRequester() }
+    val libraryScroll = rememberLazyListState()
 
     var section by remember { mutableStateOf(Section.GAMES) }
     var detail by remember { mutableStateOf<DetailTarget?>(null) }
     var supervisorState by remember { mutableStateOf<SupervisorState?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var lastOpened by remember { mutableStateOf<String?>(null) } // focus returns here on B
 
     LaunchedEffect(Unit) {
         when (val result = supervisor.request(SupervisorRequest.QueryState)) {
             is SupervisorResult.Accepted -> supervisorState = result.state
             is SupervisorResult.Denied -> message = result.reason
         }
-        runCatching { initialFocus.requestFocus() }
     }
+
+    fun showSection(target: Section) {
+        section = target
+        detail = null
+        lastOpened = null
+    }
+
+    SideEffect {
+        gamepad.onPreviousSection = { showSection(Section.GAMES) }
+        gamepad.onNextSection = { showSection(Section.APPS) }
+    }
+    // Always enabled: on a home screen, B at the root must not close it.
+    BackHandler {
+        if (detail != null) detail = null else showSection(Section.GAMES)
+    }
+
+    // Lazy rows create their cards during layout, a frame or more later;
+    // requestFocus() throws until the card exists.
+    suspend fun focusPage() {
+        for (attempt in 1..10) {
+            withFrameNanos { }
+            if (runCatching { pageFocus.requestFocus() }.isSuccess) break
+        }
+    }
+
+    // Each page change removes the focused card: without this the controller
+    // would have nothing selected.
+    LaunchedEffect(section, detail) { focusPage() }
+
+    // From touch back to the controller. Never steal a focus the D-pad press
+    // itself has just placed.
+    var hasFocus by remember { mutableStateOf(false) }
+    val inputMode = LocalInputModeManager.current.inputMode
+    LaunchedEffect(inputMode) { if (!hasFocus) focusPage() }
 
     fun applyResult(result: SupervisorResult) {
         when (result) {
@@ -117,29 +163,20 @@ fun ValhallaLauncherApp(supervisor: SupervisorClient) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .gamepadSections(
-                    onPreviousSection = { section = Section.GAMES; detail = null },
-                    onNextSection = { section = Section.APPS; detail = null },
-                    onBack = {
-                        when {
-                            detail != null -> { detail = null; true }
-                            section == Section.APPS -> { section = Section.GAMES; true }
-                            else -> false // home root: let the system decide
-                        }
-                    },
-                ),
+                .onFocusChanged { hasFocus = it.hasFocus },
         ) {
             TopBar(section = section, state = supervisorState, simulated = supervisor.isSimulated)
             Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 Rail(
                     section = section,
-                    onSelect = { section = it; detail = null },
+                    onSelect = ::showSection,
                 )
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     val currentDetail = detail
                     when {
                         currentDetail != null -> DetailScreen(
                             target = currentDetail,
+                            pageFocus = pageFocus,
                             installed = installedApps.isInstalled(currentDetail.packageName),
                             state = supervisorState,
                             simulated = supervisor.isSimulated,
@@ -162,11 +199,21 @@ fun ValhallaLauncherApp(supervisor: SupervisorClient) {
                         )
                         section == Section.GAMES -> GamesHome(
                             games = SampleLibrary.games,
-                            initialFocus = initialFocus,
-                            onOpen = { game -> detail = game.toDetailTarget() },
+                            pageFocus = pageFocus,
+                            lastOpened = lastOpened,
+                            scroll = libraryScroll,
+                            onOpen = { game, card ->
+                                lastOpened = card
+                                detail = game.toDetailTarget()
+                            },
                         )
                         else -> AppsHome(
-                            onOpen = { app -> detail = app.toDetailTarget() },
+                            pageFocus = pageFocus,
+                            lastOpened = lastOpened,
+                            onOpen = { app ->
+                                lastOpened = app.id
+                                detail = app.toDetailTarget()
+                            },
                         )
                     }
                 }
@@ -212,7 +259,7 @@ private fun TopBar(section: Section, state: SupervisorState?, simulated: Boolean
 private fun Rail(section: Section, onSelect: (Section) -> Unit) {
     Column(
         modifier = Modifier
-            .width(180.dp)
+            .width(148.dp)
             .fillMaxHeight()
             .background(ValhallaColors.Surface)
             .padding(12.dp),
@@ -237,67 +284,82 @@ private fun Rail(section: Section, onSelect: (Section) -> Unit) {
                 )
             }
         }
-        Spacer(Modifier.weight(1f))
-        Text("LB / RB troca de seção", color = ValhallaColors.Muted, fontSize = 12.sp)
     }
 }
 
 @Composable
 private fun GamesHome(
     games: List<GameEntry>,
-    initialFocus: FocusRequester,
-    onOpen: (GameEntry) -> Unit,
+    pageFocus: FocusRequester,
+    lastOpened: String?,
+    scroll: LazyListState,
+    onOpen: (GameEntry, card: String) -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         val hero = games.firstOrNull()
+        val startOnHero = games.none { it.id == lastOpened }
         if (hero != null) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(220.dp)
                     .background(ValhallaColors.SurfaceVariant, RoundedCornerShape(16.dp))
-                    .gamepadCard(onConfirm = { onOpen(hero) }, focusRequester = initialFocus)
-                    .padding(24.dp),
+                    .gamepadCard(
+                        onConfirm = { onOpen(hero, HERO_CARD) },
+                        focusRequester = pageFocus.takeIf { startOnHero },
+                    )
+                    .padding(16.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         hero.lastPlayedLabel ?: "Continuar jogando",
                         color = ValhallaColors.Accent,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    Text(hero.title, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
+                    Text(hero.title, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
                     Text(
                         "${hero.profile.label} · ${hero.refreshHz} Hz · " +
                             "Turnip ${hero.turnipLabel ?: "sistema"} · ${hero.presetStatus.label}",
                         color = ValhallaColors.Muted,
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Text("▶  Jogar", color = ValhallaColors.PlayGreen, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("▶  Abrir", color = ValhallaColors.PlayGreen, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
         Text("Biblioteca", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        LazyRow(state = scroll, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             items(games, key = { it.id }) { game ->
                 Box(
                     modifier = Modifier
-                        .width(220.dp)
-                        .height(300.dp)
+                        .width(200.dp)
+                        .height(128.dp)
                         .background(ValhallaColors.Surface, RoundedCornerShape(12.dp))
-                        .gamepadCard(onConfirm = { onOpen(game) })
-                        .padding(16.dp),
+                        .gamepadCard(
+                            onConfirm = { onOpen(game, game.id) },
+                            focusRequester = pageFocus.takeIf { game.id == lastOpened },
+                        )
+                        .padding(12.dp),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(game.title, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
-                        Text(game.kind.name, color = ValhallaColors.Muted, fontSize = 12.sp)
+                    Column {
+                        Text(
+                            game.title,
+                            fontWeight = FontWeight.Bold,
+                            color = ValhallaColors.OnSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.weight(1f))
                         Text(
                             "${game.profile.label} · ${game.refreshHz} Hz",
                             color = ValhallaColors.Muted,
+                            fontSize = 13.sp,
                         )
-                        Text(game.presetStatus.label, color = ValhallaColors.Accent)
+                        Text(game.presetStatus.label, color = ValhallaColors.Accent, fontSize = 13.sp)
                     }
                 }
             }
@@ -306,7 +368,12 @@ private fun GamesHome(
 }
 
 @Composable
-private fun AppsHome(onOpen: (AppEntry) -> Unit) {
+private fun AppsHome(
+    pageFocus: FocusRequester,
+    lastOpened: String?,
+    onOpen: (AppEntry) -> Unit,
+) {
+    val startOn = lastOpened ?: SampleLibrary.appCategories.firstOrNull()?.apps?.firstOrNull()?.id
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -323,21 +390,20 @@ private fun AppsHome(onOpen: (AppEntry) -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(category.label, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
                 Text(category.description, color = ValhallaColors.Muted, fontSize = 13.sp)
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 220.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.height(((category.apps.size + 2) / 3 * 120).dp),
-                ) {
-                    items(category.apps, key = { it.id }) { app ->
-                        Box(
-                            modifier = Modifier
-                                .height(104.dp)
-                                .background(ValhallaColors.Surface, RoundedCornerShape(12.dp))
-                                .gamepadCard(onConfirm = { onOpen(app) })
-                                .padding(16.dp),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                category.apps.chunked(APP_COLUMNS).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        row.forEach { app ->
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(ValhallaColors.Surface, RoundedCornerShape(12.dp))
+                                    .gamepadCard(
+                                        onConfirm = { onOpen(app) },
+                                        focusRequester = pageFocus.takeIf { app.id == startOn },
+                                    )
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
                                 Text(app.label, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
                                 Text(
                                     "${app.profile.label} · ${app.refreshHz} Hz",
@@ -346,6 +412,7 @@ private fun AppsHome(onOpen: (AppEntry) -> Unit) {
                                 )
                             }
                         }
+                        repeat(APP_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -356,6 +423,7 @@ private fun AppsHome(onOpen: (AppEntry) -> Unit) {
 @Composable
 private fun DetailScreen(
     target: DetailTarget,
+    pageFocus: FocusRequester,
     installed: Boolean,
     state: SupervisorState?,
     simulated: Boolean,
@@ -383,11 +451,13 @@ private fun DetailScreen(
         target.notes?.let { Text(it, color = ValhallaColors.OnSurface) }
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(
+            PadButton(
+                text = "▶  Jogar / Abrir",
                 onClick = onLaunch,
-                colors = ButtonDefaults.buttonColors(containerColor = ValhallaColors.PlayGreen),
-            ) { Text("▶  Jogar / Abrir") }
-            Button(onClick = onBack) { Text("Voltar (B)") }
+                modifier = Modifier.focusRequester(pageFocus),
+                color = ValhallaColors.PlayGreen,
+            )
+            PadButton(text = "Voltar (B)", onClick = onBack)
         }
 
         Text(
@@ -403,27 +473,32 @@ private fun DetailScreen(
                 color = ValhallaColors.Accent,
             )
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(PowerProfile.entries, key = { it.id }) { mode ->
+        Row(
+            modifier = Modifier.height(IntrinsicSize.Min), // all four cards equally tall
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            PowerProfile.entries.forEach { mode ->
                 val selected = mode == selectedMode
                 Box(
                     modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
                         .background(
                             if (selected) ValhallaColors.SurfaceVariant else ValhallaColors.Surface,
                             RoundedCornerShape(12.dp),
                         )
                         .gamepadCard(onConfirm = { selectedMode = mode })
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(12.dp),
                 ) {
                     Column {
                         Text(
-                            mode.label,
+                            if (selected) "✓ ${mode.label}" else mode.label,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                             color = ValhallaColors.OnSurface,
                         )
                         Text(mode.description, color = ValhallaColors.Muted, fontSize = 12.sp)
                         Text(
-                            "CPU ${mode.cpuPrimeMaxKhz / 1000} · GPU ${mode.gpuMaxMhz} MHz",
+                            "CPU ${mode.cpuPrimeMaxKhz / 1000} MHz\nGPU ${mode.gpuMaxMhz} MHz",
                             color = ValhallaColors.Muted,
                             fontSize = 12.sp,
                         )
@@ -437,17 +512,22 @@ private fun DetailScreen(
                     "${UltraGate.MAX_START_TEMP_C.toInt()} °C para iniciar. Se esquentar, volta para Performance.",
                 color = ValhallaColors.Muted,
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = optIn, onCheckedChange = { optIn = it })
+            Row(
+                modifier = Modifier.gamepadCard(onConfirm = { optIn = !optIn }).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Checkbox(checked = optIn, onCheckedChange = null)
                 Text(
                     "Confirmo a GPU em overclock para este jogo nesta sessão",
                     color = ValhallaColors.OnSurface,
                 )
             }
         }
-        Button(onClick = { onApplyMode(selectedMode, optIn) }) {
-            Text("Aplicar ${selectedMode.label} · ${selectedMode.refreshOrDefault(target.refreshHz)} Hz")
-        }
+        PadButton(
+            text = "Aplicar ${selectedMode.label} · ${selectedMode.refreshOrDefault(target.refreshHz)} Hz",
+            onClick = { onApplyMode(selectedMode, optIn) },
+        )
         Text(
             "Ao sair do jogo, o supervisor restaura o perfil global (Balanceado).",
             color = ValhallaColors.Muted,
@@ -456,6 +536,26 @@ private fun DetailScreen(
         )
     }
 }
+
+/** Material button with the same focus ring as the cards. */
+@Composable
+private fun PadButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = ValhallaColors.SurfaceVariant,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Button(
+        onClick = onClick,
+        modifier = modifier.focusRing(interactionSource, CircleShape),
+        colors = ButtonDefaults.buttonColors(containerColor = color),
+        interactionSource = interactionSource,
+    ) { Text(text) }
+}
+
+private const val HERO_CARD = "hero"
+private const val APP_COLUMNS = 3
 
 @Composable
 private fun FooterHints() {
@@ -469,7 +569,7 @@ private fun FooterHints() {
         Text("A  Confirmar", color = ValhallaColors.Muted)
         Text("B  Voltar", color = ValhallaColors.Muted)
         Text("LB/RB  Jogos / Aplicativos", color = ValhallaColors.Muted)
-        Text("D-pad  Navegar", color = ValhallaColors.Muted)
+        Text("Direcional / analógico  Navegar", color = ValhallaColors.Muted)
     }
 }
 

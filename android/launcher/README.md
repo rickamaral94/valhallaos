@@ -26,9 +26,11 @@ passo abaixo, numa máquina com JDK 17 + Android SDK 35.
   biblioteca, Aplicativos por categoria (espelhando `config/apps.json`) e
   tela de detalhe com perfil/refresh/Turnip, seletor dos
   quatro modos de energia e confirmação por jogo no Ultra.
-- Gamepad (`ui/GamepadFocus.kt`): D-pad/analógico via focus search do
-  Compose, anel de foco sempre visível, A confirma, B volta, LB/RB troca de
-  seção, foco inicial no hero. Toque também funciona.
+- Gamepad (`ui/GamepadFocus.kt`): direcional/analógico via busca de foco do
+  Android, anel sempre visível, A confirma, B volta ao mesmo cartão, LB/RB
+  troca de seção. No LineageOS o controle embutido do Portal aparece como
+  Xbox 360 (045e:028e). `GamepadNavigationTest` percorre as telas com esses
+  botões na resolução do Portal; falta confirmar no aparelho.
 - Modelo (`model/Models.kt`): modos Econômico/Balanceado/Performance/Ultra,
   jogos/apps/categorias — espelha `config/profiles.json`,
   `config/apps.json` e `config/presets.json` sem ler nem alterar esses
@@ -37,7 +39,7 @@ passo abaixo, numa máquina com JDK 17 + Android SDK 35.
   `SupervisorRequest` é sealed com apenas aplicar modo,
   liberar sessão e consultar estado. Não existe comando shell, caminho
   sysfs, voltagem ou frequência arbitrária no protocolo. `UltraGate` aplica os
-  gates de entrada (carregando, bateria ≥ 40%, temperatura ≤ 70 °C, opt-in
+  gates de entrada (bateria ≥ 40%, temperatura ≤ 70 °C, opt-in
   explícito, sensor válido). `StubSupervisorClient` valida igual ao
   supervisor real especificado, mas **não executa nada** e marca o estado
   como simulado (UI mostra MOCK).
@@ -83,8 +85,8 @@ python3 scripts/validate_structure.py
 
 ## Próximos passos (fora deste skeleton)
 
-1. Primeira compilação + ajustes que ela pedir; teste de foco/gamepad no
-   Odin (D-pad, A/B, LB/RB) e do anel de foco.
+1. Confirmar no Odin o controle embutido: direcional, analógico, A/B, LB/RB
+   e os layouts Xbox e Nintendo.
 2. Ícone do app (hoje sem `android:icon` — usa o padrão do sistema) e capas
    reais da biblioteca.
 3. Biblioteca real: varredura de ports/emuladores + "Todos os aplicativos"
