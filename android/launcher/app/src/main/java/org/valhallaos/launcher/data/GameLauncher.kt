@@ -18,6 +18,30 @@ class GameLauncher(private val context: Context) {
     fun installedEmulators(system: RomSystem): List<Emulator> =
         system.emulators.filter { componentOf(it) != null }
 
+    private fun emulatorFor(system: RomSystem, preferred: String?): Emulator? {
+        val installed = installedEmulators(system)
+        return installed.firstOrNull { it.label == preferred } ?: installed.firstOrNull()
+    }
+
+    /** The app that [launch] would use. */
+    fun packageFor(item: LibraryItem, preferredEmulator: String?): String? = item.packageName
+        ?: RomSystems.byId(item.system)
+            ?.let { emulatorFor(it, preferredEmulator) }
+            ?.let { componentOf(it) }?.packageName
+
+    /**
+     * Brings an open app back exactly as a tap on its icon would: same task,
+     * nothing reloaded. False when the app is gone.
+     */
+    fun resume(packageName: String): Boolean = try {
+        val intent = packageManager.getLaunchIntentForPackage(packageName)
+        intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            ?.let(context::startActivity)
+        intent != null
+    } catch (e: ActivityNotFoundException) {
+        false
+    }
+
     /** Null when it opened, otherwise a message for the user. */
     fun launch(item: LibraryItem, preferredEmulator: String?): String? {
         val intent = if (item.packageName != null) {
@@ -25,8 +49,7 @@ class GameLauncher(private val context: Context) {
                 ?: return "${item.title} não está mais instalado."
         } else {
             val system = RomSystems.byId(item.system) ?: return "Console desconhecido."
-            val installed = installedEmulators(system)
-            val emulator = installed.firstOrNull { it.label == preferredEmulator } ?: installed.firstOrNull()
+            val emulator = emulatorFor(system, preferredEmulator)
                 ?: return "Falta um emulador de ${system.label}. Instale: " +
                     system.emulators.joinToString(" ou ") { it.label } + "."
             romIntent(emulator, Uri.parse(item.uri))

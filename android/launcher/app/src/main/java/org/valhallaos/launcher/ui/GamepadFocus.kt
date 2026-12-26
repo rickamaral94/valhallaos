@@ -33,6 +33,9 @@ class GamepadRouter {
     var onOptions: () -> Unit = {}
     var onSearch: () -> Unit = {}
 
+    /** The Home button arrives as an Intent, not as a key. */
+    var onHome: () -> Unit = {}
+
     /** Returns true when consumed; [dispatch] forwards a translated event. */
     fun route(event: KeyEvent, onBack: () -> Unit, dispatch: (KeyEvent) -> Boolean): Boolean {
         val firstDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0

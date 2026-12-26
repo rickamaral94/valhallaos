@@ -32,6 +32,10 @@ de energia são aplicados pelo serviço `valhallad`; em qualquer outra são pré
   Energia, Ajustes, busca e opções por item com os quatro modos de energia.
 - Botões: A joga, B volta, X opções, Y busca, LB/RB troca de seção. No toque,
   segurar equivale a X.
+- Jogo aberto: Home volta ao início do launcher e o jogo continua lá; "Voltar ao
+  jogo" traz a mesma tarefa, sem recarregar a ROM. Começar de novo, ou abrir
+  outra ROM no mesmo emulador, pede confirmação. O launcher não sabe se o
+  Android fechou o jogo por falta de memória: nesse caso o emulador só reabre.
 - Gamepad (`ui/GamepadFocus.kt`): direcional/analógico via busca de foco do
   Android, anel sempre visível, A confirma, B volta ao mesmo cartão, LB/RB
   troca de seção. No LineageOS o controle embutido do Portal aparece como

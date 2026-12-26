@@ -3,6 +3,8 @@ package org.valhallaos.launcher.ui
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
@@ -37,6 +39,7 @@ import org.valhallaos.launcher.supervisor.Power
 import org.valhallaos.launcher.supervisor.UltraGate
 import org.valhallaos.launcher.ui.theme.ValhallaColors
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DetailScreen(
     item: LibraryItem,
@@ -44,7 +47,10 @@ fun DetailScreen(
     pageFocus: FocusRequester,
     saved: PowerChoice?,
     power: Power,
+    isOpen: Boolean,
     onPlay: () -> Unit,
+    onRestart: () -> Unit,
+    onAppInfo: () -> Unit,
     onFavorite: () -> Unit,
     onCover: () -> Unit,
     onIsGame: (Boolean) -> Unit,
@@ -76,22 +82,28 @@ fun DetailScreen(
         )
         preset?.let { Text(it.notes, color = ValhallaColors.Muted) }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        FlowRow( // an Android game has more buttons than fit in one line
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             PadButton(
-                text = if (item.isGame) "▶  Jogar" else "Abrir",
+                text = if (isOpen) "▶  Voltar ao jogo" else if (item.isGame) "▶  Jogar" else "Abrir",
                 onClick = onPlay,
                 modifier = Modifier.focusRequester(pageFocus),
                 color = ValhallaColors.PlayGreen,
             )
+            // Apps decide by themselves what a new start means; ROMs restart.
+            if (isOpen && item.packageName == null) PadButton("Começar de novo", onRestart)
             if (item.isGame) PadButton(if (favorite) "★ Favorito" else "☆ Favoritar", onFavorite)
             PadButton("Trocar capa", onCover)
             if (item.packageName != null) {
-                PadButton(if (item.isGame) "Mover para Aplicativos" else "Mover para Jogos", { onIsGame(!item.isGame) })
+                PadButton(if (item.isGame) "Mover para Apps" else "Mover para Jogos", { onIsGame(!item.isGame) })
+                PadButton("Desinstalar…", onAppInfo)
             }
         }
 
         Text(
-            "Modo de energia deste jogo",
+            if (item.isGame) "Modo de energia deste jogo" else "Modo de energia deste app",
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             color = ValhallaColors.OnSurface,

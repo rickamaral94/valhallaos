@@ -5,7 +5,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import android.os.BatteryManager
+import android.provider.Settings
 import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -33,6 +35,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -93,12 +96,15 @@ fun ValhallaLauncherApp(
     var returnTo by remember { mutableStateOf<String?>(null) } // card that gets the focus on B
     var opening by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var replacing by remember { mutableStateOf<String?>(null) } // asked before closing the open game
+    var homePresses by remember { mutableIntStateOf(0) }
     val detail = detailId?.let(library::find)
 
     LaunchedEffect(message) {
         if (message != null) {
             delay(MESSAGE_MS)
             message = null
+            replacing = null
         }
     }
 
@@ -115,24 +121,42 @@ fun ValhallaLauncherApp(
         detailId = item.id
     }
 
-    fun open(item: LibraryItem): Boolean {
-        val problem = launcher.launch(item, library.preferredEmulator(item.system))
+    fun open(item: LibraryItem, restart: Boolean): Boolean {
+        replacing = null // each closing of a game is confirmed on its own
+        val emulator = library.preferredEmulator(item.system)
+        val still = library.openGame?.takeIf { it.id == item.id && !restart }
+        val app = still?.packageName ?: launcher.packageFor(item, emulator)
+        val problem = if (still != null && launcher.resume(still.packageName)) null else launcher.launch(item, emulator)
         message = problem
-        if (problem == null && item.isGame) library.markPlayed(item)
+        if (problem == null) {
+            if (app != null) library.markOpened(item, app)
+            if (item.isGame) library.markPlayed(item)
+        }
         return problem == null
     }
 
-    fun play(item: LibraryItem, card: String) {
+    /** The open game that opening [item] would close, if any. */
+    fun closedBy(item: LibraryItem): LibraryItem? = library.openGame
+        ?.takeIf { it.id != item.id && item.packageName == null }
+        ?.takeIf { it.packageName == launcher.packageFor(item, library.preferredEmulator(item.system)) }
+        ?.let { library.find(it.id) }
+
+    fun play(item: LibraryItem, card: String, restart: Boolean = false) {
         returnTo = card
         val choice = library.power(item)
+        val losing = closedBy(item) ?: item.takeIf { restart }
         when {
+            losing != null && replacing != item.id -> {
+                replacing = item.id
+                message = "${losing.title} está aberto e o que não foi salvo será perdido. Aperte de novo para continuar."
+            }
             opening -> Unit // A pressed twice
-            choice == null || power.isSimulated -> open(item)
+            choice == null || power.isSimulated -> open(item, restart)
             else -> scope.launch {
                 opening = true
                 try {
                     val warning = power.startGame(item.id, choice)
-                    if (!open(item)) {
+                    if (!open(item, restart)) {
                         power.endGame()
                     } else if (warning != null) {
                         // The game is already covering the launcher.
@@ -146,7 +170,7 @@ fun ValhallaLauncherApp(
     }
 
     val actions = ItemActions(
-        onPlay = ::play,
+        onPlay = { item, card -> play(item, card) },
         onOptions = ::openOptions,
         onFocus = { item, card, hasFocus ->
             if (hasFocus) focused = item to card else if (focused?.second == card) focused = null
@@ -158,6 +182,11 @@ fun ValhallaLauncherApp(
         gamepad.onPreviousSection = { showSection(sections[(section.ordinal + sections.size - 1) % sections.size]) }
         gamepad.onNextSection = { showSection(sections[(section.ordinal + 1) % sections.size]) }
         gamepad.onOptions = { if (detail == null) focused?.let { (item, card) -> openOptions(item, card) } }
+        gamepad.onHome = {
+            showSection(Section.GAMES)
+            filter = null
+            homePresses++
+        }
         gamepad.onSearch = {
             if (query == null) {
                 detailId = null
@@ -205,6 +234,12 @@ fun ValhallaLauncherApp(
         message = "O seletor de arquivos do Android não está disponível."
     }
 
+    fun openSettings(intent: Intent) = try {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: ActivityNotFoundException) {
+        message = "Este aparelho não tem essa tela de configuração."
+    }
+
     // Lazy grids create their cards during layout, a frame or more later;
     // requestFocus() throws until the card exists.
     suspend fun focusPage() {
@@ -220,7 +255,9 @@ fun ValhallaLauncherApp(
 
     // Each page change removes the focused card: without this the controller
     // would have nothing selected.
-    LaunchedEffect(section, detail?.id, query != null, library.loaded, library.games.isEmpty()) { focusPage() }
+    LaunchedEffect(section, detail?.id, query != null, library.loaded, library.games.isEmpty(), homePresses) {
+        focusPage()
+    }
 
     // From touch back to the controller. Never steal a focus the D-pad press
     // itself has just placed.
@@ -259,6 +296,16 @@ fun ValhallaLauncherApp(
                             saved = library.power(detail),
                             power = power,
                             onPlay = { play(detail, returnTo ?: detail.id) },
+                            isOpen = library.openGame?.id == detail.id,
+                            onRestart = { play(detail, returnTo ?: detail.id, restart = true) },
+                            onAppInfo = {
+                                openSettings(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.fromParts("package", detail.packageName, null),
+                                    ),
+                                )
+                            },
                             onFavorite = { library.toggleFavorite(detail) },
                             onCover = { pick(pickCover, arrayOf("image/*")) },
                             onIsGame = { library.setIsGame(detail, it) },
@@ -285,6 +332,7 @@ fun ValhallaLauncherApp(
                             onRemoveFolder = library::removeFolder,
                             onArtFolder = { pick(pickArt, null) },
                             onRescan = ::rescan,
+                            onSystem = { openSettings(Intent(it)) },
                         )
                     }
                 }
@@ -296,7 +344,14 @@ fun ValhallaLauncherApp(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
                 )
             }
-            FooterHints()
+            FooterHints(
+                confirm = when {
+                    detail != null || (query == null && section != Section.GAMES && section != Section.APPS) -> "Selecionar"
+                    section == Section.GAMES && query == null -> "Jogar"
+                    else -> "Abrir"
+                },
+                hasOptions = detail == null && focused != null,
+            )
         }
     }
 }
@@ -385,7 +440,7 @@ private fun Rail(section: Section, onSelect: (Section) -> Unit) {
 }
 
 @Composable
-private fun FooterHints() {
+private fun FooterHints(confirm: String, hasOptions: Boolean) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -393,7 +448,9 @@ private fun FooterHints() {
             .padding(horizontal = 24.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        listOf("A  Jogar / Abrir", "B  Voltar", "X  Opções", "Y  Buscar", "LB/RB  Seções").forEach {
+        listOfNotNull(
+            "A  $confirm", "B  Voltar", "X  Opções".takeIf { hasOptions }, "Y  Buscar", "LB/RB  Seções",
+        ).forEach {
             Text(it, color = ValhallaColors.Muted)
         }
     }

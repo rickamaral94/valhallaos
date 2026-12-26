@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Looper
+import android.provider.Settings
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -123,5 +124,16 @@ class LibraryTest {
         assertEquals("com.exemplo.corrida", launch("Ágil Corrida")!!.component!!.packageName)
         val message = GameLauncher(context).launch(game("Hades"), null)
         assertEquals("Falta um emulador de Nintendo Switch. Instale: Eden ou Kenji-NX.", message)
+    }
+
+    @Test
+    fun anOpenGameSurvivesTheLauncherBeingEndedButNotAReboot() {
+        val okami = game("Okami")
+        library.markOpened(okami, "xyz.aethersx2.android")
+        val restarted = Library(context).apply { homePressed(); shown() }
+        assertEquals(okami.id, restarted.openGame?.id)
+        assertEquals("xyz.aethersx2.android", restarted.openGame?.packageName)
+        Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 7)
+        assertNull(Library(context).apply { homePressed(); shown() }.openGame)
     }
 }

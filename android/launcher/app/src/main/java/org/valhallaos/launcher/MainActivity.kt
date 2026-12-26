@@ -1,6 +1,7 @@
 package org.valhallaos.launcher
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -28,6 +29,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Android ended the launcher while a game was open: assume it still is.
+        library.homePressed()
         setContent {
             ValhallaLauncherTheme {
                 ValhallaLauncherApp(power = power, library = library, gamepad = gamepad)
@@ -40,6 +43,20 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         lifecycleScope.launch { power.endGame() }
         lifecycleScope.launch { library.refreshApps() }
+    }
+
+    /** The Home button, from a game or from another page of the launcher. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            library.homePressed()
+            gamepad.onHome()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        library.shown()
     }
 
     @SuppressLint("RestrictedApi") // false positive on ComponentActivity.dispatchKeyEvent

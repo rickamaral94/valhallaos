@@ -3,6 +3,7 @@ package org.valhallaos.launcher.data
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +19,9 @@ import org.valhallaos.launcher.model.LibraryItem
 import org.valhallaos.launcher.model.PowerChoice
 import java.io.File
 import java.io.IOException
+
+/** An item opened from here and the app (emulator or game) showing it. */
+data class OpenGame(val id: String, val packageName: String)
 
 /**
  * Games and apps on the device plus the user's choices about them. ROMs are
@@ -48,6 +52,15 @@ class Library(private val context: Context) {
         private set
     var recent by mutableStateOf(prefs.getString("recent", null)?.split('\n').orEmpty())
         private set
+
+    /**
+     * The game left open by pressing Home. Opening its ROM again would restart
+     * it and lose whatever was not saved, so the UI offers to go back instead.
+     */
+    var openGame by mutableStateOf<OpenGame?>(null)
+        private set
+    private var launched = readLaunched()
+
     private var gameOverrides by mutableStateOf(overrides())
     private var covers by mutableStateOf(entries("cover:"))
     private var emulators by mutableStateOf(entries("emulator:"))
@@ -151,6 +164,35 @@ class Library(private val context: Context) {
         }.apply()
         power = entries("power:")
     }
+
+    /** Something has just been opened; kept on disk because Android may end the launcher meanwhile. */
+    fun markOpened(item: LibraryItem, packageName: String) {
+        launched = OpenGame(item.id, packageName)
+        openGame = null
+        prefs.edit().putString("launched", "${bootCount()}\n$packageName\n${item.id}").apply()
+    }
+
+    /** Home was pressed: whatever was opened last is still there. */
+    fun homePressed() {
+        openGame = launched ?: openGame
+        launched = null
+    }
+
+    /** The launcher is on screen. Without Home before it, the game closed itself. */
+    fun shown() {
+        if (launched != null) openGame = null
+        launched = null
+        if (openGame == null) prefs.edit().remove("launched").apply()
+    }
+
+    private fun readLaunched(): OpenGame? {
+        val parts = prefs.getString("launched", null)?.split('\n', limit = 3) ?: return null
+        if (parts.size != 3 || parts[0] != bootCount()) return null // nothing survives a reboot
+        return OpenGame(id = parts[2], packageName = parts[1])
+    }
+
+    private fun bootCount(): String =
+        Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0).toString()
 
     fun markPlayed(item: LibraryItem) {
         recent = (listOf(item.id) + (recent - item.id)).take(MAX_RECENT)

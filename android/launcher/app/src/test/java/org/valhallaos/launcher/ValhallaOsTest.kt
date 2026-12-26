@@ -112,6 +112,21 @@ class ValhallaOsTest {
     }
 
     @Test
+    fun everyOptionOfAnAndroidGameIsReachable() {
+        focusOn("Ágil Corrida")
+        press(KeyEvent.KEYCODE_BUTTON_X)
+        focusOn("Jogar")
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT)
+        focusOn("Mover para Apps")
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        focusOn("Desinstalar")
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        val page = shadowOf(rule.activity).nextStartedActivity
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, page.action)
+        assertEquals("package:com.exemplo.corrida", page.dataString)
+    }
+
+    @Test
     fun aRefusedUltraOpensTheGameAndSaysWhy() {
         saveUltra()
         portal.battery(25)
@@ -138,6 +153,7 @@ class ValhallaOsTest {
 
     @Test
     fun screenRateUsesAndroidsOwnSettings() {
+        settle { shows("Balanceado · 60 Hz") } // the launcher has set its own rate by now
         val resolver = rule.activity.contentResolver
         fun value(key: String) = Settings.System.getFloat(resolver, key)
         val screen = RefreshRate(resolver)

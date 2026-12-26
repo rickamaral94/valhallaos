@@ -2,6 +2,7 @@ package org.valhallaos.launcher
 
 import android.app.Activity
 import android.content.Intent
+import android.provider.Settings
 import android.view.InputDevice
 import android.view.KeyEvent
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -10,6 +11,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -203,5 +206,99 @@ class GamepadNavigationTest {
         assertFocused("Confirmo a GPU")
         press(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_A)
         settle { shows("Só tem efeito na ROM Valhalla") }
+    }
+
+    /** Android's Home button, with a game (or nothing) in front of the launcher. */
+    private fun home(fromGame: Boolean) {
+        if (fromGame) rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.runOnUiThread {
+            shadowOf(rule.activity) // same instance: singleTask
+            InstrumentationRegistry.getInstrumentation()
+                .callActivityOnNewIntent(rule.activity, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+        }
+        if (fromGame) rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.waitForIdle()
+    }
+
+    private fun startOkami() {
+        addRoms()
+        repeat(4) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        assertFocused("Okami")
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals("xyz.aethersx2.android", startedPackage())
+    }
+
+    @Test
+    fun homeDuringAGameOffersToGoBackWithoutReloading() {
+        startOkami()
+        home(fromGame = true)
+        assertFocused("Voltar ao jogo")
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        val back = shadowOf(rule.activity).nextStartedActivity
+        assertEquals("xyz.aethersx2.android", back.component?.packageName)
+        assertEquals(Intent.ACTION_MAIN, back.action) // the icon's intent: no ROM, no clear task
+        assertNull(back.clipData)
+        assertEquals(0, back.flags and Intent.FLAG_ACTIVITY_CLEAR_TASK)
+    }
+
+    @Test
+    fun closingAnOpenGameAsksFirst() {
+        startOkami()
+        home(fromGame = true)
+        assertFocused("Voltar ao jogo")
+        press(KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertFocused("Começar de novo")
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertTrue(shows("será perdido"))
+        assertNull(startedPackage())
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertTrue(shadowOf(rule.activity).nextStartedActivity.clipData != null) // the ROM again
+
+        home(fromGame = true)
+        press(KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertFocused("Começar de novo")
+        press(KeyEvent.KEYCODE_BUTTON_A) // one confirmation is not a standing permission
+        assertNull(startedPackage())
+        press(KeyEvent.KEYCODE_BUTTON_B)
+
+        home(fromGame = true)
+        assertFocused("Voltar ao jogo")
+        press(KeyEvent.KEYCODE_BUTTON_Y)
+        assertFocused("Buscar jogo")
+        rule.onNode(isFocused()).performTextInput("colossus") // same emulator
+        settle { shows("Shadow of the Colossus") }
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertFocused("Shadow of the Colossus")
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertTrue(shows("Okami está aberto"))
+        assertNull(startedPackage())
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals("xyz.aethersx2.android", startedPackage())
+    }
+
+    @Test
+    fun aGameThatClosedItselfIsNotOffered() {
+        startOkami()
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        settle { shows("Continuar jogando") }
+        home(fromGame = false) // Home inside the launcher proves nothing
+        assertFocused("Continuar jogando")
+        assertFalse(shows("Voltar ao jogo"))
+    }
+
+    @Test
+    fun homeReturnsToTheStartFromAnywhere() {
+        addRoms()
+        repeat(3) { press(KeyEvent.KEYCODE_BUTTON_R1) }
+        assertFocused("Adicionar pasta")
+        assertFalse(shows("X  Opções"))
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        assertFocused("Wi-Fi")
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals(Settings.ACTION_WIFI_SETTINGS, shadowOf(rule.activity).nextStartedActivity.action)
+        home(fromGame = false)
+        assertFocused("Chrono Trigger")
+        assertTrue(shows("X  Opções"))
     }
 }

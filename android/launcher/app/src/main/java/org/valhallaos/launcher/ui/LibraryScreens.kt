@@ -1,5 +1,6 @@
 package org.valhallaos.launcher.ui
 
+import android.provider.Settings
 import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +66,7 @@ private const val GAME_COLUMNS = 5
 private const val APP_COLUMNS = 6
 private const val ALL = "Todos"
 private const val FAVORITES = "Favoritos"
+private const val RECENT = "Recentes"
 private const val ANDROID = "Android"
 
 private fun groupOf(item: LibraryItem) = RomSystems.byId(item.system)?.label ?: ANDROID
@@ -86,12 +88,14 @@ fun GamesHome(
         return
     }
     val groups = remember(games) { games.map(::groupOf).distinct().sorted() }
+    val recent = library.recent.mapNotNull { id -> games.firstOrNull { it.id == id } }
     val shown = when (filter) {
         null -> games
+        RECENT -> recent
         FAVORITES -> games.filter { it.id in library.favorites }
         else -> games.filter { groupOf(it) == filter }
     }
-    val hero = library.recent.firstNotNullOfOrNull { id -> games.firstOrNull { it.id == id } }
+    val hero = recent.firstOrNull()
     val first = if (hero != null) HERO_CARD else shown.firstOrNull()?.id
     val target = returnTo?.takeIf { id -> id == HERO_CARD || shown.any { it.id == id } } ?: first
 
@@ -105,12 +109,12 @@ fun GamesHome(
     ) {
         if (hero != null) {
             item(key = HERO_CARD, span = { GridItemSpan(maxLineSpan) }) {
-                HeroCard(hero, pageFocus.takeIf { target == HERO_CARD }, actions)
+                HeroCard(hero, library.openGame?.id == hero.id, pageFocus.takeIf { target == HERO_CARD }, actions)
             }
         }
         item(key = "filters", span = { GridItemSpan(maxLineSpan) }) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(listOf(ALL, FAVORITES) + groups, key = { it }) { name ->
+                items(listOfNotNull(ALL, RECENT.takeIf { recent.size > 1 }, FAVORITES) + groups, key = { it }) { name ->
                     val selected = name == (filter ?: ALL)
                     Text(
                         name,
@@ -153,7 +157,7 @@ private fun EmptyLibrary(pageFocus: FocusRequester, onSetup: () -> Unit) {
 }
 
 @Composable
-private fun HeroCard(item: LibraryItem, focus: FocusRequester?, actions: ItemActions) {
+private fun HeroCard(item: LibraryItem, isOpen: Boolean, focus: FocusRequester?, actions: ItemActions) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -170,12 +174,12 @@ private fun HeroCard(item: LibraryItem, focus: FocusRequester?, actions: ItemAct
     ) {
         Cover(item, Modifier.width(76.dp).aspectRatio(0.75f).clip(RoundedCornerShape(8.dp)), showTitle = false)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Continuar jogando", color = ValhallaColors.Accent, fontWeight = FontWeight.SemiBold)
+            Text(if (isOpen) "Jogo aberto" else "Continuar jogando", color = ValhallaColors.Accent, fontWeight = FontWeight.SemiBold)
             Text(
                 item.title, fontSize = 24.sp, fontWeight = FontWeight.Bold,
                 color = ValhallaColors.OnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text("▶  Jogar", color = ValhallaColors.PlayGreen, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(if (isOpen) "▶  Voltar ao jogo" else "▶  Jogar", color = ValhallaColors.PlayGreen, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -313,12 +317,17 @@ fun SettingsScreen(
     onRemoveFolder: (String) -> Unit,
     onArtFolder: () -> Unit,
     onRescan: () -> Unit,
+    onSystem: (action: String) -> Unit,
 ) {
     var confirmRemoval by remember { mutableStateOf<String?>(null) }
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        Text("Console", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SYSTEM_PAGES.forEach { (label, action) -> PadButton(label, { onSystem(action) }) }
+        }
         Text("Jogos de console", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
         Text(
             "Escolha a pasta que tem uma subpasta por console: snes, ps2, switch… " +
@@ -383,6 +392,15 @@ fun SettingsScreen(
         }
     }
 }
+
+/** Android's own pages; each action exists since long before our minSdk. */
+private val SYSTEM_PAGES = listOf(
+    "Wi-Fi" to Settings.ACTION_WIFI_SETTINGS,
+    "Bluetooth" to Settings.ACTION_BLUETOOTH_SETTINGS,
+    "Som" to Settings.ACTION_SOUND_SETTINGS,
+    "Tela" to Settings.ACTION_DISPLAY_SETTINGS,
+    "Tudo" to Settings.ACTION_SETTINGS,
+)
 
 /** "…/tree/primary%3AROMs" → "Interno / ROMs". */
 private fun folderName(tree: String): String {
