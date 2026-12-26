@@ -70,7 +70,7 @@ const AuditEntry& AuditLog::append(std::int64_t ts, std::string package, int uid
                                    std::string old_value, std::string new_value,
                                    std::string result, std::string reason) {
   AuditEntry e;
-  e.seq = entries_.size();
+  e.seq = next_seq_++;
   e.timestamp_epoch = ts;
   e.package = std::move(package);
   e.uid = uid;
@@ -80,10 +80,22 @@ const AuditEntry& AuditLog::append(std::int64_t ts, std::string package, int uid
   e.new_value = std::move(new_value);
   e.result = std::move(result);
   e.reason = std::move(reason);
-  e.prev_hash = entries_.empty() ? genesis_hash() : entries_.back().hash;
-  e.hash = compute_hash(e);
+  e.prev_hash = last_hash_;
+  e.hash = last_hash_ = compute_hash(e);
   entries_.push_back(std::move(e));
   return entries_.back();
+}
+
+void AuditLog::resume(std::uint64_t next_seq, std::string last_hash) {
+  entries_.clear();
+  next_seq_ = next_seq;
+  last_hash_ = std::move(last_hash);
+}
+
+std::string AuditLog::drain_json_lines() {
+  std::string out = serialize_json_lines();
+  entries_.clear();
+  return out;
 }
 
 std::string AuditLog::serialize_json_lines() const {

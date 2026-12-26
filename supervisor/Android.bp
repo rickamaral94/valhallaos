@@ -1,0 +1,28 @@
+// Built inside the LineageOS tree (vendor/valhalla). This is the only build
+// that ships the real write path; see supervisor/README.md.
+cc_binary {
+    name: "valhallad",
+    system_ext_specific: true,
+    init_rc: ["valhallad.rc"],
+    srcs: [
+        "src/allowlist.cpp",
+        "src/audit.cpp",
+        "src/backend.cpp",
+        "src/daemon.cpp",
+        "src/policy.cpp",
+        "src/portal_backend.cpp",
+        "src/sha256.cpp",
+        "src/supervisor.cpp",
+        "src/valhallad.cpp",
+    ],
+    local_include_dirs: ["include"],
+    cpp_std: "c++17",
+    cflags: [
+        "-DVALHALLA_ALLOW_SYSFS_WRITE",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    cppflags: ["-fexceptions"],
+    shared_libs: ["liblog"],
+}

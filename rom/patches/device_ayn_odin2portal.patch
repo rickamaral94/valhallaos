@@ -1,0 +1,22 @@
+diff --git a/BoardConfig.mk b/BoardConfig.mk
+index a9458aa..e448549 100644
+--- a/BoardConfig.mk
++++ b/BoardConfig.mk
+@@ -24,3 +24,6 @@ TARGET_RECOVERY_DEFAULT_TOUCH_ROTATION := ROTATION_LEFT
+ 
+ # Include the proprietary files BoardConfig.
+ include vendor/ayn/odin2portal/BoardConfigVendor.mk
++
++# Valhalla OS
++include vendor/valhalla/rom/BoardConfigValhalla.mk
+diff --git a/device.mk b/device.mk
+index 8904712..e87c18c 100644
+--- a/device.mk
++++ b/device.mk
+@@ -37,3 +37,6 @@ $(call inherit-product, device/ayn/qcs8550-common/common.mk)
+ 
+ # Inherit from the proprietary files makefile.
+ $(call inherit-product, vendor/ayn/odin2portal/odin2portal-vendor.mk)
++
++# Valhalla OS
++$(call inherit-product, vendor/valhalla/rom/valhalla.mk)

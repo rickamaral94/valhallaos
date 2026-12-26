@@ -33,12 +33,17 @@ class AuditLog {
                            int uid, std::string operation, std::string game_id,
                            std::string old_value, std::string new_value,
                            std::string result, std::string reason);
+  // Continues a chain stored elsewhere, and forgets what was already stored.
+  void resume(std::uint64_t next_seq, std::string last_hash);
+  std::string drain_json_lines();
   const std::vector<AuditEntry>& entries() const { return entries_; }
   bool verify() const { return verify(entries_); }
   std::string serialize_json_lines() const;
 
  private:
   std::vector<AuditEntry> entries_;
+  std::uint64_t next_seq_ = 0;
+  std::string last_hash_ = genesis_hash();
 };
 
 std::string json_escape(const std::string& text);

@@ -6,8 +6,8 @@ Aplicativos e detalhe por jogo/app com modo de energia pedido ao
 supervisor.
 
 **Estado:** compila, e os testes JVM/Robolectric passam, incluindo a navegação
-só com o controle. Ainda não foi executado em um Odin. Os modos de energia são
-prévia: só mudam o aparelho quando o supervisor existir na ROM.
+só com o controle. Ainda não foi executado em um Odin. Na ROM Valhalla os modos
+de energia são aplicados pelo serviço `valhallad`; em qualquer outra são prévia.
 
 ## O que tem
 
@@ -16,8 +16,8 @@ prévia: só mudam o aparelho quando o supervisor existir na ROM.
   (AGP 8.7.3, Kotlin 2.0.21, Compose BOM 2024.12.01), compile/target SDK 35,
   minSdk 29, Java 17.
 - `app/src/main/AndroidManifest.xml` — `MainActivity` como HOME/DEFAULT e
-  também LAUNCHER (testável como app comum na stock). **Nenhuma permissão**:
-  sem INTERNET, sem `QUERY_ALL_PACKAGES` (visibilidade só via `<queries>`
+  também LAUNCHER (testável como app comum na stock). Única permissão:
+  `WRITE_SETTINGS`, para a taxa da tela, que só a ROM concede. Sem INTERNET, sem `QUERY_ALL_PACKAGES` (visibilidade só via `<queries>`
   MAIN/LAUNCHER), sem root.
 - Biblioteca real (`data/`): jogos Android instalados + ROMs das pastas que a
   pessoa adicionar em Ajustes (seletor do Android, só leitura, sem permissão de
@@ -29,7 +29,7 @@ prévia: só mudam o aparelho quando o supervisor existir na ROM.
 - Capas: `covers`/`images` dentro do console, `downloaded_media` do ES-DE, ou
   escolhida por jogo. Sem internet: o launcher não baixa capas.
 - Telas (`ui/`): Jogos (continuar, filtros por console, favoritos), Aplicativos,
-  Ajustes, busca e opções por item com os quatro modos de energia (prévia).
+  Energia, Ajustes, busca e opções por item com os quatro modos de energia.
 - Botões: A joga, B volta, X opções, Y busca, LB/RB troca de seção. No toque,
   segurar equivale a X.
 - Gamepad (`ui/GamepadFocus.kt`): direcional/analógico via busca de foco do
@@ -41,18 +41,16 @@ prévia: só mudam o aparelho quando o supervisor existir na ROM.
   jogos/apps/categorias — espelha `config/profiles.json`,
   `config/apps.json` e `config/presets.json` sem ler nem alterar esses
   arquivos em runtime.
-- Supervisor (`supervisor/`): contrato fechado e seguro —
-  `SupervisorRequest` é sealed com apenas aplicar modo,
-  liberar sessão e consultar estado. Não existe comando shell, caminho
-  sysfs, voltagem ou frequência arbitrária no protocolo. `UltraGate` aplica os
-  gates de entrada (bateria ≥ 40%, temperatura ≤ 70 °C, opt-in
-  explícito, sensor válido). `StubSupervisorClient` valida igual ao
-  supervisor real especificado, mas **não executa nada** e marca o estado
-  como simulado (UI mostra MOCK).
+- Supervisor (`supervisor/`): lista fechada de pedidos (estado, modo do console,
+  abrir jogo, sair do jogo), sem comando shell, caminho, voltagem ou frequência
+  livre. `OsSupervisorClient` fala com o `valhallad` na ROM e só mostra
+  "ativado" quando ele confirma; `StubSupervisorClient` é a prévia fora dela.
+  Detalhes em `../../docs/supervisor-no-sistema.md`.
 - `data/InstalledAppsRepository.kt` — lista apps launchable e resolve
   intents de abertura; app ausente vira mensagem, nunca crash.
-- Testes JVM (`app/src/test/.../SupervisorStubTest.kt`) — gates do Ultra,
-  default-deny do stub e taxas de tela por modo.
+- Testes JVM (`app/src/test/`): navegação pelo controle, biblioteca, modos e
+  `ValhallaOsTest`, que vai do botão ao nó de CPU/GPU com o `valhallad` real.
+  Este último precisa da variável `VALHALLAD` com o caminho do binário.
 
 ## Build (máquina com JDK 17 + Android SDK 35)
 
@@ -94,9 +92,4 @@ python3 scripts/validate_structure.py
 1. Confirmar no Odin o controle embutido: direcional, analógico, A/B, LB/RB
    e os layouts Xbox e Nintendo.
 2. Testar no Odin a abertura de cada emulador usado.
-3. Guardar o modo de energia por jogo quando o supervisor existir.
-4. Supervisor de verdade: serviço bound/AIDL no componente privilegiado,
-   permissão de assinatura + checagem de UID, auditoria por concessão —
-   trocando só a instância em `MainActivity` (`StubSupervisorClient` →
-   cliente Binder), sem mudar a UI. Só depois do gate backup + stock AYN
-   descrito no README da raiz do projeto.
+3. Conferir os modos de energia na ROM instalada (`../../rom/README.md`).

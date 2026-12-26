@@ -1,13 +1,24 @@
 package org.valhallaos.launcher.supervisor
 
-/**
- * Launcher-side seam to the supervisor. The UI depends only on this
- * interface; swapping [StubSupervisorClient] for a real Binder/AIDL client
- * must not require UI changes.
- */
+import android.content.Context
+
 interface SupervisorClient {
-    /** True when answers are simulated (stub) and must be labelled as such. */
+    /** True when nothing changes on the device (not running on Valhalla OS). */
     val isSimulated: Boolean
 
     suspend fun request(request: SupervisorRequest): SupervisorResult
 }
+
+/** Declared by the ROM together with the daemon (org.valhallaos.supervisor.xml). */
+const val SUPERVISOR_FEATURE = "org.valhallaos.supervisor"
+
+/**
+ * On Valhalla OS always the real daemon: if it fails the person sees an
+ * error, never a simulation that looks like success.
+ */
+fun supervisorFor(context: Context): SupervisorClient =
+    if (context.packageManager.hasSystemFeature(SUPERVISOR_FEATURE)) {
+        OsSupervisorClient(refreshRate = RefreshRate(context.contentResolver)::apply)
+    } else {
+        StubSupervisorClient()
+    }

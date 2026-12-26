@@ -25,7 +25,10 @@ Objetivo: uma camada gaming sobre fork do LineageOS oficial `odin2portal`, focad
 
 ## Estado
 
-Fase de desenho e protótipo dry-run. Nada aqui escreve em `sysfs`, altera frequência, fan ou voltagem. O script apenas valida perfis e simula decisões de segurança.
+O launcher e o serviço de energia (`valhallad`) estão prontos para entrar na ROM
+e testados juntos no computador; a ROM ainda não foi compilada nem instalada.
+Veja `rom/README.md` e `docs/supervisor-no-sistema.md`. As ferramentas de
+`tools/` só validam e simulam: nada neste repositório altera o aparelho sozinho.
 
 ## Como testar o protótipo
 
@@ -50,6 +53,8 @@ Exemplo de bloqueio esperado: Ultra com bateria baixa ou temperatura alta é reb
 ## Documentos
 
 - `docs/arquitetura.md` — camadas do fork e fronteiras de segurança.
+- `docs/supervisor-no-sistema.md` — como um ajuste do launcher chega ao kernel.
+- `rom/README.md` — como o Valhalla entra na árvore da LineageOS.
 - `docs/perfis-e-overclock.md` — modos de energia, limites e regras térmicas.
 - `docs/frontend.md` — UX do launcher exclusivo.
 - `docs/turnip-e-medicao.md` — drivers por app e protocolo A/B.

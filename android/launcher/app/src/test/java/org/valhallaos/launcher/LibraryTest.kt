@@ -3,8 +3,10 @@ package org.valhallaos.launcher
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Looper
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -46,6 +48,10 @@ class LibraryTest {
         assertNull(GameLauncher(context).launch(game(title), emulator))
         return shadowOf(context as android.app.Application).nextStartedActivity
     }
+
+    /** Compose queues one notice per change here; dropping it would freeze the next UI test. */
+    @After
+    fun deliverPendingNotices() = shadowOf(Looper.getMainLooper()).idle()
 
     @Test
     fun findsAndroidGamesAndRomsInOrder() {

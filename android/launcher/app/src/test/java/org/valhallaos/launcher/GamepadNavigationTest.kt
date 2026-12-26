@@ -99,8 +99,10 @@ class GamepadNavigationTest {
         press(KeyEvent.KEYCODE_BUTTON_R1)
         assertFocused("Configurações")
         press(KeyEvent.KEYCODE_BUTTON_R1)
+        assertFocused("✓ Balanceado")
+        press(KeyEvent.KEYCODE_BUTTON_R1)
         assertFocused("Adicionar pasta")
-        press(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_L1)
+        repeat(3) { press(KeyEvent.KEYCODE_BUTTON_L1) }
         assertFocused("Chrono Trigger")
         press(KeyEvent.KEYCODE_BUTTON_B)
         assertFalse(rule.activity.isFinishing)
@@ -149,6 +151,8 @@ class GamepadNavigationTest {
         press(KeyEvent.KEYCODE_BUTTON_R1)
         assertFocused("Configurações")
         press(KeyEvent.KEYCODE_BUTTON_R1)
+        assertFocused("✓ Balanceado")
+        press(KeyEvent.KEYCODE_BUTTON_R1)
         assertFocused("Adicionar pasta")
         press(KeyEvent.KEYCODE_BUTTON_X) // nothing here has options
         assertFocused("Adicionar pasta")
@@ -190,11 +194,14 @@ class GamepadNavigationTest {
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         repeat(3) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
         assertFocused("Ultra Performance")
-        press(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_DOWN)
-        assertFocused("Confirmo a GPU")
-        press(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_DOWN)
-        assertFocused("Aplicar Ultra Performance")
         press(KeyEvent.KEYCODE_BUTTON_A)
-        assertTrue(shows("nada mudou no aparelho"))
+        repeat(3) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        assertFocused("Salvar Ultra Performance")
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertTrue(shows("Confirme o overclock"))
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        assertFocused("Confirmo a GPU")
+        press(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_A)
+        settle { shows("Só tem efeito na ROM Valhalla") }
     }
 }

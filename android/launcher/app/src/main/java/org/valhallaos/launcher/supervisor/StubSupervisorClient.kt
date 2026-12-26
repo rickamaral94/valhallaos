@@ -3,69 +3,41 @@ package org.valhallaos.launcher.supervisor
 import org.valhallaos.launcher.model.PowerProfile
 
 /**
- * Safe in-memory stub: validates requests exactly like the real supervisor
- * is specified to, updates a simulated state, and executes NOTHING.
- *
- * It never touches root, shell, sysfs, frequencies, fan or voltage — there
- * is deliberately no code path here that could. Its job is to let the UI be
- * built and gamepad-tested before the privileged component exists, and to
- * make denial reasons (Ultra gates etc.) visible during development.
+ * Used when the launcher runs as a normal app on another ROM: validates like
+ * the daemon, remembers the choice in memory and changes NOTHING.
  */
 class StubSupervisorClient(
-    initialState: SupervisorState = SupervisorState(
-        activeProfile = PowerProfile.BALANCED,
-        refreshHz = 60,
-        // Simulated readings, labelled MOCK in the UI. Chosen so the Ultra gate
-        // can pass in the demo path (battery ≥ 40%, temp ≤ 70 °C).
-        batteryPercent = 80,
-        charging = true,
-        temperatureC = 55f,
-        simulated = true,
-    ),
+    private var state: SupervisorState = SupervisorState(batteryPercent = 80, temperatureC = 55),
 ) : SupervisorClient {
 
     override val isSimulated: Boolean = true
 
-    private var state: SupervisorState = initialState
-
-    override suspend fun request(request: SupervisorRequest): SupervisorResult =
+    override suspend fun request(request: SupervisorRequest): SupervisorResult {
         when (request) {
-            is SupervisorRequest.QueryState -> SupervisorResult.Accepted(state)
-
-            is SupervisorRequest.ApplyProfile -> {
-                val denial = when {
-                    request.packageName.isBlank() ->
-                        "Pacote vazio: pedido negado (default-deny)."
-                    request.refreshHz !in request.profile.refreshHzOptions ->
-                        "${request.refreshHz} Hz não existe no modo ${request.profile.label}."
-                    request.profile == PowerProfile.ULTRA -> UltraGate.denialReason(
-                        optIn = request.ultraOptIn,
-                        batteryPercent = state.batteryPercent,
-                        temperatureC = state.temperatureC,
-                    )
-                    else -> null
-                }
-                if (denial != null) {
-                    SupervisorResult.Denied(denial)
-                } else {
-                    state = state.copy(
-                        activeProfile = request.profile,
-                        refreshHz = request.refreshHz,
-                    )
-                    SupervisorResult.Accepted(state)
-                }
+            SupervisorRequest.Status -> Unit
+            SupervisorRequest.EndGame -> state = state.copy(inGame = false, active = state.global)
+            is SupervisorRequest.SetGlobal -> {
+                val (mode, hz) = request.choice
+                if (mode == PowerProfile.ULTRA) return denied("Ultra só pode ser usado por jogo")
+                if (hz !in mode.refreshHzOptions) return denied("$hz Hz não existe neste modo")
+                state = state.copy(global = request.choice, active = if (state.inGame) state.active else request.choice)
             }
-
-            is SupervisorRequest.ReleaseSession -> {
-                if (request.packageName.isBlank()) {
-                    SupervisorResult.Denied("Pacote vazio: pedido negado (default-deny).")
+            is SupervisorRequest.StartGame -> {
+                val (mode, hz) = request.choice
+                if (request.id.isBlank()) return denied("jogo inválido")
+                if (hz !in mode.refreshHzOptions) return denied("$hz Hz não existe neste modo")
+                val refused = if (mode == PowerProfile.ULTRA) {
+                    UltraGate.denialReason(request.ultraConfirmed, state.batteryPercent, state.temperatureC)
                 } else {
-                    state = state.copy(
-                        activeProfile = PowerProfile.BALANCED,
-                        refreshHz = 60,
-                    )
-                    SupervisorResult.Accepted(state)
+                    null
                 }
+                // Like the daemon: the game still opens, one mode below.
+                val active = if (refused == null) mode else PowerProfile.PERFORMANCE
+                state = state.copy(inGame = true, active = request.choice.copy(mode = active), note = refused.orEmpty())
             }
         }
+        return SupervisorResult.Accepted(state)
+    }
+
+    private fun denied(reason: String) = SupervisorResult.Denied(reason)
 }

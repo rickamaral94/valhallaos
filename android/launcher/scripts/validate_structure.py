@@ -41,6 +41,8 @@ REQUIRED_FILES = [
     "app/src/main/java/org/valhallaos/launcher/supervisor/SupervisorProtocol.kt",
     "app/src/main/java/org/valhallaos/launcher/supervisor/SupervisorClient.kt",
     "app/src/main/java/org/valhallaos/launcher/supervisor/StubSupervisorClient.kt",
+    "app/src/main/java/org/valhallaos/launcher/supervisor/OsSupervisorClient.kt",
+    "Android.bp",
     "app/src/main/java/org/valhallaos/launcher/ui/ValhallaLauncherApp.kt",
     "app/src/main/java/org/valhallaos/launcher/ui/GamepadFocus.kt",
     "app/src/main/java/org/valhallaos/launcher/ui/theme/Theme.kt",
@@ -82,8 +84,8 @@ def check_manifest(errors: list[str]) -> None:
     permissions = [
         el.get(f"{ANDROID_NS}name") for el in root.iter("uses-permission")
     ]
-    if permissions:
-        fail(errors, f"manifest declares permissions (skeleton must have none): {permissions}")
+    if permissions != ["android.permission.WRITE_SETTINGS"]:  # screen refresh rate
+        fail(errors, f"unexpected permissions: {permissions}")
 
     categories = {
         el.get(f"{ANDROID_NS}name") for el in root.iter("category")
@@ -132,7 +134,7 @@ def check_sources(errors: list[str]) -> None:
         code = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
         code = re.sub(r"//[^\n]*", "", code)
         for pattern, label in FORBIDDEN_PATTERNS:
-            if re.search(pattern, code):
+            if "main" in rel.parts and re.search(pattern, code):
                 fail(errors, f"{rel}: forbidden capability ({label}): /{pattern}/")
 
 

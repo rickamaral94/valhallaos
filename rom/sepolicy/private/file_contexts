@@ -1,0 +1,3 @@
+/(system_ext|system/system_ext)/bin/valhallad    u:object_r:valhallad_exec:s0
+/dev/socket/valhallad                            u:object_r:valhallad_socket:s0
+/data/misc/valhalla(/.*)?                        u:object_r:valhallad_data_file:s0

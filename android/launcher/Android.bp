@@ -1,0 +1,18 @@
+// The APK built by Gradle, signed again with the ROM's platform key.
+// rom/setup.sh puts it in prebuilt/. Launcher3 stays: it draws the recents.
+android_app_import {
+    name: "ValhallaLauncher",
+    apk: "prebuilt/ValhallaLauncher.apk",
+    certificate: "platform",
+    privileged: true,
+    system_ext_specific: true,
+    required: ["org.valhallaos.supervisor.xml"],
+}
+
+// Tells the launcher it is on Valhalla OS, where modes are real.
+prebuilt_etc_xml {
+    name: "org.valhallaos.supervisor.xml",
+    src: "org.valhallaos.supervisor.xml",
+    sub_dir: "permissions",
+    system_ext_specific: true,
+}

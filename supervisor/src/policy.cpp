@@ -83,7 +83,7 @@ PolicyDecision finish(const PolicyInput& in, ProfileId effective, PolicyAction a
       d.refresh_hz = *in.refresh_hz;
     } else {
       reasons.push_back("refresh " + std::to_string(*in.refresh_hz) +
-                        " Hz fora das opcoes do perfil; usando padrao " +
+                        " Hz fora das opções do modo; usando " +
                         std::to_string(eff.default_refresh_hz) + " Hz");
       if (d.action == PolicyAction::Allow) d.action = PolicyAction::Downgrade;
     }
@@ -116,19 +116,19 @@ PolicyDecision PolicyEngine::decide(const PolicyInput& in, const PolicyState& st
   // Watchdog: invalid/absent sensor => Balanced stock (or lower), safe fan.
   if (!in.sensor_ok)
     return finish(in, safe, PolicyAction::Fallback,
-                  {"sensor termico invalido/ausente; fallback " + safe_label +
-                   ", fan segura"}, 100);
+                  {"sensor de temperatura sem leitura; " + safe_label +
+                   " com ventoinha no máximo"}, 100);
 
   // Thermal abort beats everything else.
   if (in.temp_c >= req.thermal_abort_c)
     return finish(in, safe, PolicyAction::ThermalAbort,
-                  {num(in.temp_c) + "C >= abort " + num(req.thermal_abort_c) + "C; " +
-                   safe_label + " + fan 100% ate <= " + num(kCooldownUntilC) + "C"}, 100);
+                  {num(in.temp_c) + "C >= limite de segurança " + num(req.thermal_abort_c) + "C; " +
+                   safe_label + " com ventoinha no máximo até " + num(kCooldownUntilC) + "C"}, 100);
   const bool cooled = in.temp_c <= kCooldownUntilC;
   if (state.abort_hold && !cooled)
     return finish(in, safe, PolicyAction::ThermalAbort,
-                  {"resfriando apos abort: " + num(in.temp_c) + "C; " + safe_label +
-                   " + fan 100% ate <= " + num(kCooldownUntilC) + "C"}, 100);
+                  {"resfriando: " + num(in.temp_c) + "C; " + safe_label +
+                   " com ventoinha no máximo até " + num(kCooldownUntilC) + "C"}, 100);
 
   if (in.requested == ProfileId::Ultra) {
     auto leave = [&](std::string reason) {
@@ -137,21 +137,21 @@ PolicyDecision PolicyEngine::decide(const PolicyInput& in, const PolicyState& st
     };
     if (!in.opt_in)
       return finish(in, ProfileId::Performance, PolicyAction::Blocked,
-                    {"Ultra exige opt-in explicito por jogo"});
+                    {"Ultra precisa ser confirmado para este jogo"});
     if (req.requires_charging && !in.charging) return leave("Ultra exige carregador conectado");
     if (in.battery_percent < req.min_battery_percent)
-      return leave("bateria " + std::to_string(in.battery_percent) + "% < minimo " +
+      return leave("bateria " + std::to_string(in.battery_percent) + "% abaixo do mínimo de " +
                    std::to_string(req.min_battery_percent) + "% para Ultra");
     if (in.battery_temp_c && *in.battery_temp_c > kUltraMaxBatteryTempC)
-      return leave("temperatura de bateria " + num(*in.battery_temp_c) +
-                   "C > gate candidato " + num(kUltraMaxBatteryTempC) + "C");
+      return leave("bateria a " + num(*in.battery_temp_c) +
+                   "C acima de " + num(kUltraMaxBatteryTempC) + "C");
     if (state.ultra_locked && (runtime || !cooled))
-      return leave("Ultra so volta em nova sessao com <= " + num(kCooldownUntilC) + "C");
+      return leave("Ultra só volta ao abrir o jogo de novo com até " + num(kCooldownUntilC) + "C");
     if (!runtime && in.temp_c > kUltraMaxStartTempC)
-      return leave("Ultra so inicia com <= " + num(kUltraMaxStartTempC) + "C");
+      return leave("Ultra só inicia com até " + num(kUltraMaxStartTempC) + "C");
     if (in.temp_c >= req.thermal_soft_c)
       return leave(num(in.temp_c) + "C >= " + num(req.thermal_soft_c) +
-                   "C; GPU volta ao topo original");
+                   "C; GPU volta aos 680 MHz");
     return finish(in, ProfileId::Ultra, PolicyAction::Allow, {});
   }
 
@@ -161,15 +161,15 @@ PolicyDecision PolicyEngine::decide(const PolicyInput& in, const PolicyState& st
   PolicyAction action = PolicyAction::Allow;
   if (in.temp_c >= req.thermal_hard_c) {
     reasons.push_back(num(in.temp_c) + "C >= limite duro " + num(req.thermal_hard_c) +
-                      "C; fan maxima da curva, monitorar");
+                      "C; ventoinha no máximo");
     action = PolicyAction::Downgrade;
   } else if (in.temp_c >= req.thermal_soft_c) {
     reasons.push_back(num(in.temp_c) + "C >= limite suave " + num(req.thermal_soft_c) +
-                      "C; monitorar/reduzir");
+                      "C; quente, mas dentro do limite");
   }
   if (in.battery_percent < req.min_battery_percent) {
     ProfileId lower = by_order(order(in.requested) - 1);
-    reasons.push_back("bateria " + std::to_string(in.battery_percent) + "% < minimo " +
+    reasons.push_back("bateria " + std::to_string(in.battery_percent) + "% abaixo do mínimo de " +
                       std::to_string(req.min_battery_percent) + "% do perfil");
     return finish(in, lower, PolicyAction::BatteryDowngrade, reasons);
   }

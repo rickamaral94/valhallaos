@@ -27,6 +27,7 @@ bool is_allowlisted(Operation op);
 
 inline constexpr const char* kSupervisorPackage = "org.valhallaos.supervisor";
 inline constexpr const char* kSettingsPackage = "org.valhallaos.settings";
+inline constexpr const char* kLauncherPackage = "org.valhallaos.launcher";
 inline constexpr int kTemporaryGrantMinutesMax = 15;
 inline constexpr int kRootUid = 0;
 inline constexpr int kSystemUid = 1000;

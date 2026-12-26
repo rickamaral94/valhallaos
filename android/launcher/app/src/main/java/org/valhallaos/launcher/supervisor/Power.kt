@@ -1,0 +1,72 @@
+package org.valhallaos.launcher.supervisor
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.valhallaos.launcher.model.PowerChoice
+
+/** The console's energy state for the UI. Call from the main thread. */
+class Power(private val client: SupervisorClient) {
+
+    private val lock = Mutex()
+    val isSimulated = client.isSimulated
+
+    /** Last state confirmed by the daemon. Null: it has not answered. */
+    var state by mutableStateOf<SupervisorState?>(null)
+        private set
+    var problem by mutableStateOf<String?>(null)
+        private set
+
+    suspend fun refresh() {
+        send(SupervisorRequest.Status)
+    }
+
+    /** Returns what to tell the person, true to what really happened. */
+    suspend fun setGlobal(choice: PowerChoice): String {
+        val now = send(SupervisorRequest.SetGlobal(choice)) ?: return "Não aplicado: $problem"
+        return when {
+            isSimulated -> "Prévia: nada mudou no aparelho."
+            now.inGame -> "${choice.label} vale quando o jogo terminar."
+            now.active != choice -> "Agora em ${now.active.label}: ${now.note}"
+            !now.verified -> "Não confirmado pelo sistema: ${now.note}"
+            else -> "${choice.label} ativado."
+        }
+    }
+
+    /**
+     * Before a game opens. Returns a warning only when it will not run as the
+     * person chose. A silent daemon never keeps a game from opening.
+     */
+    suspend fun startGame(id: String, choice: PowerChoice): String? {
+        if (isSimulated) return null
+        val now = send(SupervisorRequest.StartGame(id, choice, ultraConfirmed = true))
+            ?: return "Modo do jogo não aplicado: $problem"
+        return when {
+            now.active.mode != choice.mode -> "Abrindo em ${now.active.mode.label}: ${now.note}"
+            !now.verified -> "Modo do jogo não confirmado: ${now.note}"
+            else -> null
+        }
+    }
+
+    /** Back in the launcher: the console's own mode returns. */
+    suspend fun endGame() {
+        send(SupervisorRequest.EndGame)
+    }
+
+    /** One at a time: "end" must never overtake the next game's start. */
+    private suspend fun send(request: SupervisorRequest): SupervisorState? =
+        when (val result = lock.withLock { client.request(request) }) {
+            is SupervisorResult.Accepted -> result.state.also {
+                state = it
+                problem = null
+            }
+            is SupervisorResult.Denied -> {
+                problem = result.reason
+                // A refused choice says nothing about what is running.
+                if (request == SupervisorRequest.Status) state = null
+                null
+            }
+        }
+}

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import android.text.format.DateFormat
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
@@ -34,7 +35,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -47,35 +47,39 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.coroutineScope
+import androidx.lifecycle.repeatOnLifecycle
 import java.util.Date
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.valhallaos.launcher.data.GameLauncher
 import org.valhallaos.launcher.data.Library
 import org.valhallaos.launcher.model.LibraryItem
-import org.valhallaos.launcher.model.PowerProfile
-import org.valhallaos.launcher.supervisor.SupervisorClient
-import org.valhallaos.launcher.supervisor.SupervisorRequest
-import org.valhallaos.launcher.supervisor.SupervisorResult
+import org.valhallaos.launcher.supervisor.Power
 import org.valhallaos.launcher.supervisor.SupervisorState
 import org.valhallaos.launcher.ui.theme.ValhallaColors
 
-enum class Section(val label: String) { GAMES("Jogos"), APPS("Aplicativos"), SETTINGS("Ajustes") }
+enum class Section(val label: String) {
+    GAMES("Jogos"), APPS("Aplicativos"), POWER("Energia"), SETTINGS("Ajustes")
+}
 
 /**
  * Console shell: top status bar, section rail and the library. A plays, X
- * opens an item's options, Y searches, B goes back. Power modes are only
- * *requested* from the supervisor.
+ * opens an item's options, Y searches, B goes back. Energy modes are asked of
+ * the system through [Power].
  */
 @Composable
 fun ValhallaLauncherApp(
-    supervisor: SupervisorClient,
+    power: Power,
     library: Library,
     gamepad: GamepadRouter = remember { GamepadRouter() },
 ) {
     val context = LocalContext.current
     val launcher = remember { GameLauncher(context) }
-    val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = lifecycle.coroutineScope
     // Attached to one item of whichever page is showing: the item to start on.
     val pageFocus = remember { FocusRequester() }
     val gamesGrid = rememberLazyGridState()
@@ -87,16 +91,10 @@ fun ValhallaLauncherApp(
     var detailId by remember { mutableStateOf<String?>(null) }
     var focused by remember { mutableStateOf<Pair<LibraryItem, String>?>(null) }
     var returnTo by remember { mutableStateOf<String?>(null) } // card that gets the focus on B
-    var supervisorState by remember { mutableStateOf<SupervisorState?>(null) }
+    var opening by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val detail = detailId?.let(library::find)
 
-    LaunchedEffect(Unit) {
-        when (val result = supervisor.request(SupervisorRequest.QueryState)) {
-            is SupervisorResult.Accepted -> supervisorState = result.state
-            is SupervisorResult.Denied -> message = result.reason
-        }
-    }
     LaunchedEffect(message) {
         if (message != null) {
             delay(MESSAGE_MS)
@@ -117,11 +115,34 @@ fun ValhallaLauncherApp(
         detailId = item.id
     }
 
-    fun play(item: LibraryItem, card: String) {
-        returnTo = card
+    fun open(item: LibraryItem): Boolean {
         val problem = launcher.launch(item, library.preferredEmulator(item.system))
         message = problem
         if (problem == null && item.isGame) library.markPlayed(item)
+        return problem == null
+    }
+
+    fun play(item: LibraryItem, card: String) {
+        returnTo = card
+        val choice = library.power(item)
+        when {
+            opening -> Unit // A pressed twice
+            choice == null || power.isSimulated -> open(item)
+            else -> scope.launch {
+                opening = true
+                try {
+                    val warning = power.startGame(item.id, choice)
+                    if (!open(item)) {
+                        power.endGame()
+                    } else if (warning != null) {
+                        // The game is already covering the launcher.
+                        Toast.makeText(context, warning, Toast.LENGTH_LONG).show()
+                    }
+                } finally {
+                    opening = false
+                }
+            }
+        }
     }
 
     val actions = ItemActions(
@@ -207,15 +228,13 @@ fun ValhallaLauncherApp(
     val inputMode = LocalInputModeManager.current.inputMode
     LaunchedEffect(inputMode) { if (!hasFocus) focusPage() }
 
-    fun requestMode(item: LibraryItem, mode: PowerProfile, refreshHz: Int, ultraOptIn: Boolean) {
-        scope.launch {
-            val request = SupervisorRequest.ApplyProfile(item.packageName ?: item.id, mode, refreshHz, ultraOptIn)
-            message = when (val result = supervisor.request(request)) {
-                is SupervisorResult.Accepted -> {
-                    supervisorState = result.state
-                    if (supervisor.isSimulated) "Prévia aceita: nada mudou no aparelho." else "${mode.label} ativado."
-                }
-                is SupervisorResult.Denied -> "Negado: ${result.reason}"
+    // Live numbers, only while someone is looking at them.
+    LaunchedEffect(section, detail != null) {
+        if (section != Section.POWER && detail == null) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                power.refresh()
+                delay(STATUS_MS)
             }
         }
     }
@@ -227,7 +246,7 @@ fun ValhallaLauncherApp(
                 .safeDrawingPadding()
                 .onFocusChanged { hasFocus = it.hasFocus },
         ) {
-            TopBar(supervisorState?.takeUnless { it.simulated })
+            TopBar(power.state?.takeUnless { power.isSimulated })
             Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 Rail(section = section, onSelect = ::showSection)
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -237,13 +256,19 @@ fun ValhallaLauncherApp(
                             item = detail,
                             favorite = detail.id in library.favorites,
                             pageFocus = pageFocus,
-                            state = supervisorState,
-                            simulated = supervisor.isSimulated,
+                            saved = library.power(detail),
+                            power = power,
                             onPlay = { play(detail, returnTo ?: detail.id) },
                             onFavorite = { library.toggleFavorite(detail) },
                             onCover = { pick(pickCover, arrayOf("image/*")) },
                             onIsGame = { library.setIsGame(detail, it) },
-                            onApplyMode = { mode, hz, optIn -> requestMode(detail, mode, hz, optIn) },
+                            onPower = { choice ->
+                                library.setPower(detail, choice)
+                                val what = choice?.let { "Salvo: ${it.label} neste jogo." }
+                                    ?: "Este jogo segue o modo do console."
+                                message = if (power.isSimulated) "$what Só tem efeito na ROM Valhalla." else what
+                            },
+                            onMessage = { message = it },
                         )
                         search != null -> SearchScreen(library, pageFocus, returnTo, search, { query = it }, actions)
                         section == Section.GAMES -> GamesHome(
@@ -251,6 +276,9 @@ fun ValhallaLauncherApp(
                             onSetup = { showSection(Section.SETTINGS) },
                         )
                         section == Section.APPS -> AppsHome(library, appsGrid, pageFocus, returnTo, actions)
+                        section == Section.POWER -> PowerScreen(power, pageFocus) { choice ->
+                            scope.launch { message = power.setGlobal(choice) }
+                        }
                         else -> SettingsScreen(
                             library, launcher, pageFocus,
                             onAddFolder = { pick(pickRoms, null) },
@@ -274,6 +302,7 @@ fun ValhallaLauncherApp(
 }
 
 private const val MESSAGE_MS = 6_000L
+private const val STATUS_MS = 2_000L
 
 @Composable
 private fun TopBar(state: SupervisorState?) {
@@ -286,7 +315,7 @@ private fun TopBar(state: SupervisorState?) {
     ) {
         Text("Valhalla OS", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
         Spacer(Modifier.weight(1f))
-        val mode = state?.let { "${it.activeProfile.label} · ${it.refreshHz} Hz   " }.orEmpty()
+        val mode = state?.let { "${it.active.label}   " }.orEmpty()
         Text(mode + deviceStatus(), color = ValhallaColors.Muted)
     }
 }

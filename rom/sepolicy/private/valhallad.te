@@ -1,0 +1,34 @@
+# mlstrusted*: apps carry per-user categories, and without this the launcher
+# could not connect (same as logd and dnsproxyd).
+type valhallad, domain, coredomain, mlstrustedsubject;
+type valhallad_exec, exec_type, file_type, system_file_type;
+type valhallad_data_file, file_type, data_file_type, core_data_file_type;
+type valhallad_socket, file_type, coredomain_socket, mlstrustedobject;
+
+init_daemon_domain(valhallad)
+
+# CPU and GPU ceilings, fan. Nothing else in the system can be written.
+allow valhallad sysfs:dir r_dir_perms;
+allow valhallad sysfs:lnk_file r_file_perms;
+r_dir_file(valhallad, sysfs_devices_system_cpu)
+allow valhallad sysfs_devices_system_cpu:file w_file_perms;
+r_dir_file(valhallad, sysfs_thermal)
+allow valhallad sysfs_thermal:file w_file_perms;
+r_dir_file(valhallad, vendor_sysfs_valhalla_gpu_type)
+allow valhallad vendor_sysfs_valhalla_gpu_type:file w_file_perms;
+r_dir_file(valhallad, vendor_sysfs_valhalla_battery_type)
+
+# Chosen mode and audit log.
+allow valhallad valhallad_data_file:dir rw_dir_perms;
+allow valhallad valhallad_data_file:file create_file_perms;
+
+# Which UID is the launcher.
+allow valhallad packages_list_file:file r_file_perms;
+
+# The launcher is signed with the platform key. The daemon also checks the UID.
+unix_socket_connect(platform_app_all, valhallad, valhallad)
+
+# Never more than that.
+neverallow valhallad self:global_capability_class_set *;
+neverallow { domain -init -valhallad -platform_app_all } valhallad:unix_stream_socket connectto;
+neverallow { domain -init -valhallad -vold_prepare_subdirs } valhallad_data_file:file { open write };

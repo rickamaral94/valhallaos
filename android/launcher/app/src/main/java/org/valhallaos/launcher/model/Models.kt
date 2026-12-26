@@ -36,6 +36,26 @@ enum class PowerProfile(
 
     /** [hz] when this mode offers it, otherwise the mode's default. */
     fun refreshOrDefault(hz: Int): Int = if (hz in refreshHzOptions) hz else defaultRefreshHz
+
+    companion object {
+        fun byId(id: String): PowerProfile? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/** A mode and a screen refresh rate, for the console or for one game. */
+data class PowerChoice(val mode: PowerProfile, val refreshHz: Int) {
+    val label: String get() = "${mode.label} · $refreshHz Hz"
+
+    fun save(): String = "${mode.id}:$refreshHz"
+
+    companion object {
+        /** Null for anything this version does not offer. */
+        fun parse(text: String): PowerChoice? {
+            val mode = PowerProfile.byId(text.substringBefore(':')) ?: return null
+            val hz = text.substringAfter(':').toIntOrNull()?.takeIf { it in mode.refreshHzOptions } ?: return null
+            return PowerChoice(mode, hz)
+        }
+    }
 }
 
 /** One game or app in the launcher: an installed package or a ROM file. */

@@ -29,12 +29,13 @@ Riscos:
 - Na tabela da própria Qualcomm, 719 MHz só vale para chips com determinados
   códigos de seleção (`qcom,sku-codes`); os demais param em 680 MHz. O chip do
   Portal pode funcionar, travar ou mostrar artefatos: só medindo.
-- Com o patch, 719 MHz vira o máximo desde o boot. Enquanto o supervisor não
-  existir como serviço, nada restringe isso ao modo Ultra.
+- Com o patch, 719 MHz vira o máximo do kernel. Na ROM, o `valhallad` baixa o
+  teto assim que inicia e só libera 719 MHz no modo Ultra; antes de ele iniciar,
+  ou usando este patch sem o serviço, nada restringe.
 - Verificado: aplica na árvore e as tabelas compilam no `dtc`. Não verificado:
   build completo do kernel, boot e estabilidade.
 
-Aplicar, só depois do gate de backup + firmware stock + restauração:
+`rom/setup.sh` aplica este patch junto com o resto. À mão, só depois do gate de backup + firmware stock + restauração:
 
 ```bash
 git -C kernel/ayn/qcs8550-devicetrees apply 0001-gpu-719mhz-for-galaxy.patch

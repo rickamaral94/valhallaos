@@ -9,20 +9,19 @@ import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import org.valhallaos.launcher.data.Library
-import org.valhallaos.launcher.supervisor.StubSupervisorClient
-import org.valhallaos.launcher.supervisor.SupervisorClient
+import org.valhallaos.launcher.supervisor.Power
+import org.valhallaos.launcher.supervisor.supervisorFor
 import org.valhallaos.launcher.ui.GamepadRouter
 import org.valhallaos.launcher.ui.ValhallaLauncherApp
 import org.valhallaos.launcher.ui.theme.ValhallaLauncherTheme
 
 /**
- * Home activity (HOME/LAUNCHER in the manifest). Skeleton wiring: the
- * supervisor is the safe in-memory stub; replacing it with the real
- * Binder/AIDL client is a one-line change here and no UI change.
+ * Home activity (HOME/LAUNCHER in the manifest). On Valhalla OS the energy
+ * modes are carried out by the system; anywhere else they are a preview.
  */
 class MainActivity : ComponentActivity() {
 
-    private val supervisor: SupervisorClient = StubSupervisorClient()
+    private val power by lazy { Power(supervisorFor(applicationContext)) }
     private val gamepad = GamepadRouter()
     private val library by lazy { Library(applicationContext) }
 
@@ -31,14 +30,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             ValhallaLauncherTheme {
-                ValhallaLauncherApp(supervisor = supervisor, library = library, gamepad = gamepad)
+                ValhallaLauncherApp(power = power, library = library, gamepad = gamepad)
             }
         }
     }
 
-    /** Coming back from a store or an uninstall: show what is there now. */
+    /** Back from a game, a store or an uninstall: show what is there now. */
     override fun onStart() {
         super.onStart()
+        lifecycleScope.launch { power.endGame() }
         lifecycleScope.launch { library.refreshApps() }
     }
 

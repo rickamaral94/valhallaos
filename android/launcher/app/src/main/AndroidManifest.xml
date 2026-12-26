@@ -3,12 +3,15 @@
 
     <!--
       Valhalla Launcher.
-      Deliberately NO permissions: no INTERNET, no QUERY_ALL_PACKAGES, no
+      One permission, WRITE_SETTINGS, for the screen refresh rate. Only the
+      ROM grants it; as a normal app it stays off. Nothing else: no INTERNET, no QUERY_ALL_PACKAGES, no
       root/su, no storage: ROM folders are granted one by one in the system
       picker. Package visibility for launchable apps is granted
       narrowly through <queries> below (Android 11+), which is all a home
       screen needs to list/launch other apps.
     -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -34,8 +37,9 @@
             android:stateNotNeeded="true"
             android:windowSoftInputMode="adjustResize">
 
-            <!-- Home screen: selectable as the default launcher. -->
-            <intent-filter android:priority="0">
+            <!-- Home screen. The priority only counts for a system app: on
+                 Valhalla OS it wins over Launcher3, which stays for recents. -->
+            <intent-filter android:priority="10">
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />

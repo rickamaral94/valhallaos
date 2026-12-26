@@ -1,0 +1,294 @@
+#include "valhalla/daemon.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <map>
+#include <sstream>
+
+namespace valhalla {
+namespace {
+
+// CPU sensors jump 20 °C in a fraction of a second under any load. The policy
+// acts on what lasts; the kernel keeps its own instant protection, and the
+// fan always follows the instant reading.
+constexpr double kSmoothingSeconds = 8;
+constexpr double kFanDownAfterSeconds = 15;
+constexpr double kRetryAfterSeconds = 30;
+
+std::optional<int> to_int(const std::string& s) {
+  if (s.empty() || s.size() > 6) return std::nullopt;
+  for (char c : s)
+    if (c < '0' || c > '9') return std::nullopt;
+  return std::atoi(s.c_str());
+}
+
+bool valid_id(const std::string& id) {
+  if (id.empty() || id.size() > 200) return false;
+  return std::all_of(id.begin(), id.end(), [](unsigned char c) {
+    return std::isalnum(c) || c == '.' || c == '_' || c == '-' || c == '%' || c == ':';
+  });
+}
+
+// "key=value" words. Unknown or repeated keys make the request invalid.
+std::optional<std::map<std::string, std::string>> parse_args(std::istringstream& words) {
+  std::map<std::string, std::string> out;
+  for (std::string w; words >> w;) {
+    const auto eq = w.find('=');
+    if (eq == std::string::npos) return std::nullopt;
+    const std::string key = w.substr(0, eq);
+    if (key != "id" && key != "mode" && key != "hz" && key != "confirm") return std::nullopt;
+    if (!out.emplace(key, w.substr(eq + 1)).second) return std::nullopt;
+  }
+  return out;
+}
+
+bool offers(ProfileId mode, int hz) {
+  const auto& options = PolicyEngine::profile(mode).refresh_hz_options;
+  return std::find(options.begin(), options.end(), hz) != options.end();
+}
+
+bool same_ceilings(const PolicyDecision& a, const PolicyDecision& b) {
+  return a.effective == b.effective && a.action == b.action &&
+         a.cpu_prime_khz == b.cpu_prime_khz && a.cpu_performance_khz == b.cpu_performance_khz &&
+         a.gpu_mhz == b.gpu_mhz && a.refresh_hz == b.refresh_hz;
+}
+
+std::string join(const std::vector<std::string>& parts) {
+  std::string out;
+  for (const auto& p : parts) out += (out.empty() ? "" : "; ") + p;
+  return out;
+}
+}  // namespace
+
+std::string Settings::serialize() const {
+  return "mode=" + to_string(mode) + " hz=" + std::to_string(refresh_hz) +
+         " locked=" + (policy.ultra_locked ? "1" : "0") +
+         " hold=" + (policy.abort_hold ? "1" : "0") + "\n";
+}
+
+Settings Settings::parse(const std::string& text) {
+  Settings s;
+  std::istringstream words(text);
+  std::optional<ProfileId> mode;
+  std::optional<int> hz;
+  for (std::string w; words >> w;) {
+    if (w.rfind("mode=", 0) == 0) mode = parse_profile(w.substr(5));
+    if (w.rfind("hz=", 0) == 0) hz = to_int(w.substr(3));
+    if (w == "locked=1") s.policy.ultra_locked = true;
+    if (w == "hold=1") s.policy.abort_hold = true;
+  }
+  if (mode && *mode != ProfileId::Ultra && hz && offers(*mode, *hz)) {
+    s.mode = *mode;
+    s.refresh_hz = *hz;
+  }
+  return s;
+}
+
+Daemon::Daemon(PortalBackend& backend, AuditLog& audit, Settings settings)
+    : backend_(backend), supervisor_(backend, audit, settings.policy), settings_(settings) {}
+
+Settings Daemon::settings() const {
+  Settings s = settings_;
+  s.policy = supervisor_.state();
+  return s;
+}
+
+void Daemon::sense(double now) {
+  sensors_ = backend_.sense();
+  if (!sensors_.thermal_ok) return;
+  if (sensed_at_ < 0) {
+    temp_c_ = sensors_.hottest_c;
+  } else {
+    const double weight = 1 - std::exp(-std::max(0.0, now - sensed_at_) / kSmoothingSeconds);
+    temp_c_ += weight * (sensors_.hottest_c - temp_c_);
+  }
+  sensed_at_ = now;
+}
+
+PolicyInput Daemon::input(double now) const {
+  PolicyInput in;
+  in.requested = session_ ? session_->mode : settings_.mode;
+  in.refresh_hz = session_ ? session_->refresh_hz : settings_.refresh_hz;
+  in.opt_in = session_ && session_->confirmed;
+  in.minutes_running = session_ ? std::max(0.0, (now - session_->started) / 60) : 0;
+  in.sensor_ok = sensors_.thermal_ok && sensors_.battery_ok;
+  in.temp_c = temp_c_;
+  in.battery_percent = sensors_.battery_percent;
+  in.battery_temp_c = sensors_.battery_temp_c;
+  in.charging = sensors_.charging;
+  return in;
+}
+
+bool Daemon::apply(double now, std::int64_t epoch, int uid, bool from_launcher) {
+  SupervisorRequest req;
+  req.policy = input(now);
+  req.package = from_launcher ? kLauncherPackage : kSupervisorPackage;
+  req.uid = from_launcher ? uid : kRootUid;
+  if (from_launcher) req.package_uid = uid;  // already compared in handle()
+  req.game_id = session_ ? session_->id : "";
+  // The image that carries this daemon only builds after the backup and the
+  // AYN restore package are confirmed (rom/valhalla.mk), so the gate is open.
+  req.backup_verified = req.stock_confirmed = true;
+  req.simulation = false;
+  req.timestamp_epoch = epoch;
+
+  const SupervisorResult result = supervisor_.apply(req);
+  requested_ = result.decision.requested;
+  verified_ = result.applied;
+  cooler_since_ = -1;
+  if (result.applied) {
+    plan_ = result.decision;
+    note_ = explain(result.decision);
+  } else {
+    plan_.reset();
+    note_ = result.summary;
+    for (const auto& w : result.writes)
+      if (!w.ok) {
+        note_ = to_string(w.node) + ": " + w.message;
+        break;
+      }
+    retry_at_ = now + kRetryAfterSeconds;
+  }
+  return result.applied;
+}
+
+void Daemon::tick(double now, std::int64_t epoch) {
+  if (!backend_.discover()) return;
+  sense(now);
+  if (!plan_) {
+    if (now >= retry_at_) apply(now, epoch, kRootUid, false);
+    else backend_.cool();
+    return;
+  }
+  const PolicyInput in = input(now);
+  const PolicyDecision next = PolicyEngine::decide(in, supervisor_.state());
+  const PolicyState state = PolicyEngine::next_state(supervisor_.state(), in, next);
+  const bool state_moved = state.abort_hold != supervisor_.state().abort_hold ||
+                           state.ultra_locked != supervisor_.state().ultra_locked;
+  // The fan speeds up at once and slows down only after a while.
+  if (next.fan_percent >= plan_->fan_percent) cooler_since_ = -1;
+  else if (cooler_since_ < 0) cooler_since_ = now;
+  const bool fan_moved =
+      next.fan_percent > plan_->fan_percent ||
+      (cooler_since_ >= 0 && now - cooler_since_ >= kFanDownAfterSeconds);
+
+  if (!same_ceilings(next, *plan_) || state_moved || fan_moved) {
+    apply(now, epoch, kRootUid, false);
+  } else {
+    verified_ = backend_.reassert();
+    verified_ = backend_.cool() && verified_;
+    note_ = explain(next);
+  }
+}
+
+void Daemon::shutdown(double now, std::int64_t epoch) {
+  if (!backend_.ready()) return;
+  session_.reset();
+  settings_.mode = PolicyEngine::safe_profile(settings_.mode);
+  settings_.refresh_hz = PolicyEngine::profile(settings_.mode).default_refresh_hz;
+  sense(now);
+  apply(now, epoch, kRootUid, false);
+}
+
+std::string Daemon::handle(const std::string& line, int uid, std::optional<int> launcher_uid,
+                           double now, std::int64_t epoch) {
+  if (!launcher_uid || uid != *launcher_uid) return error("pedido recusado: não veio do launcher");
+  std::istringstream words(line);
+  std::string verb;
+  words >> verb;
+  const auto args = parse_args(words);
+  if (!args) return error("pedido inválido");
+  auto arg = [&args](const char* key) {
+    auto it = args->find(key);
+    return it == args->end() ? std::string() : it->second;
+  };
+
+  if (verb == "status" && args->empty()) {
+    if (backend_.ready()) sense(now);
+    return status();
+  }
+  if (verb != "global" && verb != "session" && verb != "end") return error("pedido inválido");
+  if (!backend_.discover()) return error(backend_.problem());
+  sense(now);
+
+  if (verb == "end") {
+    if (!args->empty()) return error("pedido inválido");
+    if (!session_) return status();
+    session_.reset();
+    apply(now, epoch, uid, true);
+    return status();
+  }
+
+  const auto mode = parse_profile(arg("mode"));
+  const auto hz = to_int(arg("hz"));
+  if (!mode || !hz) return error("modo ou taxa inválidos");
+  if (!offers(*mode, *hz)) return error(arg("hz") + " Hz não existe neste modo");
+
+  if (verb == "global") {
+    if (args->size() != 2) return error("pedido inválido");
+    if (*mode == ProfileId::Ultra) return error("Ultra só pode ser usado por jogo");
+    settings_.mode = *mode;
+    settings_.refresh_hz = *hz;
+    // A running game keeps its own mode; this one waits for the end of it.
+    if (!session_) apply(now, epoch, uid, true);
+    return status();
+  }
+
+  if (!valid_id(arg("id"))) return error("jogo inválido");
+  const ProfileId asked = *mode;
+  std::string why;
+  session_ = Session{arg("id"), asked, *hz, arg("confirm") == "1", now};
+  if (asked == ProfileId::Ultra && !backend_.gpu_supports(PolicyEngine::profile(asked).gpu_max_mhz)) {
+    why = "este kernel não tem a GPU a 719 MHz";
+    session_->mode = ProfileId::Performance;
+  }
+  apply(now, epoch, uid, true);
+  // Refused at the door: it must not slip in later, in the middle of the game.
+  if (plan_ && asked == ProfileId::Ultra && plan_->effective != asked)
+    session_->mode = ProfileId::Performance;
+  if (!why.empty()) note_ = why;
+  requested_ = asked;
+  return status();
+}
+
+std::string Daemon::explain(const PolicyDecision& d) const {
+  if (d.action == PolicyAction::Fallback && sensors_.thermal_ok) return "bateria ilegível; modo seguro";
+  return d.reasons == std::vector<std::string>{"dentro dos gates"} ? "" : join(d.reasons);
+}
+
+std::string Daemon::error(const std::string& why) const {
+  return "{\"ok\":false,\"error\":\"" + json_escape(why) + "\"}";
+}
+
+std::string Daemon::status() const {
+  if (!backend_.ready()) return error(backend_.problem());
+  auto text = [](const std::string& v) { return "\"" + json_escape(v) + "\""; };
+  auto flag = [](bool v) { return std::string(v ? "true" : "false"); };
+  auto actual = [this](Node n, long unit) {
+    return std::to_string(std::strtol(backend_.read(n).value_or("0").c_str(), nullptr, 10) / unit);
+  };
+  const ProfileId effective = plan_ ? plan_->effective : ProfileId::Balanced;
+  std::ostringstream o;
+  o << "{\"ok\":true"
+    << ",\"global\":" << text(to_string(settings_.mode))
+    << ",\"global_hz\":" << settings_.refresh_hz
+    << ",\"session\":" << text(session_ ? session_->id : "")
+    << ",\"requested\":" << text(to_string(requested_))
+    << ",\"effective\":" << text(to_string(effective))
+    << ",\"refresh_hz\":" << (plan_ ? plan_->refresh_hz : 60)
+    << ",\"verified\":" << flag(plan_ && verified_)
+    << ",\"limited\":" << flag(backend_.limited())
+    << ",\"note\":" << text(note_)
+    << ",\"cpu_mhz\":" << actual(Node::CpuPrimeMaxKhz, 1000)
+    << ",\"gpu_mhz\":" << actual(Node::GpuMaxHz, 1000000)
+    << ",\"fan_level\":" << backend_.fan_level()
+    << ",\"temp_c\":" << std::lround(temp_c_)
+    << ",\"battery\":" << sensors_.battery_percent
+    << ",\"charging\":" << flag(sensors_.charging)
+    << ",\"ultra\":" << flag(backend_.gpu_supports(PolicyEngine::profile(ProfileId::Ultra).gpu_max_mhz))
+    << "}";
+  return o.str();
+}
+
+}  // namespace valhalla

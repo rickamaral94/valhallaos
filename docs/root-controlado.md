@@ -34,10 +34,13 @@ ValhallaSettings apenas *pedem*; quem executa é o supervisor, validando:
   Balanceado stock, fan segura e revoga operação privilegiada até reboot
   limpo.
 
+Na ROM esse componente é o serviço `valhallad`, sem precisar de KernelSU nem
+Magisk (`supervisor-no-sistema.md`). Freeze e Turnip ainda não existem nele.
+
 ## Allowlist e por jogo
 
-- Default deny. Só supervisor (sistema) e ValhallaSettings (só pede) nascem
-  na lista.
+- Default deny. Só supervisor (sistema), launcher e ValhallaSettings (só pedem)
+  nascem na lista.
 - Jogo nunca recebe `su` direto. Concessão por jogo é de *escopo*:
   `none` (padrão), `profile_only`, `turnip_only` ou
   `profile_and_turnip`, confirmada pelo Ricardo na tela, expirando ao sair

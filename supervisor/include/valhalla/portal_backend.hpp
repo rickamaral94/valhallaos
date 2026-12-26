@@ -1,0 +1,74 @@
+#pragma once
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "valhalla/backend.hpp"
+
+namespace valhalla {
+
+struct Sensors {
+  bool thermal_ok = false;
+  bool battery_ok = false;
+  double hottest_c = 0;  // hottest CPU/GPU sensor right now
+  int battery_percent = 0;
+  std::optional<double> battery_temp_c;
+  bool charging = false;
+};
+
+// The real nodes of the AYN Odin 2 Portal, taken from the LineageOS sources:
+//   CPU  cpufreq/policy*/scaling_max_freq (first = A510, last = X3)
+//   GPU  kgsl-3d0/max_clock_mhz           (kgsl_pwrctrl.c)
+//   Fan  thermal cooling device "pwm-fan" (kalamap-moorechip-thermal.dtsi)
+// Every node must be found before anything is written: on any other machine
+// this backend refuses to act. Writes exist only when compiled with
+// VALHALLA_ALLOW_SYSFS_WRITE.
+class PortalBackend : public ISysfsBackend {
+ public:
+  explicit PortalBackend(std::string root = "/");
+
+  // Looks for the nodes; drivers may still be loading early in boot.
+  bool discover();
+  bool ready() const { return problem_.empty(); }
+  const std::string& problem() const { return problem_; }
+
+  WriteResult write(Node node, const std::string& value) override;
+  // What the kernel is really using. Fan and refresh: the last request.
+  std::optional<std::string> read(Node node) override;
+  std::string name() const override { return "odin2portal"; }
+  bool is_dry_run() const override { return false; }
+
+  bool gpu_supports(int mhz) const;
+  Sensors sense();
+  // Something else raised a ceiling, or the kernel lowered it: ask again.
+  // Returns false when a node ended above what was asked.
+  bool reassert();
+  // The kernel is holding a lower ceiling than requested (heat).
+  bool limited();
+  // Keeps the fan at the profile's speed, never below the stock curve.
+  bool cool();
+  int fan_level();
+
+  static int stock_fan_level(double cpu_c, double gpu_c, double usb_c);
+  static int fan_level_for(int percent);
+
+ private:
+  // virtual: tests stand in for a kernel that says yes and does nothing.
+  virtual bool put(const std::string& path, const std::string& value, std::string* error);
+  std::optional<std::string> get(const std::string& path) const;
+  std::optional<long> number(const std::string& path) const;
+  std::vector<std::string> paths(Node node) const;
+
+  std::string root_;
+  std::string problem_ = "ainda procurando o hardware";
+  std::vector<std::string> cpu_perf_;
+  std::string cpu_prime_, gpu_, fan_;
+  std::vector<std::string> temps_;             // CPU and GPU sensors
+  std::vector<std::string> fan_cpu_, fan_gpu_, fan_usb_;  // the stock curve's sensors
+  std::map<Node, std::string> asked_;
+  int stock_level_ = 0;
+  int own_level_ = -1;  // last fan level written by us
+};
+
+}  // namespace valhalla

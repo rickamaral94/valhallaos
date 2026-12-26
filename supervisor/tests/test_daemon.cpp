@@ -1,0 +1,343 @@
+// The daemon against a copy of the Portal's nodes in a temporary directory.
+#include <unistd.h>
+
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <string>
+
+#include "valhalla/daemon.hpp"
+
+using namespace valhalla;
+namespace fs = std::filesystem;
+
+static int g_checks = 0;
+static int g_failures = 0;
+#define CHECK(cond)                                                     \
+  do {                                                                  \
+    ++g_checks;                                                         \
+    if (!(cond)) {                                                      \
+      ++g_failures;                                                     \
+      std::cerr << "FAIL " << __FILE__ << ":" << __LINE__ << ": " #cond "\n"; \
+    }                                                                   \
+  } while (0)
+
+constexpr int kLauncher = 10123;
+
+struct Portal {
+  fs::path root;
+  Portal() : root(fs::temp_directory_path() / ("valhallad-" + std::to_string(::getpid()))) {
+    fs::remove_all(root);
+    cpu(0, 2016000);
+    cpu(3, 2803200);
+    cpu(7, 3187200);
+    set("sys/class/kgsl/kgsl-3d0/freq_table_mhz", "719 680 615 550 475 401 348 295 220 ");
+    set("sys/class/kgsl/kgsl-3d0/max_clock_mhz", "719");
+    zone(0, "cpu-0-0");
+    zone(1, "cpu-1-9");
+    zone(2, "cpu-1-10");
+    zone(3, "gpuss-0");
+    zone(4, "usb-therm");
+    zone(5, "aoss-0");
+    set("sys/class/thermal/cooling_device0/type", "cpufreq-cpu0");
+    set("sys/class/thermal/cooling_device0/max_state", "20");
+    set("sys/class/thermal/cooling_device0/cur_state", "0");
+    set("sys/class/thermal/cooling_device12/type", "pwm-fan");
+    set("sys/class/thermal/cooling_device12/max_state", "8");
+    set("sys/class/thermal/cooling_device12/cur_state", "0");
+    set("sys/class/power_supply/battery/capacity", "80");
+    set("sys/class/power_supply/battery/temp", "310");
+    set("sys/class/power_supply/battery/status", "Discharging");
+    heat(40);
+  }
+  ~Portal() { fs::remove_all(root); }
+  void set(const std::string& path, const std::string& v) {
+    fs::create_directories((root / path).parent_path());
+    std::ofstream(root / path) << v << "\n";
+  }
+  std::string get(const std::string& path) {
+    std::ifstream in(root / path);
+    std::string v;
+    std::getline(in, v);
+    return v;
+  }
+  void cpu(int n, int khz) {
+    set("sys/devices/system/cpu/cpufreq/policy" + std::to_string(n) + "/scaling_max_freq",
+        std::to_string(khz));
+  }
+  void zone(int n, const std::string& type) {
+    set("sys/class/thermal/thermal_zone" + std::to_string(n) + "/type", type);
+  }
+  void heat(double c) {
+    for (int n = 0; n < 4; ++n) temp(n, c);
+    temp(4, 30);
+    temp(5, 99);  // not a CPU or GPU sensor: ignored
+  }
+  void temp(int n, double c) {
+    set("sys/class/thermal/thermal_zone" + std::to_string(n) + "/temp",
+        std::to_string(static_cast<int>(c * 1000)));
+  }
+  std::string little() { return get("sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq"); }
+  std::string perf() { return get("sys/devices/system/cpu/cpufreq/policy3/scaling_max_freq"); }
+  std::string prime() { return get("sys/devices/system/cpu/cpufreq/policy7/scaling_max_freq"); }
+  std::string gpu() { return get("sys/class/kgsl/kgsl-3d0/max_clock_mhz"); }
+  int fan() { return std::stoi(get("sys/class/thermal/cooling_device12/cur_state")); }
+};
+
+struct Rig {
+  Portal portal;
+  PortalBackend backend{portal.root.string()};
+  AuditLog audit;
+  Daemon daemon;
+  double now = 100;
+  explicit Rig(Settings s = {}) : daemon(backend, audit, s) {}
+  std::string ask(const std::string& line, int uid = kLauncher) {
+    return daemon.handle(line, uid, kLauncher, now, 1000 + static_cast<long>(now));
+  }
+  void run(int seconds) {
+    for (int i = 0; i < seconds; ++i) {
+      now += 1;
+      daemon.tick(now, 1000 + static_cast<long>(now));
+    }
+  }
+};
+
+static bool has(const std::string& text, const std::string& part) {
+  return text.find(part) != std::string::npos;
+}
+
+static void every_mode_reaches_the_hardware() {
+  Rig r;
+  r.run(1);
+  CHECK(r.portal.prime() == "2726400" && r.portal.perf() == "2323200" && r.portal.gpu() == "550");
+  struct { const char *mode, *prime, *perf, *gpu; } want[] = {
+      {"eco", "1977600", "1651200", "401"},
+      {"balanced", "2726400", "2323200", "550"},
+      {"performance", "3187200", "2803200", "680"}};
+  for (const auto& w : want) {
+    const std::string s = r.ask(std::string("global mode=") + w.mode + " hz=60");
+    CHECK(has(s, "\"ok\":true") && has(s, "\"verified\":true") && has(s, "\"limited\":false"));
+    CHECK(has(s, std::string("\"effective\":\"") + w.mode));
+    CHECK(r.portal.prime() == w.prime && r.portal.perf() == w.perf && r.portal.gpu() == w.gpu);
+  }
+  CHECK(r.portal.little() == "2016000");  // small cores stay stock
+  CHECK(r.audit.verify());
+}
+
+static void a_game_has_its_own_mode_until_it_ends() {
+  Rig r;
+  r.ask("global mode=eco hz=60");
+  std::string s = r.ask("session id=org.game mode=ultra hz=120 confirm=1");
+  CHECK(has(s, "\"effective\":\"ultra\"") && has(s, "\"session\":\"org.game\"") && has(s, "\"refresh_hz\":120"));
+  CHECK(r.portal.gpu() == "719" && r.portal.prime() == "3187200");
+  r.run(120);
+  CHECK(r.portal.gpu() == "719");
+  // Changing the console mode during the game does not touch the game.
+  s = r.ask("global mode=balanced hz=90");
+  CHECK(has(s, "\"global\":\"balanced\"") && r.portal.gpu() == "719");
+  s = r.ask("end");
+  CHECK(has(s, "\"session\":\"\"") && has(s, "\"refresh_hz\":90") && r.portal.gpu() == "550");
+  CHECK(has(r.ask("end"), "\"ok\":true"));  // nothing running: harmless
+}
+
+static void only_the_launcher_and_only_known_requests() {
+  Rig r;
+  r.run(1);
+  CHECK(has(r.ask("global mode=performance hz=60", 10999), "\"ok\":false"));
+  CHECK(has(r.ask("status", 0), "\"ok\":false"));
+  CHECK(has(r.daemon.handle("status", 5, std::nullopt, 1, 1), "\"ok\":false"));
+  for (const char* bad : {"", "shell id=x", "global", "global mode=turbo hz=60", "global mode=eco hz=165",
+                          "global mode=ultra hz=60", "global mode=eco hz=-60", "global mode=eco hz=60 id=x",
+                          "global mode=eco hz=60 mode=performance", "session mode=eco hz=60",
+                          "session id=../../etc mode=eco hz=60", "session id=a\"b mode=eco hz=60",
+                          "global mode=eco hz=60 path=/sys", "status x", "end id=x"})
+    CHECK(has(r.ask(bad), "\"ok\":false"));
+  CHECK(r.portal.prime() == "2726400" && !r.daemon.in_session());
+}
+
+static void ultra_gates() {
+  {
+    Rig r;
+    CHECK(has(r.ask("session id=g mode=ultra hz=60 confirm=0"), "\"effective\":\"performance\""));
+    CHECK(r.portal.gpu() == "680");
+  }
+  {
+    Rig r;
+    r.portal.set("sys/class/power_supply/battery/capacity", "30");
+    CHECK(has(r.ask("session id=g mode=ultra hz=60 confirm=1"), "\"effective\":\"performance\""));
+    // Charging up during the game does not switch the overclock on by itself.
+    r.portal.set("sys/class/power_supply/battery/capacity", "90");
+    r.run(60);
+    CHECK(r.portal.gpu() == "680");
+    CHECK(has(r.ask("session id=g mode=ultra hz=60 confirm=1"), "\"effective\":\"ultra\""));
+  }
+  {
+    Rig r;  // kernel without kernel/for-galaxy
+    r.portal.set("sys/class/kgsl/kgsl-3d0/freq_table_mhz", "680 615 550 475 401 348 295 220 ");
+    const std::string s = r.ask("session id=g mode=ultra hz=60 confirm=1");
+    CHECK(has(s, "\"requested\":\"ultra\"") && has(s, "\"effective\":\"performance\"") &&
+          has(s, "719 MHz") && has(s, "\"ultra\":false") && r.portal.gpu() == "680");
+  }
+}
+
+static void heat_cuts_and_does_not_come_back() {
+  Rig r;
+  r.ask("session id=g mode=ultra hz=60 confirm=1");
+  r.portal.heat(95);  // one-second spike: the fan reacts, the clocks do not
+  r.run(1);
+  CHECK(r.portal.fan() == 8 && r.portal.gpu() == "719");
+  r.portal.heat(60);
+  r.run(30);
+  CHECK(r.portal.gpu() == "719");
+  r.portal.heat(80);
+  r.run(60);
+  CHECK(r.portal.gpu() == "680");  // 78 °C: overclock off
+  r.portal.heat(60);
+  r.run(60);
+  CHECK(r.portal.gpu() == "680");  // stays off in this session
+  r.portal.heat(95);
+  r.run(60);
+  CHECK(r.portal.gpu() == "550" && r.portal.prime() == "2726400" && r.portal.fan() == 8);
+  CHECK(has(r.ask("status"), "\"effective\":\"balanced\""));
+  r.portal.heat(50);
+  r.run(60);
+  CHECK(r.portal.gpu() == "680");
+  CHECK(has(r.ask("session id=g mode=ultra hz=60 confirm=1"), "\"effective\":\"ultra\""));
+}
+
+static void the_fan_is_never_below_stock() {
+  CHECK(PortalBackend::stock_fan_level(54, 49, 46) == 0);
+  CHECK(PortalBackend::stock_fan_level(55, 0, 0) == 2 && PortalBackend::stock_fan_level(85, 0, 0) == 8);
+  CHECK(PortalBackend::stock_fan_level(0, 50, 0) == 1 && PortalBackend::stock_fan_level(0, 85, 0) == 8);
+  CHECK(PortalBackend::stock_fan_level(0, 0, 47) == 2 && PortalBackend::stock_fan_level(0, 0, 52) == 4);
+  CHECK(PortalBackend::fan_level_for(0) == 0 && PortalBackend::fan_level_for(15) == 1 &&
+        PortalBackend::fan_level_for(100) == 8);
+  for (int p = 0; p < 100; ++p) CHECK(PortalBackend::fan_level_for(p) <= PortalBackend::fan_level_for(p + 1));
+  for (const char* mode : {"eco", "balanced", "performance"}) {
+    Rig r;
+    r.ask(std::string("global mode=") + mode + " hz=60");
+    for (int c = 40; c <= 100; c += 3) {
+      r.portal.heat(c);
+      r.run(1);
+      CHECK(r.portal.fan() >= PortalBackend::stock_fan_level(c, c, 30));
+    }
+  }
+  Rig r;  // cool and idle: silent
+  r.run(3);
+  CHECK(r.portal.fan() == 0);
+  r.portal.set("sys/class/thermal/cooling_device12/cur_state", "6");  // the kernel asked for more
+  r.run(3);
+  CHECK(r.portal.fan() == 6);
+  r.portal.set("sys/class/thermal/cooling_device12/cur_state", "0");
+  r.portal.heat(70);
+  r.run(20);
+  const int hot = r.portal.fan();
+  r.portal.heat(35);
+  r.run(90);
+  CHECK(hot >= 5 && r.portal.fan() == 0);  // what we raised, we lower
+}
+
+static void drift_is_corrected_and_reported() {
+  Rig r;
+  r.ask("global mode=eco hz=60");
+  const auto audited = r.audit.entries().size();
+  r.portal.cpu(7, 3187200);  // another service raised the ceiling
+  r.portal.set("sys/class/kgsl/kgsl-3d0/max_clock_mhz", "680");
+  r.run(1);
+  CHECK(r.portal.prime() == "1977600" && r.portal.gpu() == "401");
+  r.run(300);
+  CHECK(r.audit.entries().size() == audited);  // nothing changed, nothing logged
+
+  // A GPU node that ignores writes: never reported as applied.
+  const fs::path gpu = r.portal.root / "sys/class/kgsl/kgsl-3d0/max_clock_mhz";
+  fs::remove(gpu);
+  fs::create_symlink("/dev/full", gpu);
+  const std::string s = r.ask("global mode=performance hz=60");
+  CHECK(has(s, "\"verified\":false") && !has(s, "\"note\":\"\""));
+  fs::remove(gpu);
+  r.portal.set("sys/class/kgsl/kgsl-3d0/max_clock_mhz", "401");
+  r.run(40);
+  CHECK(has(r.ask("status"), "\"verified\":true") && r.portal.gpu() == "680");
+}
+
+static void a_kernel_that_only_says_yes_is_caught() {
+  struct Deaf : PortalBackend {
+    using PortalBackend::PortalBackend;
+    bool put(const std::string&, const std::string&, std::string*) override { return true; }
+  };
+  Portal portal;
+  Deaf backend(portal.root.string());
+  AuditLog audit;
+  Daemon daemon(backend, audit, {});
+  const std::string s = daemon.handle("global mode=eco hz=60", kLauncher, kLauncher, 100, 1);
+  CHECK(has(s, "\"verified\":false") && has(s, "kernel não aceitou"));
+  CHECK(portal.gpu() == "719");
+}
+
+static void a_restart_does_not_forget_the_heat() {
+  Rig r;
+  r.ask("session id=g mode=ultra hz=60 confirm=1");
+  r.portal.heat(80);
+  r.run(60);
+  CHECK(r.portal.gpu() == "680");
+  CHECK(Settings::parse(r.daemon.settings().serialize()).policy.ultra_locked);
+}
+
+static void broken_sensors_mean_safe_mode() {
+  Rig r;
+  r.ask("session id=g mode=performance hz=60");
+  for (int n = 0; n < 4; ++n) r.portal.set("sys/class/thermal/thermal_zone" + std::to_string(n) + "/temp", "");
+  r.run(1);
+  CHECK(r.portal.gpu() == "550" && r.portal.fan() == 8);
+  r.portal.heat(45);
+  r.run(20);
+  CHECK(r.portal.gpu() == "680");
+  r.portal.set("sys/class/power_supply/battery/capacity", "lixo");
+  r.run(1);
+  CHECK(r.portal.gpu() == "550" && has(r.ask("status"), "bateria"));
+}
+
+static void other_hardware_is_left_alone() {
+  Rig r;
+  r.portal.set("sys/class/thermal/cooling_device12/type", "outra-coisa");
+  r.run(5);
+  const std::string s = r.ask("global mode=eco hz=60");
+  CHECK(has(s, "\"ok\":false") && has(s, "ventoinha") && r.portal.prime() == "3187200");
+  r.portal.set("sys/class/thermal/cooling_device12/type", "pwm-fan");  // driver loaded late
+  r.run(1);
+  CHECK(r.portal.prime() == "2726400");
+}
+
+static void choices_survive_and_stopping_is_safe() {
+  Rig r;
+  r.ask("global mode=performance hz=144");
+  const Settings s = Settings::parse(r.daemon.settings().serialize());
+  CHECK(s.mode == ProfileId::Performance && s.refresh_hz == 144);
+  Rig again(s);
+  again.run(1);
+  CHECK(again.portal.gpu() == "680" && has(again.ask("status"), "\"refresh_hz\":144"));
+  again.daemon.shutdown(again.now, 1);
+  CHECK(again.portal.gpu() == "550" && again.portal.prime() == "2726400");
+  for (const char* bad : {"", "lixo", "mode=ultra hz=60", "mode=eco hz=165", "mode=performance"})
+    CHECK(Settings::parse(bad).mode == ProfileId::Balanced && Settings::parse(bad).refresh_hz == 60);
+  CHECK(Settings::parse("mode=eco hz=60 locked=1 hold=1").policy.abort_hold);
+}
+
+int main() {
+  every_mode_reaches_the_hardware();
+  a_game_has_its_own_mode_until_it_ends();
+  only_the_launcher_and_only_known_requests();
+  ultra_gates();
+  heat_cuts_and_does_not_come_back();
+  the_fan_is_never_below_stock();
+  drift_is_corrected_and_reported();
+  a_kernel_that_only_says_yes_is_caught();
+  a_restart_does_not_forget_the_heat();
+  broken_sensors_mean_safe_mode();
+  other_hardware_is_left_alone();
+  choices_survive_and_stopping_is_safe();
+  std::cout << (g_failures == 0 ? "PASS" : "FAIL") << ": " << (g_checks - g_failures) << "/"
+            << g_checks << " checks\n";
+  return g_failures == 0 ? 0 : 1;
+}

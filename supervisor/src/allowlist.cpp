@@ -116,10 +116,10 @@ AuthDecision Allowlist::authorize(const AuthContext& ctx) {
   if (ctx.package == kSupervisorPackage) {
     ok.disposition = "allow";
     ok.reasons = {"supervisor e o unico componente privilegiado"};
-  } else if (ctx.package == kSettingsPackage) {
-    // Settings only *requests*; the supervisor validates and executes.
+  } else if (ctx.package == kSettingsPackage || ctx.package == kLauncherPackage) {
+    // They only *request*; the supervisor validates and executes.
     ok.disposition = "allow_via_supervisor";
-    ok.reasons = {"ValhallaSettings apenas pede; supervisor executa"};
+    ok.reasons = {ctx.package + " apenas pede; supervisor executa"};
   } else {
     // Default-deny for every other package: only a per-game scope grant,
     // confirmed by the user and not expired, lets the supervisor act.

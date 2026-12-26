@@ -1,48 +1,34 @@
 package org.valhallaos.launcher.supervisor
 
+import org.valhallaos.launcher.model.PowerChoice
 import org.valhallaos.launcher.model.PowerProfile
 
 /**
- * Wire contract between the launcher (unprivileged) and the future
- * `valhalla-supervisor` (the single privileged component, see
- * docs/root-controlado.md).
+ * Everything the launcher can ask of `valhallad` (supervisor/ in this
+ * repository), the only privileged piece of Valhalla OS.
  *
- * Security shape, by construction:
- * - Closed allowlist: [SupervisorRequest] is a sealed type with only the
- *   operations below. There is no shell command, no sysfs path, no voltage
- *   field and no arbitrary frequency anywhere in the protocol, so a
- *   compromised or buggy launcher cannot even *express* those requests.
- * - Default deny: anything not matching a request type is rejected, and
- *   every request is validated again supervisor-side (the stub here only
- *   mirrors that validation for UI feedback).
- * - Per-game scope: mode grants name a package and expire when the
- *   game exits or the device reboots; a game never receives `su` directly.
- *
- * Real transport (future, not in this skeleton): a bound service / AIDL
- * interface in the supervisor app, guarded by a signature-level permission
- * (e.g. `org.valhallaos.permission.SUPERVISOR`) plus a calling-UID check, with
- * an audit log entry per grant. This file is the contract that AIDL would
- * carry; [SupervisorClient] is the launcher-side seam.
+ * It is a closed list: no shell command, path, voltage or free frequency can
+ * even be expressed. The daemon checks who is asking (UID given by the
+ * kernel, plus SELinux) and validates every request again.
  */
 sealed interface SupervisorRequest {
+    data object Status : SupervisorRequest
+
+    /** Mode of the whole console; survives a reboot. Never Ultra. */
+    data class SetGlobal(val choice: PowerChoice) : SupervisorRequest
 
     /**
-     * Apply a power mode (and refresh) for one package's session.
-     * [ultraOptIn] only matters for [PowerProfile.ULTRA] and must be a fresh
-     * per-game user confirmation, never a stored default.
+     * Mode of one game, until [EndGame] or a reboot. [ultraConfirmed]: the
+     * person accepted the overclock for this very game. Battery and heat are
+     * checked by the daemon every time the game opens.
      */
-    data class ApplyProfile(
-        val packageName: String,
-        val profile: PowerProfile,
-        val refreshHz: Int,
-        val ultraOptIn: Boolean = false,
+    data class StartGame(
+        val id: String,
+        val choice: PowerChoice,
+        val ultraConfirmed: Boolean = false,
     ) : SupervisorRequest
 
-    /** End a session grant early; supervisor restores the global profile. */
-    data class ReleaseSession(val packageName: String) : SupervisorRequest
-
-    /** Read-only telemetry snapshot for the status bar / detail screen. */
-    data object QueryState : SupervisorRequest
+    data object EndGame : SupervisorRequest
 }
 
 sealed interface SupervisorResult {
@@ -50,41 +36,39 @@ sealed interface SupervisorResult {
     data class Denied(val reason: String) : SupervisorResult
 }
 
-/**
- * Snapshot the supervisor reports back. [simulated] is true for the stub so
- * the UI can label mock values instead of presenting them as real telemetry.
- */
+/** What is in effect now, read back from the kernel by the daemon. */
 data class SupervisorState(
-    val activeProfile: PowerProfile = PowerProfile.BALANCED,
-    val refreshHz: Int = 60,
+    val global: PowerChoice = PowerChoice(PowerProfile.BALANCED, 60),
+    val inGame: Boolean = false,
+    /** The mode running now; heat or battery may make it lower than asked. */
+    val active: PowerChoice = global,
+    /** The kernel and Android confirmed every value. */
+    val verified: Boolean = false,
+    /** The kernel is holding the clocks below the mode's ceiling (heat). */
+    val limited: Boolean = false,
+    /** Why the active mode is not the requested one, in plain words. */
+    val note: String = "",
+    val cpuMhz: Int? = null,
+    val gpuMhz: Int? = null,
+    val fanLevel: Int? = null,
     val batteryPercent: Int? = null,
-    val charging: Boolean? = null,
-    val temperatureC: Float? = null,
-    val simulated: Boolean = true,
+    val temperatureC: Int? = null,
+    /** The kernel has the 719 MHz step. */
+    val ultraAvailable: Boolean = true,
 )
 
-/**
- * Entry gates for Ultra, mirroring config/profiles.json. Pure function so it
- * is unit-testable without Android; the real supervisor checks again.
- */
+/** Entry gates for Ultra, mirroring config/profiles.json. */
 object UltraGate {
     const val MIN_BATTERY_PERCENT = 40
-    const val MAX_START_TEMP_C = 70f
+    const val MAX_START_TEMP_C = 70
 
     /** Returns a denial reason, or null when the request may proceed. */
-    fun denialReason(
-        optIn: Boolean,
-        batteryPercent: Int?,
-        temperatureC: Float?,
-    ): String? {
-        if (!optIn) return "Ultra exige confirmação por jogo."
-        if (batteryPercent == null || batteryPercent < MIN_BATTERY_PERCENT) {
-            return "Ultra exige bateria ≥ $MIN_BATTERY_PERCENT%."
-        }
-        if (temperatureC == null) return "Sensor de temperatura inválido: Ultra bloqueado."
-        if (temperatureC > MAX_START_TEMP_C) {
-            return "Temperatura acima de ${MAX_START_TEMP_C.toInt()} °C: aguarde o resfriamento."
-        }
-        return null
+    fun denialReason(confirmed: Boolean, batteryPercent: Int?, temperatureC: Int?): String? = when {
+        !confirmed -> "Ultra precisa ser confirmado para este jogo."
+        batteryPercent == null || batteryPercent < MIN_BATTERY_PERCENT ->
+            "Ultra exige bateria ≥ $MIN_BATTERY_PERCENT%."
+        temperatureC == null -> "Sensor de temperatura inválido: Ultra bloqueado."
+        temperatureC > MAX_START_TEMP_C -> "Acima de $MAX_START_TEMP_C °C: aguarde o resfriamento."
+        else -> null
     }
 }

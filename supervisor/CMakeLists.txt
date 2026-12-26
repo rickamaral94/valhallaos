@@ -51,10 +51,26 @@ if(BUILD_TESTING)
   target_compile_options(valhalla-supervisor-realwrite-tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME valhalla-supervisor-realwrite-tests COMMAND valhalla-supervisor-realwrite-tests)
 
+  # valhallad, whole: same rule, it only ever sees a copy of the Portal's
+  # nodes in a temporary directory. The real one is built by Android.bp.
+  add_library(valhallad-core STATIC ${VALHALLA_CORE_SOURCES} src/portal_backend.cpp src/daemon.cpp)
+  target_include_directories(valhallad-core PUBLIC include)
+  target_compile_definitions(valhallad-core PRIVATE VALHALLA_ALLOW_SYSFS_WRITE)
+  target_compile_options(valhallad-core PRIVATE -Wall -Wextra -Wpedantic)
+  add_executable(valhalla-daemon-tests tests/test_daemon.cpp)
+  target_link_libraries(valhalla-daemon-tests PRIVATE valhallad-core)
+  target_compile_options(valhalla-daemon-tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME valhalla-daemon-tests COMMAND valhalla-daemon-tests)
+  add_executable(valhallad src/valhallad.cpp)
+  target_link_libraries(valhallad PRIVATE valhallad-core)
+  target_compile_options(valhallad PRIVATE -Wall -Wextra -Wpedantic)
+
   # config/profiles.json and tools/profile_plan.py must agree with policy.cpp.
   find_package(Python3 COMPONENTS Interpreter)
   if(Python3_FOUND)
     add_test(NAME valhalla-parity COMMAND Python3::Interpreter
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_parity.py $<TARGET_FILE:valhalla-supervisor>)
+    add_test(NAME valhallad-socket COMMAND Python3::Interpreter
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_valhallad.py $<TARGET_FILE:valhallad>)
   endif()
 endif()

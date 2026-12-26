@@ -15,6 +15,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import org.valhallaos.launcher.model.LibraryItem
+import org.valhallaos.launcher.model.PowerChoice
 import java.io.File
 import java.io.IOException
 
@@ -50,6 +51,7 @@ class Library(private val context: Context) {
     private var gameOverrides by mutableStateOf(overrides())
     private var covers by mutableStateOf(entries("cover:"))
     private var emulators by mutableStateOf(entries("emulator:"))
+    private var power by mutableStateOf(entries("power:"))
 
     private val everything by derivedStateOf {
         (androidApps + roms)
@@ -138,6 +140,16 @@ class Library(private val context: Context) {
     fun preferEmulator(system: String, label: String) {
         prefs.edit().putString("emulator:$system", label).apply()
         emulators = entries("emulator:")
+    }
+
+    /** Energy mode chosen for this item; null follows the console. */
+    fun power(item: LibraryItem): PowerChoice? = power[item.id]?.let(PowerChoice::parse)
+
+    fun setPower(item: LibraryItem, choice: PowerChoice?) {
+        prefs.edit().apply {
+            if (choice == null) remove("power:${item.id}") else putString("power:${item.id}", choice.save())
+        }.apply()
+        power = entries("power:")
     }
 
     fun markPlayed(item: LibraryItem) {
