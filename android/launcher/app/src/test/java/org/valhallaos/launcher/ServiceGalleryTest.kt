@@ -31,6 +31,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w853dp-h480dp-land-360dpi")
 class ServiceGalleryTest {
+    @Volatile private var samples = 0
+
     @get:Rule(order = -1)
     val telemetry = object : org.junit.rules.ExternalResource() {
         private val original = org.valhallaos.launcher.supervisor.valhallad
@@ -42,7 +44,7 @@ class ServiceGalleryTest {
             val cpu = listOf(900, 1300, 1350, 1120, 980, 1770, 1920, 1100, 1350, 1800, 1390, 1140)
             val gpu = listOf(340, 320, 290, 340, 395, 267, 310, 340, 290, 248, 301, 375)
             org.valhallaos.launcher.supervisor.valhallad = { line ->
-                if (line == "status") index++
+                if (line == "status") { index++; samples++ }
                 """{"ok":true,"global":"balanced","global_hz":60,"session":"","effective":"balanced",
                 "refresh_hz":60,"verified":true,"limited":false,"note":"","cpu_mhz":2726,"gpu_mhz":550,
                 "temp_c":48,"fan_level":3,"battery":76,"ultra":true,"cpu_now_mhz":${cpu[index % cpu.size]},"gpu_now_mhz":${gpu[index % gpu.size]}}"""
@@ -166,10 +168,17 @@ class ServiceGalleryTest {
         press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT)
         press(KeyEvent.KEYCODE_BUTTON_THUMBR)
         settle { shows(" / 2726 MHz") && shows(" / 550 MHz") }
+        // Lifecycle delays can run on the main looper rather than the Compose clock.
         repeat(24) {
-            rule.mainClock.advanceTimeBy(2100)
-            rule.waitForIdle()
+            val previous = samples
+            rule.waitUntil(5_000) {
+                shadowOf(android.os.Looper.getMainLooper()).idleFor(2100, java.util.concurrent.TimeUnit.MILLISECONDS)
+                rule.mainClock.advanceTimeBy(2100)
+                rule.waitForIdle()
+                samples > previous
+            }
         }
+        assertTrue(samples >= 24)
         frame("19-painel-servico")
     }
 }
