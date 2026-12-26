@@ -1,15 +1,13 @@
-# Valhalla Launcher — skeleton Android (Kotlin/Compose)
+# Valhalla Launcher — Android (Kotlin/Compose)
 
 Launcher real (não mock HTML) do Valhalla OS para o Odin 2 Portal: tela inicial
 estilo SteamOS, controlada por gamepad, com biblioteca de jogos, seção
-Aplicativos e detalhe por jogo/app com perfil e solicitação de overclock ao
+Aplicativos e detalhe por jogo/app com modo de energia pedido ao
 supervisor.
 
-**Estado: skeleton compilável por construção, ainda não compilado.** O
-ambiente onde ele foi escrito não tem JDK nem Android SDK, e nenhum SDK
-pesado foi baixado. A validação feita aqui é estrutural
-(`scripts/validate_structure.py`). A primeira compilação de verdade é o
-passo abaixo, numa máquina com JDK 17 + Android SDK 35.
+**Estado:** compila, e os testes JVM/Robolectric passam, incluindo a navegação
+só com o controle. Ainda não foi executado em um Odin. Os modos de energia são
+prévia: só mudam o aparelho quando o supervisor existir na ROM.
 
 ## O que tem
 
@@ -21,30 +19,40 @@ passo abaixo, numa máquina com JDK 17 + Android SDK 35.
   também LAUNCHER (testável como app comum na stock). **Nenhuma permissão**:
   sem INTERNET, sem `QUERY_ALL_PACKAGES` (visibilidade só via `<queries>`
   MAIN/LAUNCHER), sem root.
-- UI Compose (`ui/ValhallaLauncherApp.kt`): barra de estado, trilho
-  Jogos/Aplicativos, home com hero "Continuar jogando" + fileira de
-  biblioteca, Aplicativos por categoria (espelhando `config/apps.json`) e
-  tela de detalhe com perfil/refresh/Turnip, seletor de etapa OC
-  (Stock–OC4, 3.200/680 → 3.360/719 MHz) e confirmação explícita por jogo.
-- Gamepad (`ui/GamepadFocus.kt`): D-pad/analógico via focus search do
-  Compose, anel de foco sempre visível, A confirma, B volta, LB/RB troca de
-  seção, foco inicial no hero. Toque também funciona.
-- Modelo (`model/Models.kt`): perfis Eco/Balanceado/Performance/Overclock,
-  etapas OC, jogos/apps/categorias — espelha `config/profiles.json`,
+- Biblioteca real (`data/`): jogos Android instalados + ROMs das pastas que a
+  pessoa adicionar em Ajustes (seletor do Android, só leitura, sem permissão de
+  armazenamento). Espera uma subpasta por console (`snes`, `ps2`, `switch`…).
+  O resultado fica em cache; só relê as pastas em "Atualizar biblioteca".
+- Emuladores (`data/RomSystems.kt`): pacotes, ações e extras tirados das tabelas
+  Android do ES-DE (MIT). Nenhum foi testado no Portal ainda. RetroArch precisa
+  do core já baixado e de acesso aos arquivos.
+- Capas: `covers`/`images` dentro do console, `downloaded_media` do ES-DE, ou
+  escolhida por jogo. Sem internet: o launcher não baixa capas.
+- Telas (`ui/`): Jogos (continuar, filtros por console, favoritos), Aplicativos,
+  Ajustes, busca e opções por item com os quatro modos de energia (prévia).
+- Botões: A joga, B volta, X opções, Y busca, LB/RB troca de seção. No toque,
+  segurar equivale a X.
+- Gamepad (`ui/GamepadFocus.kt`): direcional/analógico via busca de foco do
+  Android, anel sempre visível, A confirma, B volta ao mesmo cartão, LB/RB
+  troca de seção. No LineageOS o controle embutido do Portal aparece como
+  Xbox 360 (045e:028e). `GamepadNavigationTest` percorre as telas com esses
+  botões na resolução do Portal; falta confirmar no aparelho.
+- Modelo (`model/Models.kt`): modos Econômico/Balanceado/Performance/Ultra,
+  jogos/apps/categorias — espelha `config/profiles.json`,
   `config/apps.json` e `config/presets.json` sem ler nem alterar esses
   arquivos em runtime.
 - Supervisor (`supervisor/`): contrato fechado e seguro —
-  `SupervisorRequest` é sealed com apenas aplicar perfil, pedir etapa OC,
+  `SupervisorRequest` é sealed com apenas aplicar modo,
   liberar sessão e consultar estado. Não existe comando shell, caminho
-  sysfs, voltagem ou frequência arbitrária no protocolo. `OcGate` aplica os
-  gates de entrada (carregando, bateria ≥ 40%, temperatura ≤ 70 °C, opt-in
+  sysfs, voltagem ou frequência arbitrária no protocolo. `UltraGate` aplica os
+  gates de entrada (bateria ≥ 40%, temperatura ≤ 70 °C, opt-in
   explícito, sensor válido). `StubSupervisorClient` valida igual ao
   supervisor real especificado, mas **não executa nada** e marca o estado
   como simulado (UI mostra MOCK).
 - `data/InstalledAppsRepository.kt` — lista apps launchable e resolve
   intents de abertura; app ausente vira mensagem, nunca crash.
-- Testes JVM (`app/src/test/.../SupervisorStubTest.kt`) — gates de OC,
-  default-deny do stub e retorno ao stock ao sair do perfil OC.
+- Testes JVM (`app/src/test/.../SupervisorStubTest.kt`) — gates do Ultra,
+  default-deny do stub e taxas de tela por modo.
 
 ## Build (máquina com JDK 17 + Android SDK 35)
 
@@ -83,12 +91,10 @@ python3 scripts/validate_structure.py
 
 ## Próximos passos (fora deste skeleton)
 
-1. Primeira compilação + ajustes que ela pedir; teste de foco/gamepad no
-   Odin (D-pad, A/B, LB/RB) e do anel de foco.
-2. Ícone do app (hoje sem `android:icon` — usa o padrão do sistema) e capas
-   reais da biblioteca.
-3. Biblioteca real: varredura de ports/emuladores + "Todos os aplicativos"
-   usando `InstalledAppsRepository`, persistência de perfil por jogo.
+1. Confirmar no Odin o controle embutido: direcional, analógico, A/B, LB/RB
+   e os layouts Xbox e Nintendo.
+2. Testar no Odin a abertura de cada emulador usado.
+3. Guardar o modo de energia por jogo quando o supervisor existir.
 4. Supervisor de verdade: serviço bound/AIDL no componente privilegiado,
    permissão de assinatura + checagem de UID, auditoria por concessão —
    trocando só a instância em `MainActivity` (`StubSupervisorClient` →

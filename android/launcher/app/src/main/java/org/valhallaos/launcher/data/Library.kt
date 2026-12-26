@@ -1,0 +1,205 @@
+package org.valhallaos.launcher.data
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import org.valhallaos.launcher.model.LibraryItem
+import java.io.File
+import java.io.IOException
+
+/**
+ * Games and apps on the device plus the user's choices about them. ROMs are
+ * cached so the launcher opens instantly and folders are only read again when
+ * asked. Properties are Compose state; call from the main thread.
+ */
+class Library(private val context: Context) {
+
+    private val prefs = context.getSharedPreferences("library", Context.MODE_PRIVATE)
+    private val cache = File(context.filesDir, "roms.json")
+    private val installed = InstalledAppsRepository(context)
+    private val scanner = RomScanner(context.contentResolver)
+    private val scanLock = Mutex()
+
+    private var androidApps by mutableStateOf<List<LibraryItem>>(emptyList())
+    private var roms by mutableStateOf<List<LibraryItem>>(emptyList())
+
+    /** False until the first load, so the UI does not flash "no games". */
+    var loaded by mutableStateOf(false)
+        private set
+    var scanning by mutableStateOf(false)
+        private set
+    var folders by mutableStateOf(prefs.getStringSet("folders", null).orEmpty().sorted())
+        private set
+    var artFolder by mutableStateOf(prefs.getString("artFolder", null))
+        private set
+    var favorites by mutableStateOf(prefs.getStringSet("favorites", null).orEmpty().toSet())
+        private set
+    var recent by mutableStateOf(prefs.getString("recent", null)?.split('\n').orEmpty())
+        private set
+    private var gameOverrides by mutableStateOf(overrides())
+    private var covers by mutableStateOf(entries("cover:"))
+    private var emulators by mutableStateOf(entries("emulator:"))
+
+    private val everything by derivedStateOf {
+        (androidApps + roms)
+            .map { it.copy(isGame = gameOverrides[it.id] ?: it.isGame, cover = covers[it.id] ?: it.cover) }
+            .sortedBy { RomFiles.searchable(it.title) }
+    }
+    val games by derivedStateOf { everything.filter { it.isGame } }
+    val apps by derivedStateOf { everything.filter { !it.isGame } }
+
+    fun find(id: String): LibraryItem? = everything.firstOrNull { it.id == id }
+
+    /** Apps may be installed or removed at any time; ROMs come from the cache. */
+    suspend fun refreshApps() {
+        val apps = withContext(Dispatchers.IO) { installed.launchableApps() }
+        if (!loaded) roms = withContext(Dispatchers.IO) { readCache() }
+        androidApps = apps
+        loaded = true
+    }
+
+    /** Reads every folder again. Returns a message for the user. */
+    suspend fun rescan(): String = scanLock.withLock {
+        scanning = true
+        try {
+            val previous = roms
+            var unavailable = 0
+            val found = withContext(Dispatchers.IO) {
+                val art = artFolder?.let { readable { scanner.scanArt(Uri.parse(it)) } }.orEmpty()
+                folders.flatMap { folder ->
+                    // Keep what we knew about a folder on a removed SD card.
+                    readable { scanner.scan(Uri.parse(folder), art) }
+                        ?: previous.filter { it.belongsTo(folder) }.also { unavailable++ }
+                }.distinctBy { it.id }
+            }
+            roms = found.filter { rom -> folders.any { rom.belongsTo(it) } } // one may be gone by now
+            val current = roms
+            withContext(Dispatchers.IO) { writeCache(current) }
+            when {
+                unavailable > 0 -> "Uma pasta não pôde ser lida. O cartão SD está no lugar?"
+                folders.isEmpty() -> "Nenhuma pasta de ROMs adicionada."
+                found.isEmpty() -> "Nenhum jogo encontrado. Use uma pasta por console: snes, ps2, switch…"
+                else -> "${found.size} jogos de console na biblioteca."
+            }
+        } finally {
+            scanning = false
+        }
+    }
+
+    fun addFolder(tree: Uri) {
+        keepAccess(tree)
+        folders = (folders + tree.toString()).distinct().sorted()
+        prefs.edit().putStringSet("folders", folders.toSet()).apply()
+    }
+
+    /** Only forgets the folder; files are never touched. */
+    fun removeFolder(folder: String) {
+        folders = folders - folder
+        roms = roms.filter { !it.belongsTo(folder) }
+        prefs.edit().putStringSet("folders", folders.toSet()).apply()
+        writeCache(roms)
+    }
+
+    fun chooseArtFolder(tree: Uri) {
+        keepAccess(tree)
+        artFolder = tree.toString()
+        prefs.edit().putString("artFolder", artFolder).apply()
+    }
+
+    fun setCover(item: LibraryItem, picture: Uri) {
+        keepAccess(picture)
+        prefs.edit().putString("cover:${item.id}", picture.toString()).apply()
+        covers = entries("cover:")
+    }
+
+    fun toggleFavorite(item: LibraryItem) {
+        favorites = if (item.id in favorites) favorites - item.id else favorites + item.id
+        prefs.edit().putStringSet("favorites", favorites).apply()
+    }
+
+    fun setIsGame(item: LibraryItem, isGame: Boolean) {
+        prefs.edit().putBoolean("game:${item.id}", isGame).apply()
+        gameOverrides = overrides()
+    }
+
+    fun preferredEmulator(system: String?): String? = emulators[system]
+
+    fun preferEmulator(system: String, label: String) {
+        prefs.edit().putString("emulator:$system", label).apply()
+        emulators = entries("emulator:")
+    }
+
+    fun markPlayed(item: LibraryItem) {
+        recent = (listOf(item.id) + (recent - item.id)).take(MAX_RECENT)
+        prefs.edit().putString("recent", recent.joinToString("\n")).apply()
+    }
+
+    private fun LibraryItem.belongsTo(folder: String) = uri?.startsWith("$folder/") == true
+
+    private fun keepAccess(uri: Uri) =
+        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+
+    private fun <T> readable(read: () -> T): T? = try {
+        read()
+    } catch (e: IOException) {
+        null
+    } catch (e: SecurityException) {
+        null
+    } catch (e: IllegalArgumentException) { // provider: missing document
+        null
+    } catch (e: IllegalStateException) {
+        null
+    }
+
+    private fun entries(prefix: String): Map<String, String> = prefs.all
+        .filter { it.key.startsWith(prefix) && it.value is String }
+        .map { it.key.removePrefix(prefix) to it.value as String }.toMap()
+
+    private fun overrides(): Map<String, Boolean> = prefs.all
+        .filter { it.key.startsWith("game:") && it.value is Boolean }
+        .map { it.key.removePrefix("game:") to it.value as Boolean }.toMap()
+
+    private fun readCache(): List<LibraryItem> = try {
+        val array = JSONArray(cache.readText())
+        List(array.length()) { i ->
+            val o = array.getJSONObject(i)
+            LibraryItem(
+                id = o.getString("uri"), title = o.getString("title"), isGame = true,
+                system = o.getString("system"), uri = o.getString("uri"),
+                cover = if (o.has("cover")) o.getString("cover") else null,
+            )
+        }
+    } catch (e: IOException) {
+        emptyList() // first run
+    } catch (e: JSONException) {
+        emptyList() // damaged cache: "Atualizar biblioteca" rebuilds it
+    }
+
+    private fun writeCache(items: List<LibraryItem>) {
+        val array = JSONArray()
+        items.forEach {
+            array.put(
+                JSONObject().put("uri", it.uri).put("title", it.title)
+                    .put("system", it.system).putOpt("cover", it.cover),
+            )
+        }
+        val temp = File(cache.path + ".tmp")
+        temp.writeText(array.toString())
+        temp.renameTo(cache)
+    }
+
+    private companion object {
+        const val MAX_RECENT = 10
+    }
+}

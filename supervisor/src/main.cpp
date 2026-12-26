@@ -23,10 +23,9 @@ namespace {
 void usage() {
   std::cout <<
       "uso:\n"
-      "  valhalla-supervisor simulate --profile eco|balanced|performance|overclock\n"
+      "  valhalla-supervisor simulate --profile eco|balanced|performance|ultra\n"
       "      --battery N --temp-c C [--charging] [--opt-in] [--sensor-broken]\n"
-      "      [--stage oc0-stock|oc1|oc2|oc3|oc4-max] [--minutes N]\n"
-      "      [--validated-stage oc0-stock|oc1|oc2|oc3|oc4-max]\n"
+      "      [--minutes N]\n"
       "      [--battery-temp-c C] [--refresh-hz N]\n"
       "      [--package PKG] [--uid N] [--game-id ID]\n"
       "      [--game-scope none|profile_only|turnip_only|profile_and_turnip]\n"
@@ -34,7 +33,6 @@ void usage() {
       "      [--backend fake|linux-dry-run] [--sysfs-root PATH] [--gate-file PATH]\n"
       "      [--operation OP] [--timestamp EPOCH]\n"
       "  valhalla-supervisor profiles\n"
-      "  valhalla-supervisor stages\n"
       "\n"
       "simulacao apenas: nada e escrito no aparelho/sysfs.\n"
       "exit: 0 permitido, 2 negado/bloqueado, 3 falha de backend, 64 uso.\n";
@@ -65,23 +63,15 @@ int main(int argc, char** argv) {
   if (cmd == "profiles") {
     for (const Profile& p : PolicyEngine::profiles()) {
       std::cout << "{\"profile\":\"" << to_string(p.id) << "\",\"label\":\"" << p.label
-                << "\",\"cpu_prime_cap_mhz\":" << p.cpu_prime_cap_mhz
-                << ",\"gpu_cap_mhz\":" << p.gpu_cap_mhz
+                << "\",\"cpu_prime_max_khz\":" << p.cpu_prime_max_khz
+                << ",\"cpu_performance_max_khz\":" << p.cpu_performance_max_khz
+                << ",\"gpu_max_mhz\":" << p.gpu_max_mhz
                 << ",\"default_refresh_hz\":" << p.default_refresh_hz
                 << ",\"min_battery_percent\":" << p.min_battery_percent
                 << ",\"requires_charging\":" << (p.requires_charging ? "true" : "false")
                 << ",\"thermal_soft_c\":" << p.thermal_soft_c
                 << ",\"thermal_hard_c\":" << p.thermal_hard_c
                 << ",\"thermal_abort_c\":" << p.thermal_abort_c << "}\n";
-    }
-    return 0;
-  }
-  if (cmd == "stages") {
-    for (const OcStage& s : PolicyEngine::oc_stages()) {
-      std::cout << "{\"stage\":\"" << to_string(s.id) << "\",\"cpu_prime_mhz\":"
-                << s.cpu_prime_mhz << ",\"gpu_mhz\":" << s.gpu_mhz
-                << ",\"min_validation_minutes\":" << s.min_validation_minutes
-                << ",\"voltage_policy\":\"stock_no_overvolt_v1\"}\n";
     }
     return 0;
   }
@@ -98,7 +88,6 @@ int main(int argc, char** argv) {
   std::string gate_file;
   std::string operation_text;
   bool profile_set = false;
-  PolicyState state;
 
   try {
     for (int i = 2; i < argc; ++i) {
@@ -111,14 +100,6 @@ int main(int argc, char** argv) {
         auto p = parse_profile(value());
         if (!p) { std::cerr << "perfil desconhecido\n"; return 64; }
         req.policy.requested = *p; profile_set = true;
-      } else if (a == "--stage") {
-        auto s = parse_oc_stage(value());
-        if (!s) { std::cerr << "estagio desconhecido\n"; return 64; }
-        req.policy.stage = *s;
-      } else if (a == "--validated-stage") {
-        auto s = parse_oc_stage(value());
-        if (!s) { std::cerr << "estagio desconhecido\n"; return 64; }
-        state.validated_stage = *s;
       } else if (a == "--battery") req.policy.battery_percent = std::stoi(value());
       else if (a == "--temp-c") req.policy.temp_c = std::stod(value());
       else if (a == "--battery-temp-c") req.policy.battery_temp_c = std::stod(value());
@@ -199,7 +180,7 @@ int main(int argc, char** argv) {
     return 64;
   }
 
-  Supervisor supervisor(*backend, audit, state);
+  Supervisor supervisor(*backend, audit);
   SupervisorResult r;
   try {
     r = supervisor.apply(req);
@@ -216,13 +197,11 @@ int main(int argc, char** argv) {
             << "  \"requested\": \"" << to_string(d.requested) << "\",\n"
             << "  \"effective\": \"" << to_string(d.effective) << "\",\n"
             << "  \"action\": \"" << to_string(d.action) << "\",\n"
-            << "  \"requested_stage\": \"" << to_string(d.requested_stage) << "\",\n"
-            << "  \"effective_stage\": \"" << to_string(d.effective_stage) << "\",\n"
-            << "  \"cpu_prime_mhz\": " << d.cpu_prime_mhz << ",\n"
-            << "  \"gpu_mhz\": " << d.gpu_mhz << ",\n"
+            << "  \"cpu_prime_max_khz\": " << d.cpu_prime_khz << ",\n"
+            << "  \"cpu_performance_max_khz\": " << d.cpu_performance_khz << ",\n"
+            << "  \"gpu_max_mhz\": " << d.gpu_mhz << ",\n"
             << "  \"fan_percent\": " << d.fan_percent << ",\n"
             << "  \"refresh_hz\": " << d.refresh_hz << ",\n"
-            << "  \"voltage_policy\": \"stock_no_overvolt_v1\",\n"
             << "  \"auth_disposition\": \"" << r.auth.disposition << "\",\n"
             << "  \"applied_simulated\": " << (r.applied ? "true" : "false") << ",\n"
             << "  \"reasons\": " << reasons_json(d.reasons) << ",\n"

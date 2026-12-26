@@ -4,7 +4,7 @@
 Regras duras:
 - status=verified exige evidência medida (device+data+método);
 - gain_claim é sempre null: ganho só nasce de A/B comparável registrado;
-- refresh precisa caber nas opções do perfil; overclock nunca é preset padrão
+- refresh precisa caber nas opções do perfil; Ultra nunca é preset padrão
   silencioso (exige opt-in do perfil e carregador, via profile_plan.decide).
 """
 import argparse, json, re, sys
@@ -59,7 +59,7 @@ def validate(data):
         if p["status"] == "verified":
             assert ev["measured"] and ev["device"] and ev["date"] and ev["method"], (
                 f"{p['id']}: verified exige evidência medida (device/data/método)")
-        if p["profile"] == "overclock":
+        if p["profile"] == "ultra":
             assert p["status"] != "verified" or ev["measured"], p["id"]
     return True
 

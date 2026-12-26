@@ -18,7 +18,9 @@ std::vector<PlannedWrite> plan_writes(const PolicyDecision& d) {
   return {
       {Operation::FanCurveSet, Node::FanPercent, std::to_string(d.fan_percent)},
       {Operation::CpuCeilingSet, Node::CpuPrimeMaxKhz,
-       std::to_string(d.cpu_prime_mhz * 1000)},
+       std::to_string(d.cpu_prime_khz)},
+      {Operation::CpuCeilingSet, Node::CpuPerformanceMaxKhz,
+       std::to_string(d.cpu_performance_khz)},
       {Operation::GpuCeilingSet, Node::GpuMaxHz,
        std::to_string(static_cast<long long>(d.gpu_mhz) * 1000000LL)},
       {Operation::RefreshRateSet, Node::RefreshHz, std::to_string(d.refresh_hz)},

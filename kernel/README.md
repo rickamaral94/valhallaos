@@ -22,6 +22,10 @@ Regras duras (validadas em código, `opp_patch.py`):
 - labels DTS, voltagens e bus da GPU vêm do inventário medido, nunca
   chutados. Inventário de exemplo gera saída **DRAFT — NÃO APLICAR**.
 
+> **Plano atual da GPU:** `for-galaxy/`, feito contra a árvore real do Portal.
+> O gerador abaixo é anterior a ela: seu nível de GPU herda um corner baixo
+> demais para 719 MHz, e seu OPP de CPU não deve ter efeito.
+
 ## Arquivos
 
 - `opp_patch.py` — validador + gerador (CLI `validate` / `generate`).

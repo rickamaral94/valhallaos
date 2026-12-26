@@ -33,7 +33,7 @@ fun macroAllowed(steps: Int, durationMs: Int, onlineAnticheat: Boolean): Boolean
 data class HelpItem(val title: String, val action: String)
 fun diagnose(tempC: Int, driverCrashes: Int, storageFreeGb: Int): List<HelpItem> {
     val out = mutableListOf<HelpItem>()
-    if (tempC >= 82) out += HelpItem("Está quente demais", "Pare o overclock e deixe esfriar.")
+    if (tempC >= 82) out += HelpItem("Está quente demais", "Saia do modo Ultra e deixe esfriar.")
     if (driverCrashes > 0) out += HelpItem("O jogo fechou", "Volte ao driver anterior; seu save não é apagado.")
     if (storageFreeGb < 5) out += HelpItem("Pouco espaço", "Libere espaço ou mova jogos para o cartão SD.")
     return out.ifEmpty { listOf(HelpItem("Tudo certo", "Nada para ajustar. Bom jogo!")) }

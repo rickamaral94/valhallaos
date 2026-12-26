@@ -11,7 +11,9 @@ namespace valhalla {
 // paths must come from a read-only inventory of the device (see
 // docs/arquitetura.md) -- they are NOT guessed here. relative_path() is a
 // provisional logical mapping under the configured root.
-enum class Node { CpuPrimeMaxKhz, GpuMaxHz, FanPercent, RefreshHz, ThermalTempMilliC };
+enum class Node {
+  CpuPrimeMaxKhz, CpuPerformanceMaxKhz, GpuMaxHz, FanPercent, RefreshHz, ThermalTempMilliC
+};
 
 std::string to_string(Node node);
 std::string relative_path(Node node);

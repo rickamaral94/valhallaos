@@ -1,0 +1,81 @@
+package org.valhallaos.launcher.data
+
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.DocumentsContract
+import org.valhallaos.launcher.model.LibraryItem
+
+/** Opens an app, or a ROM straight in its emulator. */
+class GameLauncher(private val context: Context) {
+
+    private val packageManager = context.packageManager
+
+    fun installedEmulators(system: RomSystem): List<Emulator> =
+        system.emulators.filter { componentOf(it) != null }
+
+    /** Null when it opened, otherwise a message for the user. */
+    fun launch(item: LibraryItem, preferredEmulator: String?): String? {
+        val intent = if (item.packageName != null) {
+            packageManager.getLaunchIntentForPackage(item.packageName)
+                ?: return "${item.title} não está mais instalado."
+        } else {
+            val system = RomSystems.byId(item.system) ?: return "Console desconhecido."
+            val installed = installedEmulators(system)
+            val emulator = installed.firstOrNull { it.label == preferredEmulator } ?: installed.firstOrNull()
+                ?: return "Falta um emulador de ${system.label}. Instale: " +
+                    system.emulators.joinToString(" ou ") { it.label } + "."
+            romIntent(emulator, Uri.parse(item.uri))
+                ?: return "${emulator.label} não consegue abrir jogos desta pasta."
+        }
+        return try {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            null
+        } catch (e: ActivityNotFoundException) {
+            "Não foi possível abrir ${item.title}."
+        } catch (e: SecurityException) {
+            "Sem acesso ao arquivo. Adicione a pasta de ROMs de novo em Ajustes."
+        }
+    }
+
+    private fun componentOf(emulator: Emulator): ComponentName? = emulator.components
+        .map { ComponentName(it.substringBefore('/'), it.substringAfter('/')) }
+        .firstOrNull {
+            try {
+                packageManager.getActivityInfo(it, 0)
+                true
+            } catch (e: PackageManager.NameNotFoundException) {
+                false
+            }
+        }
+
+    internal fun romIntent(emulator: Emulator, rom: Uri): Intent? {
+        val component = componentOf(emulator) ?: return null
+        val intent = Intent(emulator.action).setComponent(component)
+        emulator.category?.let(intent::addCategory)
+        if (emulator.clearTask) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        if (emulator.wantsPath) {
+            val path = RomFiles.pathOf(DocumentsContract.getDocumentId(rom)) ?: return null
+            intent.putExtra(emulator.extra ?: "ROM", path)
+        } else {
+            if (emulator.extra != null) intent.putExtra(emulator.extra, rom.toString()) else intent.setData(rom)
+            // Lends this one file to the emulator. Extras are not covered by
+            // the grant flag, ClipData is.
+            intent.clipData = ClipData.newRawUri(null, rom)
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        emulator.core?.let { core ->
+            val pkg = component.packageName
+            intent.putExtra("LIBRETRO", "/data/data/$pkg/cores/${core}_libretro_android.so")
+            intent.putExtra("CONFIGFILE", "/storage/emulated/0/Android/data/$pkg/files/retroarch.cfg")
+        }
+        if (component.packageName == "com.github.stenzek.duckstation") intent.putExtra("resumeState", false)
+        return intent
+    }
+}

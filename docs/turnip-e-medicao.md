@@ -17,7 +17,7 @@ Sem medição, sem promessa. Cada perfil/driver é julgado assim:
 3. Registrar: fps real, 1% low, frame time médio/p95, GPU ms, CPU main/render, draws/passes quando o jogo expõe, temperatura inicial/final, bateria %/hora, fan e ruído percebido.
 4. Repetir em cena densa e cena leve; BOTW/TOTK usam o Medir desempenho 60 s já existente.
 5. Ganho só conta se passar do ruído entre repetições e não custar temperatura/bateria desproporcional.
-6. Overclock: pico de 60 s é só triagem e nunca promove etapa. A decisão é
+6. Ultra: pico de 60 s é só triagem e nunca aprova o modo. A decisão é
    sustentada (15 e 30 min), com clocks residentes, tempo em throttle e
    inspeção de artefatos/crashes; ver `docs/perfis-e-overclock.md`.
 
@@ -25,5 +25,5 @@ Sem medição, sem promessa. Cada perfil/driver é julgado assim:
 
 - Eco: mesmo 1% low com menos Wh/h ou menos ruído.
 - Performance: melhor 1% low/frame time que Balanceado sem throttle precoce.
-- Overclock: ganho sustentado ≥2% (1% low ou GPU ms) acima do ruído, sem overvolt, sem crash/artefato e com temperatura dentro dos gates. Ganho só de pico reprova.
+- Ultra: ganho sustentado ≥2% (1% low ou GPU ms) acima do ruído, sem crash/artefato e com temperatura dentro dos gates. Ganho só de pico reprova.
 - Turnip novo: ganha ou empata com menos glitch; empate com risco não promove.

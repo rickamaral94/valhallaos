@@ -1,0 +1,121 @@
+package org.valhallaos.launcher
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.valhallaos.launcher.data.GameLauncher
+import org.valhallaos.launcher.data.Library
+import org.valhallaos.launcher.model.LibraryItem
+
+/** Scanning, persistence and the exact intents sent to emulators. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class LibraryTest {
+
+    @get:Rule
+    val device = FakeDevice()
+
+    private val context: Context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private lateinit var library: Library
+
+    @Before
+    fun scan() = runBlocking {
+        library = Library(context)
+        library.refreshApps()
+        library.addFolder(FakeStorage.ROMS)
+        assertEquals("6 jogos de console na biblioteca.", library.rescan())
+    }
+
+    private fun game(title: String): LibraryItem = library.games.first { it.title == title }
+
+    private fun launch(title: String, emulator: String? = null): Intent? {
+        assertNull(GameLauncher(context).launch(game(title), emulator))
+        return shadowOf(context as android.app.Application).nextStartedActivity
+    }
+
+    @Test
+    fun findsAndroidGamesAndRomsInOrder() {
+        assertEquals(
+            listOf("Ágil Corrida", "Chrono Trigger", "Hades", "Lumines", "Metroid Fusion", "Okami", "Shadow of the Colossus"),
+            library.games.map { it.title },
+        )
+        assertEquals(listOf("Configurações", "Firefox", "NetherSX2", "RetroArch"), library.apps.map { it.title })
+        assertNotNull(game("Chrono Trigger").cover)
+        assertNull(game("Okami").cover)
+    }
+
+    @Test
+    fun choicesAndRomsSurviveARestart() = runBlocking {
+        library.toggleFavorite(game("Okami"))
+        library.markPlayed(game("Hades"))
+        library.markPlayed(game("Okami"))
+        library.setIsGame(library.apps.first { it.title == "Firefox" }, true)
+        FakeStorage.available = false // reopening must not need the folders
+        val reopened = Library(context)
+        reopened.refreshApps()
+        assertEquals(library.games, reopened.games)
+        assertTrue(reopened.games.any { it.title == "Firefox" })
+        assertEquals(setOf(game("Okami").id), reopened.favorites)
+        assertEquals(listOf(game("Okami").id, game("Hades").id), reopened.recent.filter { it.isNotEmpty() })
+    }
+
+    @Test
+    fun removedCardKeepsTheLibrary() = runBlocking {
+        val before = library.games
+        FakeStorage.available = false
+        assertTrue(library.rescan().contains("cartão SD"))
+        assertEquals(before, library.games)
+    }
+
+    @Test
+    fun removingAFolderForgetsItsGames() = runBlocking {
+        library.removeFolder(library.folders.single())
+        assertEquals(listOf("Ágil Corrida"), library.games.map { it.title })
+        val reopened = Library(context)
+        reopened.refreshApps()
+        assertEquals(listOf("Ágil Corrida"), reopened.games.map { it.title })
+    }
+
+    @Test
+    fun ps2GetsAContentUriItMayRead() {
+        val intent = launch("Okami")!!
+        assertEquals("xyz.aethersx2.android.EmulationActivity", intent.component!!.className)
+        assertEquals(Intent.ACTION_MAIN, intent.action)
+        assertEquals(game("Okami").uri, intent.getStringExtra("bootPath"))
+        assertEquals(Uri.parse(game("Okami").uri), intent.clipData!!.getItemAt(0).uri)
+        assertTrue(intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        assertFalse(intent.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0)
+    }
+
+    @Test
+    fun retroArchGetsAPathAndACore() {
+        val intent = launch("Chrono Trigger")!!
+        assertEquals("com.retroarch.aarch64", intent.component!!.packageName)
+        assertEquals("/storage/emulated/0/ROMs/snes/Chrono Trigger (USA).sfc", intent.getStringExtra("ROM"))
+        assertEquals(
+            "/data/data/com.retroarch.aarch64/cores/snes9x_libretro_android.so",
+            intent.getStringExtra("LIBRETRO"),
+        )
+    }
+
+    @Test
+    fun androidGameOpensAndMissingEmulatorIsExplained() {
+        assertEquals("com.exemplo.corrida", launch("Ágil Corrida")!!.component!!.packageName)
+        val message = GameLauncher(context).launch(game("Hades"), null)
+        assertEquals("Falta um emulador de Nintendo Switch. Instale: Eden ou Kenji-NX.", message)
+    }
+}
