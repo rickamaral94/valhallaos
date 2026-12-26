@@ -48,7 +48,9 @@ class ProfilesTest(unittest.TestCase):
         self.assertEqual(decide("eco", 80, 50, sensor_ok=False)["effective"], "eco")
 
     def test_refresh_only_what_the_panel_has(self):
-        self.assertEqual(decide("performance", 80, 50, refresh_hz=165)["refresh_hz"], 165)
+        self.assertEqual(decide("performance", 80, 50, refresh_hz=90)["refresh_hz"], 90)
+        # The Portal's panel stops at 120 Hz.
+        self.assertEqual(decide("performance", 80, 50, refresh_hz=165)["refresh_hz"], 120)
         d = decide("balanced", 80, 50, refresh_hz=40)
         self.assertEqual((d["refresh_hz"], d["action"]), (60, "downgrade"))
 

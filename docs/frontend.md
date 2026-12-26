@@ -24,6 +24,12 @@ Botão dedicado abre painel lateral: FPS/frame time, CPU/GPU, temperatura, bater
 
 Direção visual estilo Steam Deck / Big Picture (pedido do Ricardo em 26/12/2026, após rejeitar o primeiro mock): azul-marinho profundo, hero grande de "continuar jogando" com botão Jogar verde, barra superior com perfil/bateria/Wi-Fi/relógio, trilho lateral de ícones, fileira de recentes e grade de biblioteca com capas retrato, painel lateral de detalhes por jogo (perfil, refresh, Turnip) e rodapé com botões A/B/X/Y. Capas são placeholders gerados em CSS, sem assets copiados. Mock navegável em `frontend/index.html`, prévia em `frontend/preview.png` (visual apenas, sem integração com Android).
 
+**Launcher real, desde a 0.5.0:** quase preto (OLED), com a luz do jogo
+selecionado no fundo; seções em abas no topo com LB/RB, no lugar do trilho
+lateral; prateleira horizontal com o último jogo largo e os recentes; grade de
+capas sem moldura; foco com anel branco e leve aumento. Referências: SteamOS e
+modo Xbox do Windows, sem copiar assets. O mock HTML não acompanha essa mudança.
+
 ## Acessibilidade e controle
 
 - Navegação completa por D-pad/analógico, A confirma, B volta, gatilhos trocam coleção.

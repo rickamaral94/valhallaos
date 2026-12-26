@@ -40,9 +40,9 @@ const std::vector<Profile>& PolicyEngine::profiles() {
        {{45,0},{55,25},{65,45},{75,70},{82,100}}, 5, false, false, 72, 78, 82},
       {ProfileId::Balanced, "Balanceado", 2726400, 2323200, 550, 60, {60,90,120},
        {{45,15},{55,35},{65,55},{75,80},{82,100}}, 10, false, false, 75, 80, 84},
-      {ProfileId::Performance, "Performance", 3187200, 2803200, 680, 120, {60,90,120,144,165},
+      {ProfileId::Performance, "Performance", 3187200, 2803200, 680, 120, {60,90,120},
        {{45,30},{55,50},{65,70},{75,90},{82,100}}, 20, false, false, 78, 82, 86},
-      {ProfileId::Ultra, "Ultra Performance", 3187200, 2803200, 719, 120, {60,90,120,144,165},
+      {ProfileId::Ultra, "Ultra Performance", 3187200, 2803200, 719, 120, {60,90,120},
        {{45,45},{55,65},{65,85},{75,100},{82,100}}, 40, false, true, 78, 82, 85},
   };
   return kProfiles;

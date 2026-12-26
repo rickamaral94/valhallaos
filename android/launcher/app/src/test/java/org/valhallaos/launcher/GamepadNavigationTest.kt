@@ -292,13 +292,13 @@ class GamepadNavigationTest {
         addRoms()
         repeat(3) { press(KeyEvent.KEYCODE_BUTTON_R1) }
         assertFocused("Adicionar pasta")
-        assertFalse(shows("X  Opções"))
+        assertFalse(shows("Opções"))
         press(KeyEvent.KEYCODE_DPAD_UP)
         assertFocused("Wi-Fi")
         press(KeyEvent.KEYCODE_BUTTON_A)
         assertEquals(Settings.ACTION_WIFI_SETTINGS, shadowOf(rule.activity).nextStartedActivity.action)
         home(fromGame = false)
         assertFocused("Chrono Trigger")
-        assertTrue(shows("X  Opções"))
+        assertTrue(shows("Opções"))
     }
 }

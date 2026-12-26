@@ -7,11 +7,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -20,26 +25,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import org.valhallaos.launcher.model.PowerChoice
 import org.valhallaos.launcher.model.PowerProfile
 import org.valhallaos.launcher.supervisor.Power
 import org.valhallaos.launcher.supervisor.SupervisorState
 import org.valhallaos.launcher.ui.theme.ValhallaColors
-import kotlin.math.roundToInt
 
 /** Energy of the whole console: A on a mode puts it into effect at once. */
 @Composable
 fun PowerScreen(power: Power, pageFocus: FocusRequester, onChoice: (PowerChoice) -> Unit) {
     val state = power.state
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = PAGE_MARGIN, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Energia do console", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
+        Text("Energia do console", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = ValhallaColors.OnSurface)
         when {
             power.isSimulated ->
                 Text("Prévia: os modos só mudam o aparelho na ROM Valhalla.", color = ValhallaColors.Accent)
@@ -61,18 +67,26 @@ fun PowerScreen(power: Power, pageFocus: FocusRequester, onChoice: (PowerChoice)
 
 @Composable
 private fun NowRunning(state: SupervisorState) {
-    Text(
-        "CPU até ${state.cpuMhz} MHz   ·   GPU até ${state.gpuMhz} MHz   ·   " +
-            "Ventoinha ${state.fanLevel} de 8   ·   ${state.temperatureC} °C",
-        color = ValhallaColors.OnSurface,
-    )
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        listOf(
+            "CPU até ${state.cpuMhz} MHz", "GPU até ${state.gpuMhz} MHz",
+            "Ventoinha ${state.fanLevel} de 8", "${state.temperatureC} °C",
+        ).forEach {
+            Text(
+                it, color = ValhallaColors.OnSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .background(ValhallaColors.Panel, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
+    }
     val (text, color) = when {
         !state.verified -> "Não confirmado pelo sistema. ${state.note}" to ValhallaColors.Warning
         state.active.mode != state.global.mode && !state.inGame ->
             "Em ${state.active.mode.label} por enquanto: ${state.note}" to ValhallaColors.Warning
         state.limited -> "O sistema reduziu os clocks para esfriar." to ValhallaColors.Warning
         else -> "✓ Confirmado pelo sistema" + state.note.let { if (it.isEmpty()) "" else ": $it" } to
-            ValhallaColors.PlayGreen
+            ValhallaColors.PlayBright
     }
     Text(text, color = color)
 }
@@ -94,35 +108,34 @@ fun PowerPicker(
     ) {
         modes.forEach { mode ->
             val selected = mode == choice.mode
-            Box(
+            Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .background(
-                        if (selected) ValhallaColors.SurfaceVariant else ValhallaColors.Surface,
-                        RoundedCornerShape(12.dp),
+                    .gamepadCard(
+                        selected = selected,
+                        focusRequester = pageFocus.takeIf { selected },
+                        onConfirm = {
+                            val offered = offered(mode)
+                            val hz = listOf(choice.refreshHz, mode.defaultRefreshHz).firstOrNull { it in offered }
+                            onChoice(PowerChoice(mode, hz ?: offered.last()))
+                        },
                     )
-                    .then(if (selected && pageFocus != null) Modifier.focusRequester(pageFocus) else Modifier)
-                    .gamepadCard(onConfirm = {
-                        val offered = offered(mode)
-                        val hz = listOf(choice.refreshHz, mode.defaultRefreshHz).firstOrNull { it in offered }
-                        onChoice(PowerChoice(mode, hz ?: offered.last()))
-                    })
-                    .padding(12.dp),
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Column {
-                    Text(
-                        if (selected) "✓ ${mode.label}" else mode.label,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                        color = ValhallaColors.OnSurface,
-                    )
-                    Text(mode.description, color = ValhallaColors.Muted, fontSize = 12.sp)
-                    Text(
-                        "CPU ${mode.cpuPrimeMaxKhz / 1000} MHz\nGPU ${mode.gpuMaxMhz} MHz",
-                        color = ValhallaColors.Muted,
-                        fontSize = 12.sp,
-                    )
-                }
+                Box(Modifier.size(28.dp, 4.dp).background(colorOf(mode), CircleShape))
+                Text(
+                    if (selected) "✓ ${mode.label}" else mode.label,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ValhallaColors.OnSurface,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Text(mode.description, color = ValhallaColors.Muted, fontSize = 13.sp, lineHeight = 17.sp)
+                Spacer(Modifier.weight(1f).heightIn(min = 6.dp))
+                Meter("CPU", mode.cpuPrimeMaxKhz / 1000, PowerProfile.ULTRA.cpuPrimeMaxKhz / 1000, colorOf(mode))
+                Meter("GPU", mode.gpuMaxMhz, PowerProfile.ULTRA.gpuMaxMhz, colorOf(mode))
             }
         }
     }
@@ -134,6 +147,22 @@ fun PowerPicker(
             if (next != choice.refreshHz) onChoice(choice.copy(refreshHz = next))
         },
     )
+}
+
+private fun colorOf(mode: PowerProfile) = when (mode) {
+    PowerProfile.ECO -> Color(0xFF3DDC7F)
+    PowerProfile.BALANCED -> Color(0xFF5AB4FF)
+    PowerProfile.PERFORMANCE -> Color(0xFFFFA94D)
+    PowerProfile.ULTRA -> Color(0xFFFF5C7A)
+}
+
+/** The mode's ceiling against the highest one this project offers. */
+@Composable
+private fun Meter(name: String, mhz: Int, top: Int, color: Color) {
+    Text("$name $mhz MHz", color = ValhallaColors.OnSurface, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    Box(Modifier.fillMaxWidth().height(4.dp).background(ValhallaColors.Panel, CircleShape)) {
+        Box(Modifier.fillMaxWidth(mhz.toFloat() / top).fillMaxHeight().background(color, CircleShape))
+    }
 }
 
 /** Rates this screen really has. */

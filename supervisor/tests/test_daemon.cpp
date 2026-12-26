@@ -147,7 +147,7 @@ static void only_the_launcher_and_only_known_requests() {
   CHECK(has(r.ask("global mode=performance hz=60", 10999), "\"ok\":false"));
   CHECK(has(r.ask("status", 0), "\"ok\":false"));
   CHECK(has(r.daemon.handle("status", 5, std::nullopt, 1, 1), "\"ok\":false"));
-  for (const char* bad : {"", "shell id=x", "global", "global mode=turbo hz=60", "global mode=eco hz=165",
+  for (const char* bad : {"", "shell id=x", "global", "global mode=turbo hz=60", "global mode=eco hz=120", "global mode=performance hz=165",
                           "global mode=ultra hz=60", "global mode=eco hz=-60", "global mode=eco hz=60 id=x",
                           "global mode=eco hz=60 mode=performance", "session mode=eco hz=60",
                           "session id=../../etc mode=eco hz=60", "session id=a\"b mode=eco hz=60",
@@ -311,15 +311,15 @@ static void other_hardware_is_left_alone() {
 
 static void choices_survive_and_stopping_is_safe() {
   Rig r;
-  r.ask("global mode=performance hz=144");
+  r.ask("global mode=performance hz=90");
   const Settings s = Settings::parse(r.daemon.settings().serialize());
-  CHECK(s.mode == ProfileId::Performance && s.refresh_hz == 144);
+  CHECK(s.mode == ProfileId::Performance && s.refresh_hz == 90);
   Rig again(s);
   again.run(1);
-  CHECK(again.portal.gpu() == "680" && has(again.ask("status"), "\"refresh_hz\":144"));
+  CHECK(again.portal.gpu() == "680" && has(again.ask("status"), "\"refresh_hz\":90"));
   again.daemon.shutdown(again.now, 1);
   CHECK(again.portal.gpu() == "550" && again.portal.prime() == "2726400");
-  for (const char* bad : {"", "lixo", "mode=ultra hz=60", "mode=eco hz=165", "mode=performance"})
+  for (const char* bad : {"", "lixo", "mode=ultra hz=60", "mode=eco hz=120", "mode=performance hz=144", "mode=performance"})
     CHECK(Settings::parse(bad).mode == ProfileId::Balanced && Settings::parse(bad).refresh_hz == 60);
   CHECK(Settings::parse("mode=eco hz=60 locked=1 hold=1").policy.abort_hold);
 }

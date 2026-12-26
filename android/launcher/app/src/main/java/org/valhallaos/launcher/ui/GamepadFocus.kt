@@ -1,21 +1,42 @@
 package org.valhallaos.launcher.ui
 
 import android.view.KeyEvent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import org.valhallaos.launcher.ui.theme.ValhallaColors
 
 /**
@@ -63,36 +84,137 @@ class GamepadRouter {
     }
 }
 
-/** White ring while [interactionSource] is focused, thin outline otherwise. */
+/**
+ * The selected look: the element grows a little, gains a white ring set apart
+ * from it and, for pictures, a halo of their own colour. Nothing is drawn while unfocused.
+ */
 @Composable
-fun Modifier.focusRing(interactionSource: InteractionSource, shape: Shape): Modifier {
-    val focused by interactionSource.collectIsFocusedAsState()
-    return border(
-        width = if (focused) 3.dp else 1.dp,
-        color = if (focused) ValhallaColors.FocusBorder else ValhallaColors.SurfaceVariant,
-        shape = shape,
-    )
+fun Modifier.focusHighlight(
+    focused: Boolean,
+    radius: Dp,
+    glow: Color? = null,
+    grow: Float = 1.05f,
+): Modifier {
+    val amount by animateFloatAsState(if (focused) 1f else 0f, tween(140), label = "focus")
+    return zIndex(if (focused) 1f else 0f)
+        .graphicsLayer {
+            val scale = 1f + (grow - 1f) * amount
+            scaleX = scale
+            scaleY = scale
+        }
+        .drawWithContent {
+            val a = amount
+            if (a > 0f && glow != null) {
+                for (step in 1..9) {
+                    val out = (step * 2).dp.toPx()
+                    drawRoundRect(
+                        glow.copy(alpha = 0.045f * a),
+                        topLeft = Offset(-out, -out),
+                        size = Size(size.width + 2 * out, size.height + 2 * out),
+                        cornerRadius = CornerRadius(radius.toPx() + out),
+                    )
+                }
+            }
+            drawContent()
+            if (a > 0f) {
+                val gap = 3.dp.toPx()
+                drawRoundRect(
+                    ValhallaColors.FocusBorder.copy(alpha = a),
+                    topLeft = Offset(-gap, -gap),
+                    size = Size(size.width + 2 * gap, size.height + 2 * gap),
+                    cornerRadius = CornerRadius(radius.toPx() + gap),
+                    style = Stroke(2.5.dp.toPx()),
+                )
+            }
+        }
 }
 
 /**
- * Makes a card a single focus stop with a ring, confirmed by touch or A.
- * [onLongPress] is the touch counterpart of X.
- * [focusRequester] must precede the clickable, the node that takes the focus.
+ * One focus stop, confirmed by touch or A. [onLongPress] is the touch
+ * counterpart of X. [focusRequester] must precede the clickable, the node that
+ * takes the focus.
  */
 @OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun Modifier.gamepadCard(
+fun Modifier.padClickable(
+    interactionSource: MutableInteractionSource,
     onConfirm: () -> Unit,
     onLongPress: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
+): Modifier = then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+    .combinedClickable(
+        interactionSource = interactionSource,
+        indication = null,
+        onLongClick = onLongPress,
+        onClick = onConfirm,
+    )
+
+/** A translucent panel that is a single focus stop. */
+@Composable
+fun Modifier.gamepadCard(
+    onConfirm: () -> Unit,
+    selected: Boolean = false,
+    focusRequester: FocusRequester? = null,
+    radius: Dp = 16.dp,
+    grow: Float = 1.03f,
 ): Modifier {
     val interactionSource = remember { MutableInteractionSource() }
-    return focusRing(interactionSource, RoundedCornerShape(12.dp))
-        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-        .combinedClickable(
-            interactionSource = interactionSource,
-            indication = null,
-            onLongClick = onLongPress,
-            onClick = onConfirm,
+    val focused by interactionSource.collectIsFocusedAsState()
+    return focusHighlight(focused, radius, grow = grow)
+        .background(
+            if (selected || focused) ValhallaColors.PanelSelected else ValhallaColors.Panel,
+            RoundedCornerShape(radius),
         )
+        .padClickable(interactionSource, onConfirm, focusRequester = focusRequester)
+}
+
+/** Pill that turns white under the focus, like the big-picture consoles. */
+@Composable
+fun PadButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    play: Boolean = false,
+    selected: Boolean = false,
+    compact: Boolean = false,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val fill = when {
+        play && focused -> ValhallaColors.PlayBright
+        play -> ValhallaColors.PlayGreen
+        focused -> Color.White
+        selected -> ValhallaColors.PanelSelected
+        else -> ValhallaColors.Panel
+    }
+    Box(
+        modifier = modifier
+            .focusHighlight(focused, 24.dp)
+            .heightIn(min = if (compact) 36.dp else 44.dp)
+            .background(fill, CircleShape)
+            .padClickable(interactionSource, onClick)
+            .semantics { role = Role.Button }
+            .padding(horizontal = if (compact) 14.dp else 18.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            color = if (focused) ValhallaColors.Background else ValhallaColors.OnSurface,
+            fontSize = 14.sp,
+            fontWeight = if (play || selected || focused) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Keeps the focused item, its ring and its caption clear of the edges. */
+@OptIn(ExperimentalFoundationApi::class)
+class RoomyScroll(private val marginPx: Float) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val margin = marginPx.coerceAtMost(((containerSize - size) / 2).coerceAtLeast(0f))
+        return when {
+            offset < margin -> offset - margin
+            offset + size > containerSize - margin -> offset + size - (containerSize - margin)
+            else -> 0f
+        }
+    }
 }

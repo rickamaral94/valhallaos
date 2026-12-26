@@ -26,11 +26,11 @@ enum class PowerProfile(
     BALANCED("balanced", "Balanceado", "Padrão do dia a dia", 2_726_400, 550, 60, setOf(60, 90, 120)),
     PERFORMANCE(
         "performance", "Performance", "Topo original do chip",
-        3_187_200, 680, 120, setOf(60, 90, 120, 144, 165),
+        3_187_200, 680, 120, setOf(60, 90, 120),
     ),
     ULTRA(
         "ultra", "Ultra Performance", "Performance com GPU em overclock",
-        3_187_200, 719, 120, setOf(60, 90, 120, 144, 165),
+        3_187_200, 719, 120, setOf(60, 90, 120),
     ),
     ;
 

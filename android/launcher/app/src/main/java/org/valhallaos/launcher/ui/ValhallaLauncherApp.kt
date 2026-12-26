@@ -14,19 +14,27 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,11 +50,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -108,7 +130,14 @@ fun ValhallaLauncherApp(
         }
     }
 
+    /** A notice belongs to the page it was given on, and so does its "press again". */
+    fun dismissNotice() {
+        message = null
+        replacing = null
+    }
+
     fun showSection(target: Section) {
+        dismissNotice()
         section = target
         detailId = null
         query = null
@@ -117,6 +146,7 @@ fun ValhallaLauncherApp(
     }
 
     fun openOptions(item: LibraryItem, card: String) {
+        dismissNotice()
         returnTo = card
         detailId = item.id
     }
@@ -276,17 +306,26 @@ fun ValhallaLauncherApp(
         }
     }
 
+    // The light stays while the focus is on something without a picture.
+    var lit by remember { mutableStateOf<LibraryItem?>(null) }
+    val wanted = detail ?: focused?.first
+    LaunchedEffect(wanted, section) {
+        delay(LIGHT_DELAY_MS) // not one light per card while the stick is held
+        if (wanted != null) lit = wanted else if (section == Section.POWER || section == Section.SETTINGS) lit = null
+    }
+
     Surface(modifier = Modifier.fillMaxSize(), color = ValhallaColors.Background) {
+        Backdrop(lit)
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
                 .onFocusChanged { hasFocus = it.hasFocus },
         ) {
-            TopBar(power.state?.takeUnless { power.isSimulated })
-            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                Rail(section = section, onSelect = ::showSection)
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            TopBar(section, ::showSection, power.state?.takeUnless { power.isSimulated })
+            val page = detail?.id ?: if (query != null) "search" else section.name
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.fillMaxSize().pageEntrance(page)) {
                     val search = query
                     when {
                         detail != null -> DetailScreen(
@@ -336,13 +375,18 @@ fun ValhallaLauncherApp(
                         )
                     }
                 }
-            }
-            message?.let { text ->
-                Text(
-                    text = text,
-                    color = ValhallaColors.Warning,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
-                )
+                message?.let { text ->
+                    Text(
+                        text = text,
+                        color = ValhallaColors.OnSurface,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = PAGE_MARGIN, vertical = 10.dp)
+                            .background(Color(0xFF2B3242), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                    )
+                }
             }
             FooterHints(
                 confirm = when {
@@ -358,28 +402,119 @@ fun ValhallaLauncherApp(
 
 private const val MESSAGE_MS = 6_000L
 private const val STATUS_MS = 2_000L
+private const val LIGHT_DELAY_MS = 150L
+
+/** The screen takes the light of the selected game, as in a dark room. */
+@Composable
+private fun Backdrop(item: LibraryItem?) {
+    Crossfade(item, animationSpec = tween(450), label = "backdrop") { shown ->
+        if (shown != null) {
+            ArtLight(shown, rememberArtwork(shown), Modifier.fillMaxSize(), alpha = 0.62f)
+        } else {
+            Box(Modifier.fillMaxSize().background(AURORA))
+        }
+    }
+    Box(Modifier.fillMaxSize().background(BACKDROP_SHADE))
+}
+
+private val AURORA = Brush.linearGradient(listOf(Color(0xFF1D7F78), Color(0xFF243B8F), Color(0xFF3A1D66)))
+private val BACKDROP_SHADE = Brush.verticalGradient(
+    0f to SCRIM.copy(alpha = 0.45f), 0.55f to SCRIM.copy(alpha = 0.72f), 1f to SCRIM.copy(alpha = 0.96f),
+)
+
+/** A new page slides in a few pixels. */
+@Composable
+private fun Modifier.pageEntrance(page: String): Modifier {
+    val shown = remember(page) { Animatable(0f) }
+    LaunchedEffect(shown) { shown.animateTo(1f, tween(220)) }
+    return graphicsLayer {
+        alpha = shown.value
+        translationY = (1f - shown.value) * 14.dp.toPx()
+    }.drawWithContent {
+        // Scrolled content fades out instead of being cut. The layer keeps the
+        // fade from also erasing the backdrop.
+        val canvas = drawContext.canvas
+        canvas.saveLayer(Rect(Offset.Zero, size), Paint())
+        drawContent()
+        val top = 12.dp.toPx() / size.height
+        val bottom = 1f - 26.dp.toPx() / size.height
+        drawRect(
+            Brush.verticalGradient(0f to Color.Transparent, top to Color.Black, bottom to Color.Black, 1f to Color.Transparent),
+            blendMode = BlendMode.DstIn,
+        )
+        canvas.restore()
+    }
+}
 
 @Composable
-private fun TopBar(state: SupervisorState?) {
+private fun TopBar(section: Section, onSelect: (Section) -> Unit, state: SupervisorState?) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(ValhallaColors.Surface)
-            .padding(horizontal = 24.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = PAGE_MARGIN - 6.dp).padding(top = 12.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Valhalla OS", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
+        Key("LB")
+        Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Section.entries.forEach { entry -> Tab(entry.label, entry == section) { onSelect(entry) } }
+        }
+        Key("RB")
         Spacer(Modifier.weight(1f))
-        val mode = state?.let { "${it.active.label}   " }.orEmpty()
-        Text(mode + deviceStatus(), color = ValhallaColors.Muted)
+        if (state != null) Text(state.active.label, color = ValhallaColors.Muted, fontSize = 14.sp)
+        DeviceStatus()
     }
+}
+
+@Composable
+private fun Tab(label: String, selected: Boolean, onSelect: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    Column(
+        modifier = Modifier
+            .background(if (focused) Color.White else Color.Transparent, CircleShape)
+            .padClickable(interactionSource, onSelect)
+            .semantics { this.selected = selected }
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            label,
+            fontSize = 17.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = when {
+                focused -> ValhallaColors.Background
+                selected -> Color.White
+                else -> ValhallaColors.Muted
+            },
+        )
+        Box(
+            Modifier.padding(top = 2.dp).size(18.dp, 3.dp)
+                .background(if (selected && !focused) Color.White else Color.Transparent, CircleShape),
+        )
+    }
+}
+
+/** A controller button, drawn. */
+@Composable
+private fun Key(name: String, color: Color = ValhallaColors.OnSurface) {
+    Text(
+        name,
+        color = color,
+        fontSize = 12.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .background(Color(0x24FFFFFF), CircleShape)
+            .widthIn(min = 22.dp)
+            .padding(horizontal = if (name.length > 1) 8.dp else 0.dp, vertical = 4.dp),
+    )
 }
 
 /** Real battery and clock, updated by the system's own broadcasts. */
 @Composable
-private fun deviceStatus(): String {
+private fun DeviceStatus() {
     val context = LocalContext.current
-    var battery by remember { mutableStateOf<String?>(null) }
+    var battery by remember { mutableStateOf<Int?>(null) }
+    var charging by remember { mutableStateOf(false) }
     var clock by remember { mutableStateOf("") }
     DisposableEffect(context) {
         fun tick() {
@@ -391,8 +526,8 @@ private fun deviceStatus(): String {
                 if (intent.action != Intent.ACTION_BATTERY_CHANGED) return
                 val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
                 val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
-                val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
-                battery = if (level < 0) null else "${if (plugged) "⚡" else ""}${level * 100 / scale}%"
+                charging = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+                battery = if (level < 0) null else level * 100 / scale
             }
         }
         tick()
@@ -404,54 +539,53 @@ private fun deviceStatus(): String {
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         onDispose { context.unregisterReceiver(receiver) }
     }
-    return listOfNotNull(battery, clock).joinToString("   ")
+    battery?.let { level ->
+        Text("$level%", color = ValhallaColors.OnSurface, fontSize = 14.sp, modifier = Modifier.padding(start = 18.dp, end = 6.dp))
+        BatteryIcon(level, charging)
+    }
+    Text(
+        clock, color = ValhallaColors.OnSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 18.dp),
+    )
 }
 
 @Composable
-private fun Rail(section: Section, onSelect: (Section) -> Unit) {
-    Column(
-        modifier = Modifier
-            .width(148.dp)
-            .fillMaxHeight()
-            .background(ValhallaColors.Surface)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Section.entries.forEach { entry ->
-            val selected = entry == section
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        if (selected) ValhallaColors.SurfaceVariant else ValhallaColors.Surface,
-                        RoundedCornerShape(12.dp),
-                    )
-                    .gamepadCard(onConfirm = { onSelect(entry) })
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-            ) {
-                Text(
-                    text = entry.label,
-                    color = if (selected) ValhallaColors.OnSurface else ValhallaColors.Muted,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                )
-            }
-        }
+private fun BatteryIcon(level: Int, charging: Boolean) {
+    val color = when {
+        charging -> ValhallaColors.PlayBright
+        level <= 15 -> ValhallaColors.Warning
+        else -> ValhallaColors.OnSurface
+    }
+    Canvas(Modifier.size(25.dp, 12.dp)) {
+        val body = Size(size.width - 3.dp.toPx(), size.height)
+        val line = 1.5.dp.toPx()
+        val inset = 3.dp.toPx()
+        drawRoundRect(color, Offset(line / 2, line / 2), Size(body.width - line, body.height - line), CornerRadius(3.dp.toPx()), Stroke(line))
+        drawRoundRect(
+            color, Offset(inset, inset),
+            Size((body.width - 2 * inset) * level / 100f, body.height - 2 * inset), CornerRadius(1.dp.toPx()),
+        )
+        drawRoundRect(color, Offset(body.width + 1.dp.toPx(), size.height * 0.3f), Size(2.dp.toPx(), size.height * 0.4f), CornerRadius(1.dp.toPx()))
     }
 }
 
 @Composable
 private fun FooterHints(confirm: String, hasOptions: Boolean) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(ValhallaColors.Surface)
-            .padding(horizontal = 24.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = PAGE_MARGIN, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.End),
     ) {
-        listOfNotNull(
-            "A  $confirm", "B  Voltar", "X  Opções".takeIf { hasOptions }, "Y  Buscar", "LB/RB  Seções",
-        ).forEach {
-            Text(it, color = ValhallaColors.Muted)
-        }
+        Hint("Y", Color(0xFFFFD43B), "Buscar")
+        if (hasOptions) Hint("X", Color(0xFF74B9FF), "Opções")
+        Hint("B", Color(0xFFFF7B7B), "Voltar")
+        Hint("A", Color(0xFF69DB7C), confirm)
+    }
+}
+
+@Composable
+private fun Hint(button: String, color: Color, action: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Key(button, color)
+        Text(action, color = ValhallaColors.OnSurface, fontSize = 13.sp)
     }
 }

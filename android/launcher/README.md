@@ -26,6 +26,10 @@ de energia são aplicados pelo serviço `valhallad`; em qualquer outra são pré
 - Emuladores (`data/RomSystems.kt`): pacotes, ações e extras tirados das tabelas
   Android do ES-DE (MIT). Nenhum foi testado no Portal ainda. RetroArch precisa
   do core já baixado e de acesso aos arquivos.
+- Visual (`ui/Cover.kt`, `ui/GamepadFocus.kt`, `ui/theme`): o fundo toma a cor do
+  jogo selecionado, a partir de uma miniatura de 32 px já borrada, sem desfoque
+  por quadro. Jogo sem capa ganha arte abstrata própria, desenhada pelo título.
+  Fonte Figtree (SIL OFL 1.1, licença em `assets/`).
 - Capas: `covers`/`images` dentro do console, `downloaded_media` do ES-DE, ou
   escolhida por jogo. Sem internet: o launcher não baixa capas.
 - Telas (`ui/`): Jogos (continuar, filtros por console, favoritos), Aplicativos,

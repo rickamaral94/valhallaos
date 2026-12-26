@@ -8,15 +8,15 @@ nada aqui escreve no aparelho.
 |---|---:|---:|---:|---:|---|
 | **Econômico** | 1.977,6 MHz | 1.651,2 MHz | 401 MHz | 60 Hz | bateria e silêncio |
 | **Balanceado** | 2.726,4 MHz | 2.323,2 MHz | 550 MHz | 60 Hz (até 120) | padrão |
-| **Performance** | 3.187,2 MHz | 2.803,2 MHz | 680 MHz | 120 Hz (até 165) | topo original do chip |
-| **Ultra Performance** | 3.187,2 MHz | 2.803,2 MHz | **719 MHz** | 120 Hz (até 165) | Performance + GPU em overclock |
+| **Performance** | 3.187,2 MHz | 2.803,2 MHz | 680 MHz | 120 Hz | topo original do chip |
+| **Ultra Performance** | 3.187,2 MHz | 2.803,2 MHz | **719 MHz** | 120 Hz | Performance + GPU em overclock |
 
 - São tetos: o sistema continua baixando o clock quando o jogo não precisa.
 - Todos os valores são degraus que existem nas tabelas do QCS8550. Os núcleos
   de eficiência ficam sempre no original (2.016 MHz).
 - Os tetos do Econômico e do Balanceado são ponto de partida, a ajustar por
   medição de consumo no aparelho.
-- O painel tem 60, 90, 120, 144 e 165 Hz. Para 40 fps, usar 120 Hz; para 45,
+- O painel vai até 120 Hz (60, 90 e 120). Para 40 fps, usar 120 Hz; para 45,
   usar 90 Hz.
 
 ## Ultra Performance

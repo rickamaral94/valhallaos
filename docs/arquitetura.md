@@ -55,4 +55,4 @@ O fork começa mínimo: upstream intacto + overlay Valhalla OS. Nada de reescrev
 
 ## Eficiência
 
-Eficiência não é só teto baixo: refresh por jogo (60/90/120/144/165; 40 fps em 120 Hz), congelamento de background durante jogo, debloat reversível, fan curve com histerese para não oscilar, e perfil Eco que prioriza frame time estável em vez de pico de FPS.
+Eficiência não é só teto baixo: refresh por jogo (60/90/120; 40 fps em 120 Hz), congelamento de background durante jogo, debloat reversível, fan curve com histerese para não oscilar, e perfil Eco que prioriza frame time estável em vez de pico de FPS.

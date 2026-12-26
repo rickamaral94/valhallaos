@@ -16,7 +16,7 @@
       "voltage_policy": "qualcomm_corner_svs_l2",
       "requires_kernel_patch": "kernel/for-galaxy/0001-gpu-719mhz-for-galaxy.patch"
     },
-    "refresh_hz_panel": [60, 90, 120, 144, 165]
+    "refresh_hz_panel": [60, 90, 120]
   },
   "profiles": {
     "eco": {
@@ -60,7 +60,7 @@
       "cpu_performance_max_khz": 2803200,
       "gpu_max_mhz": 680,
       "default_refresh_hz": 120,
-      "refresh_hz_options": [60, 90, 120, 144, 165],
+      "refresh_hz_options": [60, 90, 120],
       "fan_curve": [[45, 30], [55, 50], [65, 70], [75, 90], [82, 100]],
       "min_battery_percent": 20,
       "requires_charging": false,
@@ -77,7 +77,7 @@
       "cpu_performance_max_khz": 2803200,
       "gpu_max_mhz": 719,
       "default_refresh_hz": 120,
-      "refresh_hz_options": [60, 90, 120, 144, 165],
+      "refresh_hz_options": [60, 90, 120],
       "fan_curve": [[45, 45], [55, 65], [65, 85], [75, 100], [82, 100]],
       "min_battery_percent": 40,
       "requires_charging": false,

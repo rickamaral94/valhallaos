@@ -29,7 +29,7 @@ def validate():
             if app["id"] in seen:
                 errors.append(f"app duplicado: {app['id']}")
             seen.add(app["id"])
-            if app.get("refresh_hz") not in (60, 90, 120, 144, 165):
+            if app.get("refresh_hz") not in (60, 90, 120):
                 errors.append(f"refresh inválido: {app['id']}")
             if app.get("profile") not in ("eco", "balanced", "performance", "ultra"):
                 errors.append(f"perfil inválido: {app['id']}")

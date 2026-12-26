@@ -157,8 +157,8 @@ class ValhallaOsTest {
         val resolver = rule.activity.contentResolver
         fun value(key: String) = Settings.System.getFloat(resolver, key)
         val screen = RefreshRate(resolver)
-        assertTrue(screen.apply(165, locked = true))
-        assertEquals(165f to 165f, value("peak_refresh_rate") to value("min_refresh_rate"))
+        assertTrue(screen.apply(120, locked = true))
+        assertEquals(120f to 120f, value("peak_refresh_rate") to value("min_refresh_rate"))
         assertTrue(screen.apply(90, locked = false))
         assertEquals(90f to 0f, value("peak_refresh_rate") to value("min_refresh_rate"))
     }
