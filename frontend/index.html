@@ -1,0 +1,681 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Valhalla OS — Biblioteca</title>
+<style>
+:root{
+  --bg:#0e141b; --bg2:#16202d; --panel:rgba(23,35,49,.88); --panel2:#1b2836;
+  --text:#eef4fa; --muted:#9fb2c5; --dim:#6f8499; --accent:#1a9fff; --accent2:#2dd4bf;
+  --green:#5ba829; --green2:#79c53d; --focus:#d9f2ff; --line:rgba(255,255,255,.09);
+  --radius:10px; --shadow:0 24px 70px rgba(0,0,0,.55);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;color:var(--text);overflow:hidden;
+  font-family:"Segoe UI",Inter,system-ui,-apple-system,sans-serif;
+  background:
+    radial-gradient(1100px 620px at 78% -10%,rgba(26,159,255,.28),transparent 60%),
+    radial-gradient(900px 560px at -10% 110%,rgba(45,212,191,.16),transparent 55%),
+    linear-gradient(160deg,#101a26 0%,var(--bg) 52%,#0a1017 100%);
+}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus{outline:none}
+
+/* ---------- Top bar ---------- */
+.topbar{
+  height:58px;display:flex;align-items:center;gap:22px;padding:0 26px;
+  background:linear-gradient(180deg,rgba(10,16,23,.92),rgba(10,16,23,.55));
+  border-bottom:1px solid var(--line);position:relative;z-index:30;
+}
+.brand{display:flex;align-items:center;gap:11px;font-weight:800;letter-spacing:.14em;font-size:15px}
+.brand .mark{
+  width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-size:16px;
+  background:linear-gradient(145deg,var(--accent),#0b5f9e);box-shadow:0 6px 18px rgba(26,159,255,.45);
+}
+.brand small{display:block;letter-spacing:.28em;font-size:9px;color:var(--dim);font-weight:700}
+.tabs{display:flex;gap:6px;margin-left:10px}
+.tab{padding:9px 18px;border-radius:999px;color:var(--muted);font-weight:600;font-size:15px;transition:.18s}
+.tab:hover{color:#fff}
+.tab.active{color:#fff;background:linear-gradient(180deg,#2a3c52,#1d2c3f);box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+.status{margin-left:auto;display:flex;align-items:center;gap:18px;color:#cfdeec;font-size:14px;font-weight:600}
+.status .item{display:flex;align-items:center;gap:7px;white-space:nowrap}
+.status svg{width:19px;height:19px;fill:#cfe2f2}
+.profile-pill{
+  display:flex;align-items:center;gap:8px;padding:7px 13px;border-radius:999px;
+  background:rgba(26,159,255,.16);border:1px solid rgba(26,159,255,.45);color:#bfe6ff;
+}
+.profile-pill .dot{width:8px;height:8px;border-radius:50%;background:var(--accent2);box-shadow:0 0 10px var(--accent2)}
+.avatar{width:34px;height:34px;border-radius:50%;background:linear-gradient(145deg,#f2b04e,#c46a1b);display:grid;place-items:center;font-weight:800;color:#2a1602}
+.clock{color:#fff;font-variant-numeric:tabular-nums}
+
+/* ---------- Layout ---------- */
+.shell{display:flex;height:calc(100% - 58px)}
+.rail{
+  width:76px;flex:0 0 76px;padding:22px 0;display:flex;flex-direction:column;align-items:center;gap:8px;
+  background:linear-gradient(180deg,rgba(13,20,29,.75),rgba(13,20,29,.35));border-right:1px solid var(--line);z-index:20;
+}
+.rail button{
+  width:52px;height:52px;border-radius:14px;display:grid;place-items:center;color:var(--muted);transition:.18s;position:relative;
+}
+.rail button svg{width:25px;height:25px;fill:currentColor}
+.rail button:hover{color:#fff;background:rgba(255,255,255,.07)}
+.rail button.active{color:#fff;background:linear-gradient(180deg,#24415f,#18304a);box-shadow:inset 3px 0 0 var(--accent)}
+.rail .spacer{flex:1}
+.rail .hint{writing-mode:vertical-rl;font-size:10px;letter-spacing:.3em;color:var(--dim);font-weight:700}
+
+main{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:0 44px 90px}
+main::-webkit-scrollbar{display:none}
+
+/* ---------- Hero ---------- */
+.hero{
+  margin:30px -8px 8px;min-height:430px;border-radius:18px;position:relative;overflow:hidden;
+  box-shadow:var(--shadow);isolation:isolate;
+}
+.hero-art{position:absolute;inset:0;transition:opacity .5s;background:
+  radial-gradient(620px 340px at 82% 18%,rgba(255,214,140,.85),transparent 55%),
+  radial-gradient(520px 420px at 68% 88%,rgba(45,212,191,.5),transparent 60%),
+  linear-gradient(115deg,#0d2b3f 0%,#14506b 38%,#1d7a74 66%,#79a86b 100%);
+}
+.hero-art::before,.hero-art::after{content:"";position:absolute;left:-5%;right:-5%;bottom:-12%;height:62%}
+.hero-art::before{
+  background:linear-gradient(168deg,transparent 42%,rgba(8,34,44,.88) 43%),
+             linear-gradient(192deg,transparent 55%,rgba(6,26,36,.95) 56%);
+  clip-path:polygon(0 62%,18% 34%,34% 58%,52% 26%,70% 55%,86% 36%,100% 58%,100% 100%,0 100%);
+}
+.hero-art::after{
+  background:radial-gradient(300px 130px at 24% 78%,rgba(255,255,255,.20),transparent 70%);
+  clip-path:polygon(0 78%,22% 58%,44% 80%,66% 60%,88% 82%,100% 70%,100% 100%,0 100%);
+  background-color:rgba(5,20,28,.72);
+}
+.hero-shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(7,13,20,.88) 0%,rgba(7,13,20,.55) 42%,transparent 72%),
+  linear-gradient(0deg,rgba(7,13,20,.72),transparent 45%)}
+.hero-copy{position:relative;z-index:2;padding:52px 56px;max-width:680px}
+.eyebrow{letter-spacing:.34em;font-size:12px;font-weight:800;color:#9fd8ff;text-transform:uppercase}
+.hero h1{font-size:64px;line-height:.98;margin:16px 0 14px;font-weight:850;letter-spacing:-.02em;text-shadow:0 8px 34px rgba(0,0,0,.5)}
+.hero .sub{color:#d7e6f3;font-size:18px;line-height:1.45;margin:0 0 26px;max-width:540px}
+.hero-meta{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:30px}
+.chip{
+  padding:8px 14px;border-radius:8px;background:rgba(10,18,27,.62);border:1px solid rgba(255,255,255,.16);
+  font-size:13.5px;font-weight:650;color:#e6f1fa;backdrop-filter:blur(6px)
+}
+.chip b{color:#8fd6ff}
+.actions{display:flex;gap:14px;align-items:center}
+.play{
+  display:flex;align-items:center;gap:13px;padding:17px 42px 17px 30px;border-radius:10px;
+  background:linear-gradient(180deg,var(--green2),var(--green));color:#fff;font-size:21px;font-weight:800;
+  box-shadow:0 14px 34px rgba(91,168,41,.42),inset 0 1px 0 rgba(255,255,255,.35);transition:.16s;
+}
+.play .tri{width:0;height:0;border-left:17px solid #fff;border-top:11px solid transparent;border-bottom:11px solid transparent}
+.ghost{
+  padding:16px 26px;border-radius:10px;background:rgba(20,34,50,.78);border:1px solid rgba(255,255,255,.18);
+  font-weight:700;font-size:16px;backdrop-filter:blur(6px);transition:.16s;
+}
+.focusable{transition:transform .16s,box-shadow .16s,border-color .16s}
+.focusable.focused{box-shadow:0 0 0 3px var(--focus),0 18px 44px rgba(0,0,0,.55);transform:translateY(-3px) scale(1.015)}
+.play.focused{box-shadow:0 0 0 3px #fff,0 18px 44px rgba(91,168,41,.55)}
+.hero-progress{position:absolute;left:56px;right:56px;bottom:26px;z-index:2;display:flex;align-items:center;gap:16px;color:#c9dcee;font-size:13px;font-weight:650}
+.bar{flex:1;height:6px;border-radius:99px;background:rgba(255,255,255,.22);overflow:hidden}
+.bar i{display:block;height:100%;width:64%;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+
+/* ---------- Rows / library ---------- */
+.section{margin-top:38px}
+.section-head{display:flex;align-items:baseline;gap:16px;margin:0 2px 18px}
+.section-head h2{margin:0;font-size:25px;font-weight:800;letter-spacing:-.01em}
+.section-head span{color:var(--dim);font-size:14px;font-weight:600}
+.section-head .more{margin-left:auto;color:#8fd6ff;font-weight:700;font-size:14px}
+.row{display:grid;grid-auto-flow:column;grid-auto-columns:236px;gap:20px;overflow-x:auto;padding:8px 4px 18px;scrollbar-width:none}
+.row::-webkit-scrollbar{display:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:22px;padding:8px 4px 18px}
+.card{text-align:left;padding:0;border-radius:12px;position:relative}
+.cover{
+  aspect-ratio:3/4;border-radius:12px;position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.12);
+  box-shadow:0 16px 38px rgba(0,0,0,.45);
+}
+.cover::before{content:"";position:absolute;inset:0;background:
+  radial-gradient(180px 130px at 78% 14%,rgba(255,255,255,.5),transparent 60%),
+  linear-gradient(180deg,transparent 46%,rgba(4,10,16,.78) 100%)}
+.cover::after{content:"";position:absolute;left:-10%;right:-10%;bottom:-6%;height:52%;
+  clip-path:polygon(0 66%,24% 34%,46% 64%,68% 30%,88% 60%,100% 44%,100% 100%,0 100%);
+  background:rgba(5,16,24,.55)}
+.cover .glyph{
+  position:absolute;top:16px;left:16px;z-index:2;width:44px;height:44px;border-radius:12px;
+  display:grid;place-items:center;font-size:22px;font-weight:900;color:#fff;
+  background:rgba(8,15,23,.5);border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(4px)
+}
+.cover .cover-title{
+  position:absolute;left:16px;right:16px;bottom:14px;z-index:2;font-size:21px;font-weight:850;line-height:1.12;
+  text-shadow:0 4px 18px rgba(0,0,0,.65)
+}
+.cover .badge{
+  position:absolute;top:16px;right:16px;z-index:2;padding:5px 9px;border-radius:6px;
+  background:rgba(8,15,23,.68);border:1px solid rgba(255,255,255,.22);font-size:11px;font-weight:800;letter-spacing:.08em
+}
+.c1{background:linear-gradient(160deg,#1d7a74,#0d3a52 70%)}
+.c2{background:linear-gradient(160deg,#7c4dff,#2a1a5e 72%)}
+.c3{background:linear-gradient(160deg,#e08a2e,#7a3410 74%)}
+.c4{background:linear-gradient(160deg,#2e9be6,#123a6e 74%)}
+.c5{background:linear-gradient(160deg,#d64570,#571c3a 74%)}
+.c6{background:linear-gradient(160deg,#3fae6a,#14402c 74%)}
+.c7{background:linear-gradient(160deg,#8a93a6,#2c3444 74%)}
+.c8{background:linear-gradient(160deg,#26c6da,#0d4a5c 74%)}
+.card-meta{padding:12px 3px 0}
+.card-meta b{display:block;font-size:16.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-meta span{color:var(--muted);font-size:13.5px}
+.card .mini-bar{height:4px;border-radius:99px;background:rgba(255,255,255,.14);margin-top:9px;overflow:hidden}
+.card .mini-bar i{display:block;height:100%;background:var(--accent)}
+
+/* ---------- Details drawer ---------- */
+.scrim{position:fixed;inset:0;background:rgba(5,9,14,.62);backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:.25s;z-index:40}
+.scrim.open{opacity:1;pointer-events:auto}
+.drawer{
+  position:fixed;top:0;right:0;height:100%;width:min(560px,92vw);z-index:41;transform:translateX(105%);
+  transition:transform .32s cubic-bezier(.2,.8,.25,1);background:linear-gradient(180deg,#1a2839,#101a27);
+  border-left:1px solid var(--line);box-shadow:-30px 0 80px rgba(0,0,0,.6);overflow-y:auto;scrollbar-width:none;
+}
+.drawer::-webkit-scrollbar{display:none}
+.drawer.open{transform:none}
+.drawer-art{height:300px;position:relative}
+.drawer-art::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#16222f 2%,transparent 55%)}
+.drawer-body{padding:0 36px 44px;margin-top:-64px;position:relative;z-index:2}
+.drawer h2{font-size:40px;margin:0 0 8px;line-height:1.02}
+.drawer .desc{color:#c3d4e5;line-height:1.55;font-size:16px}
+.stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:24px 0}
+.stat{background:rgba(255,255,255,.055);border:1px solid var(--line);border-radius:12px;padding:15px}
+.stat small{display:block;color:var(--dim);font-size:11px;letter-spacing:.16em;font-weight:800;text-transform:uppercase}
+.stat b{font-size:19px}
+.setting{margin-top:26px}
+.setting h3{margin:0 0 12px;font-size:14px;letter-spacing:.2em;text-transform:uppercase;color:#9fd8ff}
+.seg{display:flex;background:rgba(6,12,19,.65);border:1px solid var(--line);border-radius:12px;padding:5px;gap:5px}
+.seg button{flex:1;padding:12px 6px;border-radius:8px;color:var(--muted);font-weight:750;font-size:14.5px;transition:.15s}
+.seg button.on{background:linear-gradient(180deg,#2c4a6b,#1e3854);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}
+.seg button.on.hot{background:linear-gradient(180deg,#8a4b16,#6b370d);color:#ffe2bd}
+.kv{display:flex;justify-content:space-between;align-items:center;padding:16px 2px;border-bottom:1px solid var(--line);font-weight:650}
+.kv span{color:var(--muted)} .kv b{color:#eaf4fd}
+.drawer .actions{margin-top:30px}
+.drawer .play{flex:1;justify-content:center}
+
+/* ---------- Controller footer ---------- */
+.padbar{
+  position:fixed;left:76px;right:0;bottom:0;height:56px;z-index:35;display:flex;align-items:center;gap:30px;
+  padding:0 36px;background:linear-gradient(0deg,rgba(8,13,20,.95),rgba(8,13,20,.55));border-top:1px solid var(--line);
+  color:#c9dcee;font-size:14px;font-weight:650;
+}
+.padbar .keys{display:flex;gap:26px}
+.key{display:flex;align-items:center;gap:9px}
+.btn{
+  width:27px;height:27px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:900;color:#10161f;
+  box-shadow:inset 0 -3px 0 rgba(0,0,0,.25),0 3px 9px rgba(0,0,0,.4)
+}
+.btn.a{background:#79c53d}.btn.b{background:#e05555;color:#fff}.btn.x{background:#3d9be9;color:#fff}.btn.y{background:#f2c14e}
+.padbar .right{margin-left:auto;color:var(--dim);display:flex;gap:22px}
+.toast{
+  position:fixed;left:50%;bottom:78px;transform:translate(-50%,20px);z-index:60;opacity:0;pointer-events:none;
+  background:rgba(16,28,42,.96);border:1px solid rgba(143,214,255,.4);border-radius:12px;padding:14px 22px;
+  font-weight:700;box-shadow:var(--shadow);transition:.25s
+}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.verified{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:8px;font-size:13.5px;font-weight:800;background:rgba(45,212,191,.16);border:1px solid rgba(45,212,191,.55);color:#a7f3e8}
+.verified.candidate{background:rgba(242,193,78,.14);border-color:rgba(242,193,78,.55);color:#ffe2a8}
+.overlay{position:fixed;top:72px;left:92px;z-index:50;display:none;gap:18px;padding:12px 18px;border-radius:12px;background:rgba(6,12,19,.82);border:1px solid rgba(143,214,255,.35);backdrop-filter:blur(8px);font-variant-numeric:tabular-nums;box-shadow:var(--shadow)}
+.overlay.show{display:flex}
+.overlay div{text-align:center}.overlay small{display:block;color:var(--dim);font-size:10px;letter-spacing:.18em;font-weight:800}
+.overlay b{font-size:20px}.overlay .mock{color:#f2c14e;font-size:11px;font-weight:800;align-self:center}
+
+/* ---------- Apps ---------- */
+.view[hidden]{display:none!important}
+.apps-hero{margin:30px -8px 8px;padding:42px 48px;border-radius:18px;position:relative;overflow:hidden;box-shadow:var(--shadow);
+ background:radial-gradient(760px 360px at 88% -20%,rgba(45,212,191,.34),transparent 58%),linear-gradient(120deg,#12283e,#0e1b29 62%,#10251f)}
+.apps-hero h1{font-size:52px;margin:14px 0 12px;line-height:1}
+.apps-hero p{color:#d7e6f3;font-size:18px;line-height:1.5;max-width:780px;margin:0}
+.google-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:26px}
+.google-card{text-align:left;padding:24px;border-radius:14px;background:rgba(10,18,27,.72);border:1px solid var(--line);min-height:210px}
+.google-card.recommended{border-color:rgba(45,212,191,.65);box-shadow:inset 0 0 0 1px rgba(45,212,191,.25)}
+.google-card .tag{display:inline-block;padding:5px 9px;border-radius:6px;background:rgba(26,159,255,.18);color:#aee1ff;font-size:11px;font-weight:850;letter-spacing:.1em}
+.google-card h3{font-size:23px;margin:16px 0 9px}.google-card p{font-size:15px;color:#c3d4e5;line-height:1.5}
+.google-card ul{padding-left:19px;color:#dbe9f5;line-height:1.55;font-size:14.5px}
+.app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:18px;padding:8px 4px 18px}
+.app-card{text-align:left;padding:22px;border-radius:14px;background:linear-gradient(180deg,rgba(31,48,68,.92),rgba(18,30,44,.94));border:1px solid var(--line);min-height:168px}
+.app-icon{width:54px;height:54px;border-radius:15px;display:grid;place-items:center;font-size:27px;font-weight:900;margin-bottom:18px;color:#fff;box-shadow:0 12px 28px rgba(0,0,0,.35)}
+.app-card b{font-size:19px;display:block}.app-card span{color:var(--muted);font-size:14px;line-height:1.45;display:block;margin-top:7px}
+.app-card small{display:inline-block;margin-top:15px;color:#8fd6ff;font-weight:750}
+.notice{margin-top:24px;padding:18px 22px;border-radius:12px;background:rgba(242,193,78,.12);border:1px solid rgba(242,193,78,.45);color:#ffe9bb;line-height:1.55}
+.ux-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.ux-card{text-align:left;padding:20px;border-radius:14px;background:linear-gradient(180deg,rgba(31,48,68,.92),rgba(18,30,44,.94));border:1px solid var(--line);color:inherit}
+.ux-card b{font-size:18px;display:block}.ux-card span{color:var(--muted);font-size:14px;line-height:1.5;display:block;margin-top:7px}
+.ux-card small{color:#8fd6ff;font-weight:750;display:block;margin-top:12px}
+.searchbox{width:min(520px,100%);padding:13px 16px;border-radius:12px;border:1px solid var(--line);background:rgba(10,18,28,.8);color:#fff;font-size:16px;margin:4px 0 18px}
+@media (max-width:1100px){.google-grid{grid-template-columns:1fr}}
+@media (max-width:900px){
+  .tabs,.status .hide-s{display:none}
+  main{padding:0 22px 90px}.hero h1{font-size:42px}.hero-copy{padding:36px 30px}
+  .hero-progress{left:30px;right:30px}.padbar{left:0;padding:0 20px}.rail{display:none}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand"><span class="mark">◈</span><span>VALHALLA OS<small>ODIN 2 PORTAL PRO</small></span></div>
+  <nav class="tabs" aria-label="Seções">
+    <button class="tab active" data-view="home">Início</button>
+    <button class="tab" data-view="home">Biblioteca</button>
+    <button class="tab" data-view="apps">Aplicativos</button>
+    <button class="tab" data-view="home">Coleções</button>
+    <button class="tab" data-view="apps">Downloads</button>
+  </nav>
+  <div class="status">
+    <span class="profile-pill"><span class="dot"></span>Performance · 120 Hz</span>
+    <span class="item hide-s"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm1 4v5.6l4 2.4-1 1.7-5-3V7h2z"/></svg>61°C</span>
+    <span class="item"><svg viewBox="0 0 24 24"><path d="M12 18.5a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zM12 13c2.4 0 4.6 1 6.2 2.6l-1.8 1.8A6.3 6.3 0 0 0 12 15.6c-1.7 0-3.2.7-4.4 1.8L5.8 15.6A8.8 8.8 0 0 1 12 13zm0-5.5c3.9 0 7.5 1.6 10.1 4.2l-1.8 1.8A11.5 11.5 0 0 0 12 10.1c-3.2 0-6.2 1.3-8.3 3.4L1.9 11.7A14.2 14.2 0 0 1 12 7.5z"/></svg></span>
+    <span class="item"><svg viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2V2h8v2zm2 4H6v10h12V8z"/></svg>82%</span>
+    <span class="clock" id="clock">11:14</span>
+    <span class="avatar">R</span>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="rail" aria-label="Menu">
+    <button class="active" title="Início" data-view="home"><svg viewBox="0 0 24 24"><path d="M12 3l9 8h-3v9h-4v-6H10v6H6v-9H3l9-8z"/></svg></button>
+    <button title="Biblioteca"><svg viewBox="0 0 24 24"><path d="M4 4h4v16H4zM10 4h4v16h-4zM16.6 5.2l3.9 1-4 15.5-3.9-1z"/></svg></button>
+    <button title="Aplicativos" data-view="apps"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg></button>
+    <button title="Buscar"><svg viewBox="0 0 24 24"><path d="M10 2a8 8 0 1 0 4.9 14.3l5 5 1.4-1.4-5-5A8 8 0 0 0 10 2zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12z"/></svg></button>
+    <button title="Perfis"><svg viewBox="0 0 24 24"><path d="M13 2L4.5 13.5H11L9.5 22 19 10h-6.5L13 2z"/></svg></button>
+    <button title="Turnip"><svg viewBox="0 0 24 24"><path d="M4 7h16v10H4zM7 10v4M11 10v4M15 10v4M2 10h2v4H2zM20 10h2v4h-2z"/></svg></button>
+    <div class="spacer"></div>
+    <span class="hint">VALHALLA OS</span>
+    <button title="Configurações"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L14.9 3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.4 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4-2-1.6zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg></button>
+    <button title="Energia"><svg viewBox="0 0 24 24"><path d="M11 2h2v10h-2zM12 6a8 8 0 1 0 8 8h-2.2A5.8 5.8 0 1 1 12 8.2c-.4 0-.7-.3-.7-.7V6h.7z" transform="translate(0 1)"/></svg></button>
+  </aside>
+
+  <main id="main">
+   <div class="view" id="homeView">
+    <section class="hero" aria-label="Continuar jogando">
+      <div class="hero-art" id="heroArt"></div>
+      <div class="hero-shade"></div>
+      <div class="hero-copy">
+        <div class="eyebrow">Continuar jogando</div>
+        <h1 id="heroTitle">Breath of the Wild</h1>
+        <p class="sub" id="heroSub">Port recompilado no Odin. Última sessão de 42 min, cena densa estável a 40 fps nativos.</p>
+        <div class="hero-meta" id="heroMeta">
+          <span class="chip">Perfil <b>Performance</b></span>
+          <span class="chip">Turnip <b>Valhalla 19.2</b></span>
+          <span class="chip">Tela <b>120 Hz</b></span>
+          <span class="chip">Resolução <b>80%</b></span>
+          <span class="verified" id="heroVerified">✓ Preset verificado</span>
+        </div>
+        <div class="actions">
+          <button class="play focusable" data-action="play"><span class="tri"></span>Jogar</button>
+          <button class="ghost focusable" data-action="details">Ajustes do jogo</button>
+          <button class="ghost focusable" data-action="measure">Medir 60 s</button>
+          <button class="ghost focusable" data-action="suspend">Suspender</button>
+          <button class="ghost focusable" data-action="overlay">Overlay</button>
+        </div>
+      </div>
+      <div class="hero-progress"><span>Progresso estimado</span><div class="bar"><i></i></div><span>64%</span></div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><h2>Recentes</h2><span>continue de onde parou</span><span class="more">Ver tudo ›</span></div>
+      <div class="row" id="recentRow"></div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><h2>Biblioteca</h2><span>ports · emuladores · Android</span><span class="more">Coleções ›</span></div>
+      <input class="searchbox focusable" id="librarySearch" type="search" placeholder="Buscar jogo, port ou emulador…" aria-label="Buscar na biblioteca">
+      <div class="grid" id="libraryGrid"></div>
+    </section>
+
+    <section class="section" aria-label="Console Valhalla OS">
+      <div class="section-head"><h2>Console</h2><span>compatível · leve · simples</span></div>
+      <div class="ux-grid" id="uxGrid"></div>
+    </section>
+   </div>
+   <div class="view" id="appsView" hidden>
+    <section class="apps-hero">
+      <div class="eyebrow">Android completo, sem sair do console</div>
+      <h1>Aplicativos</h1>
+      <p>Chrome/navegador, arquivos, lojas, mídia, ferramentas e Configurações Android a um toque. Jogos continuam sendo a tela inicial; qualquer app pode ser fixado nela.</p>
+      <div class="google-grid">
+        <button class="google-card focusable" data-google="full">
+          <span class="tag">MAIOR COMPATIBILIDADE</span><h3>Full — Google real</h3>
+          <p>Play Store, Chrome pela loja, login Google, sincronização, push e licenças.</p>
+          <ul><li>Melhor para apps Android comuns</li><li>Mais processos e telemetria</li><li>Play Integrity forte sem garantia</li></ul>
+        </button>
+        <button class="google-card recommended focusable" data-google="lite">
+          <span class="tag">PADRÃO VALHALLA OS</span><h3>Lite — sem Google</h3>
+          <p>Imagem limpa e leve para jogos, com navegador aberto, F-Droid e Obtainium.</p>
+          <ul><li>Eficiência e controle</li><li>Sem Play Store/login/push Google</li><li>Apps dependentes de GMS podem falhar</li></ul>
+        </button>
+        <button class="google-card focusable" data-google="microg">
+          <span class="tag">EXPERIMENTAL</span><h3>microG experimental</h3>
+          <p>Reimplementa parte das APIs Google para alguns apps funcionarem sem GMS real.</p>
+          <ul><li>Compatibilidade parcial</li><li>Signature spoofing restrito</li><li>Não equivale à Play Store/Integrity</li></ul>
+        </button>
+      </div>
+      <div class="notice"><b>Play Integrity:</b> nenhuma edição garante Device/Strong numa ROM custom. Bancos, pagamentos, streaming HD e anti-cheat podem recusar ou limitar recursos. A edição Google é escolhida na instalação; trocar pode exigir backup e reset.</div>
+    </section>
+    <div id="appCategories"></div>
+   </div>
+  </main>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="Detalhes do jogo">
+  <div class="drawer-art c1" id="drawerArt"></div>
+  <div class="drawer-body">
+    <h2 id="drawerTitle">Breath of the Wild</h2>
+    <p class="desc" id="drawerDesc">Ajustes salvos por jogo. Ao sair, perfil, refresh e driver voltam ao padrão global.</p>
+    <div class="stat-row">
+      <div class="stat"><small>Última sessão</small><b id="statSession">42 min</b></div>
+      <div class="stat"><small>GPU média</small><b id="statGpu">19,5 ms</b></div>
+      <div class="stat"><small>Temperatura</small><b>61°C</b></div>
+    </div>
+
+    <div class="setting">
+      <h3>Perfil de desempenho</h3>
+      <div class="seg" id="profileSeg">
+        <button>Eco</button><button>Balanceado</button><button class="on">Performance</button><button class="hot">Overclock +5%</button>
+      </div>
+    </div>
+    <div class="setting">
+      <h3>Taxa de atualização</h3>
+      <div class="seg" id="refreshSeg">
+        <button>40 Hz</button><button>60 Hz</button><button>90 Hz</button><button class="on">120 Hz</button>
+      </div>
+    </div>
+    <div class="setting">
+      <h3>Driver Turnip</h3>
+      <div class="seg" id="turnipSeg">
+        <button>Sistema</button><button class="on">Valhalla 19.2</button><button>Anterior</button>
+      </div>
+    </div>
+
+    <div style="margin-top:18px">
+      <div class="kv"><span>Resolução interna</span><b>80% · 1536×864</b></div>
+      <div class="kv"><span>Ventoinha</span><b>Curva Performance</b></div>
+      <div class="kv"><span>Layout de botões</span><b>Xbox</b></div>
+      <div class="kv"><span>Overclock</span><b>OC1 3.240/692 MHz · teto 3.360/719 MHz</b></div>
+      <div class="kv"><span>Gates OC</span><b>Carregador · bateria ≥40% · início ≤70°C · sem overvolt</b></div>
+      <div class="kv"><span>Rollback OC</span><b>≥82°C stock · ≥85°C Balanceado + fan 100%</b></div>
+      <div class="kv"><span>Preset</span><b id="kvPreset">✓ Verificado · evidência medida</b></div>
+      <div class="kv"><span>Cache de shader</span><b>Por jogo · até 1 GB · prewarm verificado</b></div>
+      <div class="kv"><span>Backup de save</span><b>Automático · 10 versões · sha256</b></div>
+      <div class="kv"><span>Suspensão</span><b>Freeze · retomar sem matar</b></div>
+      <div class="kv"><span>OTA</span><b>Assinado · A/B · rollback automático</b></div>
+      <div class="kv"><span>Compatibilidade</span><b>Selo + fallback seguro</b></div>
+      <div class="kv"><span>Controles</span><b>Xbox/Switch · macro · calibração</b></div>
+      <div class="kv"><span>Ajuda</span><b>Diagnóstico simples, uma ação por vez</b></div>
+      <div class="kv"><span>Root</span><b>Controlado · KernelSU/Magisk · desligado até o gate</b></div>
+      <div class="kv"><span>Concessão do jogo</span><b>Perfil + Turnip via supervisor · sem su direto</b></div>
+      <div class="kv"><span>Auditoria root</span><b>Toda operação registrada · exportável</b></div>
+    </div>
+
+    <div class="actions">
+      <button class="play focusable" data-action="play"><span class="tri"></span>Jogar</button>
+      <button class="ghost focusable" data-action="close">Voltar</button>
+    </div>
+  </div>
+</aside>
+
+<div class="overlay" id="overlay" aria-label="Overlay de desempenho (mock)">
+  <div><small>FPS</small><b id="ovFps">40</b></div>
+  <div><small>FRAMETIME</small><b id="ovFt">25,0 ms</b></div>
+  <div><small>GPU</small><b id="ovGpu">19,5 ms</b></div>
+  <div><small>TEMP</small><b>61°C</b></div>
+  <div><small>BATERIA</small><b>82%</b></div>
+  <span class="mock">MOCK</span>
+</div>
+
+<footer class="padbar">
+  <div class="keys">
+    <span class="key"><span class="btn a">A</span>Selecionar</span>
+    <span class="key"><span class="btn b">B</span>Voltar</span>
+    <span class="key"><span class="btn x">X</span>Ajustes</span>
+    <span class="key"><span class="btn y">Y</span>Buscar</span>
+  </div>
+  <div class="right"><span>LB Jogos · RB Aplicativos</span><span>☰&nbsp; menu</span></div>
+</footer>
+<div class="toast" id="toast"></div>
+
+<script>
+const games=[
+ {title:"Breath of the Wild",short:"BOTW",cls:"c1",glyph:"△",tag:"PORT",meta:"Performance · 120 Hz",progress:64,session:"42 min",gpu:"19,5 ms",
+  preset:"verified",sub:"Port recompilado no Odin. Última sessão de 42 min, cena densa estável a 40 fps nativos."},
+ {title:"Tears of the Kingdom",short:"TOTK",cls:"c2",glyph:"◐",tag:"PORT",meta:"Performance · baseline",progress:31,session:"18 min",gpu:"19,2 ms",
+  preset:"candidate",sub:"Port recompilado. Baseline da valhalla.31 pendente: cena densa, câmera parada, medir 60 s."},
+ {title:"Crônicas da Maré",short:"MARÉ",cls:"c8",glyph:"≋",tag:"ANDROID",meta:"Eco · 60 Hz",progress:78,session:"1 h 05",gpu:"6,1 ms",
+  sub:"RPG de mesa com IA embutida. Perfil Eco, bateria primeiro."},
+ {title:"Emuladores",short:"EMU",cls:"c4",glyph:"▦",tag:"COLEÇÃO",meta:"Turnip por app",progress:0,session:"—",gpu:"—",
+  sub:"Driver Turnip associado por emulador, com rollback rápido."},
+ {title:"Ports",short:"PORTS",cls:"c6",glyph:"⬢",tag:"COLEÇÃO",meta:"Perfil por jogo",progress:0,session:"—",gpu:"—",
+  sub:"Jogos portados com perfil, refresh e fan curve próprios."},
+ {title:"Leves / Eco",short:"ECO",cls:"c3",glyph:"❧",tag:"COLEÇÃO",meta:"60 Hz · bateria",progress:0,session:"—",gpu:"—",
+  sub:"Jogos leves em 60 Hz para esticar a bateria."},
+ {title:"Pesados",short:"MAX",cls:"c5",glyph:"▲",tag:"COLEÇÃO",meta:"Performance / OC",progress:0,session:"—",gpu:"—",
+  sub:"Os que pedem tudo do Snapdragon 8 Gen 2."},
+ {title:"Favoritos",short:"★",cls:"c7",glyph:"★",tag:"COLEÇÃO",meta:"Fixados por você",progress:0,session:"—",gpu:"—",
+  sub:"Seus jogos fixados, sempre à mão."}
+];
+let current=games[0];
+
+function card(g){
+  const el=document.createElement("button");
+  el.className="card focusable"; el.dataset.title=g.title;
+  el.innerHTML=`<div class="cover ${g.cls}">
+      <span class="glyph">${g.glyph}</span><span class="badge">${g.tag}</span>
+      <span class="cover-title">${g.title}</span></div>
+    <div class="card-meta"><b>${g.title}</b><span>${g.meta}</span>
+    ${g.progress?`<div class="mini-bar"><i style="width:${g.progress}%"></i></div>`:""}</div>`;
+  el.addEventListener("click",()=>select(g,true));
+  el.addEventListener("mouseenter",()=>setFocus(el));
+  return el;
+}
+const recent=document.getElementById("recentRow"), grid=document.getElementById("libraryGrid");
+games.slice(0,6).forEach(g=>recent.appendChild(card(g)));
+games.forEach(g=>grid.appendChild(card(g)));
+
+const heroTitle=document.getElementById("heroTitle"),heroSub=document.getElementById("heroSub");
+function select(g,openDrawer){
+  current=g;
+  heroTitle.textContent=g.title; heroSub.textContent=g.sub;
+  document.getElementById("drawerTitle").textContent=g.title;
+  document.getElementById("drawerDesc").textContent=g.sub+" Ajustes salvos por jogo; ao sair, tudo volta ao padrão global.";
+  document.getElementById("statSession").textContent=g.session;
+  document.getElementById("statGpu").textContent=g.gpu;
+  document.getElementById("drawerArt").className="drawer-art "+g.cls;
+  const hv=document.getElementById("heroVerified");
+  const isV=g.preset==="verified";
+  hv.textContent=isV?"✓ Preset verificado":(g.preset==="candidate"?"◐ Preset candidato":"Sem preset");
+  hv.classList.toggle("candidate",!isV);
+  document.getElementById("kvPreset").textContent=isV?"✓ Verificado · evidência medida":(g.preset==="candidate"?"◐ Candidato · baseline pendente":"—");
+  if(openDrawer) toggleDrawer(true);
+}
+const drawer=document.getElementById("drawer"),scrim=document.getElementById("scrim");
+function toggleDrawer(open){
+  drawer.classList.toggle("open",open); scrim.classList.toggle("open",open);
+  if(open){const b=drawer.querySelector(".play"); setFocus(b);}
+}
+scrim.addEventListener("click",()=>toggleDrawer(false));
+
+const toast=document.getElementById("toast");let toastTimer;let suspended=false;
+const overlayEl=document.getElementById("overlay");
+function toggleOverlay(){overlayEl.classList.toggle("show");showToast(overlayEl.classList.contains("show")?"Overlay minimal ligado (mock) · tecla O":"Overlay desligado");}
+setInterval(()=>{if(!overlayEl.classList.contains("show"))return;
+  const fps=39+Math.round(Math.random()*2);
+  document.getElementById("ovFps").textContent=fps;
+  document.getElementById("ovFt").textContent=(1000/fps).toFixed(1).replace(".",",")+" ms";
+  document.getElementById("ovGpu").textContent=(19.2+Math.random()*0.6).toFixed(1).replace(".",",")+" ms";
+},500);
+function showToast(msg){
+  toast.textContent=msg;toast.classList.add("show");
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove("show"),2600);
+}
+document.querySelectorAll("[data-action]").forEach(b=>b.addEventListener("click",()=>{
+  const a=b.dataset.action;
+  if(a==="play")showToast("▶ Iniciando "+current.title+" · perfil Performance · Turnip Amaral 19.2");
+  if(a==="details")toggleDrawer(true);
+  if(a==="measure")showToast("Medir desempenho 60 s: câmera parada, cena densa.");
+  if(a==="close")toggleDrawer(false);
+  if(a==="suspend"){suspended=!suspended;showToast(suspended?"⏸ "+current.title+" suspenso (freeze) · save com backup":"▶ Retomando "+current.title+" de onde parou");}
+  if(a==="overlay")toggleOverlay();
+}));
+document.querySelectorAll(".seg").forEach(seg=>{
+  seg.querySelectorAll("button").forEach(btn=>btn.addEventListener("click",()=>{
+    seg.querySelectorAll("button").forEach(x=>x.classList.remove("on"));
+    btn.classList.add("on");
+    showToast("Ajuste salvo para "+current.title+": "+btn.textContent.trim());
+  }));
+});
+
+
+
+const uxCards=[
+ ["✓ Compatibilidade","Selo verificado só com medição. Se quebrar: driver anterior, resolução 80%, perfil seguro — sem apagar save.","Fallback em um toque"],
+ ["▦ Biblioteca única","Android, ports, emuladores e PC numa grade só, com busca e continuar jogando.","Busca sem acento"],
+ ["⏸ Suspensão","Freeze e retoma de onde parou. Nunca fecha seu jogo sem avisar.","Meta ≤2 s"],
+ ["⛨ Saves protegidos","Backup automático com versões e restauração testada.","10 versões · sha256"],
+ ["◈ Sistema leve","Liga direto no frontend; fundo congelado durante o jogo.","Boot alvo 20 s"],
+ ["⬆ Atualização segura","OTA assinado A/B: se der problema, volta sozinho. Saves intactos.","Stable / beta"],
+ ["🎮 Controles prontos","Layout Xbox/Switch por jogo, macros e calibração guiada.","Deadzone ajustável"],
+ ["? Ajuda simples","Diagnóstico em linguagem clara, uma ação por vez.","Sem jargão"]];
+const uxGrid=document.getElementById("uxGrid");
+uxCards.forEach(([t,d,m])=>{const b=document.createElement("button");b.className="ux-card focusable";
+ b.innerHTML=`<b>${t}</b><span>${d}</span><small>${m}</small>`;
+ b.addEventListener("click",()=>showToast(t+" — "+m+" (mock)"));
+ b.addEventListener("mouseenter",()=>setFocus(b));uxGrid.appendChild(b);});
+const norm=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+document.getElementById("librarySearch").addEventListener("input",e=>{
+ const q=norm(e.target.value);
+ grid.querySelectorAll(".card").forEach(c=>c.style.display=norm(c.dataset.title).includes(q)?"":"none");});
+
+const appCategories=[
+ {title:"Internet",sub:"navegador e downloads",apps:[
+  ["Chrome / Navegador","◎","c4","Balanceado · 60 Hz","Web completa; Chrome na Full ou navegador aberto na Lite"],
+  ["Downloads","↓","c8","Eco · 60 Hz","Arquivos baixados e instaladores"]]},
+ {title:"Arquivos",sub:"interno · SD · USB",apps:[
+  ["Arquivos","▦","c3","Eco · 60 Hz","Navegar, copiar e abrir ROMs, saves e mídia"],
+  ["Armazenamento","◫","c7","Eco · 60 Hz","Espaço livre, SD e limpeza segura"]]},
+ {title:"Lojas e atualizações",sub:"instalar e manter",apps:[
+  ["Google Play Store","▶","c6","Full · Balanceado","Só com serviços Google reais"],
+  ["F-Droid","⬢","c1","Lite · Eco","Apps abertos"],
+  ["Obtainium","↻","c2","Eco · 60 Hz","APKs fora da Play Store, fonte conferida"],
+  ["Atualizações Valhalla OS","⬆","c4","OTA assinado","Estável/beta com rollback A/B"]]},
+ {title:"Mídia",sub:"vídeo · música · fotos",apps:[
+  ["Galeria","▧","c5","Balanceado · 60 Hz","Capturas, fotos e vídeos"],
+  ["Música","♪","c2","Eco · 60 Hz","Biblioteca local"],
+  ["Vídeo / streaming","▷","c3","Balanceado · 60 Hz","DRM/Integrity podem limitar qualidade"]]},
+ {title:"Ferramentas",sub:"diagnóstico e manutenção",apps:[
+  ["Gerenciador Turnip","⬣","c8","Eco · 60 Hz","Driver por jogo/emulador com rollback"],
+  ["Medir desempenho","◴","c5","Performance · 120 Hz","Coleta comparável de 60 s"],
+  ["Backup de saves","⛨","c6","Automático","Versões com sha256"],
+  ["Terminal","⌘","c7","Avançado · oculto","Sem root automático"]]},
+ {title:"Sistema",sub:"Android completo",apps:[
+  ["Configurações Android","⚙","c7","Eco · 60 Hz","Wi-Fi, Bluetooth, apps, contas e acessibilidade"],
+  ["Configurações Valhalla OS","◈","c1","Eco · 60 Hz","Perfis, fan, refresh, overlay e OTA"],
+  ["Todos os aplicativos","▦","c4","Pesquisável","Grade completa de apps instalados"]]}
+];
+const appRoot=document.getElementById("appCategories");
+appCategories.forEach(cat=>{
+  const sec=document.createElement("section");sec.className="section";
+  sec.innerHTML=`<div class="section-head"><h2>${cat.title}</h2><span>${cat.sub}</span></div><div class="app-grid"></div>`;
+  const grid=sec.querySelector(".app-grid");
+  cat.apps.forEach(([name,glyph,cls,meta,desc])=>{
+    const b=document.createElement("button");b.className="app-card focusable";b.dataset.app=name;
+    b.innerHTML=`<span class="app-icon ${cls}">${glyph}</span><b>${name}</b><span>${desc}</span><small>${meta}</small>`;
+    b.addEventListener("click",()=>showToast("Abrindo "+name+" (mock) · "+meta));
+    b.addEventListener("mouseenter",()=>setFocus(b));
+    grid.appendChild(b);
+  });
+  appRoot.appendChild(sec);
+});
+document.querySelectorAll("[data-google]").forEach(b=>b.addEventListener("click",()=>{
+  const names={full:"Full — Google real: Play Store e login, Integrity forte sem garantia",
+               lite:"Lite — sem Google: padrão leve da Valhalla OS",
+               microg:"microG experimental: compatibilidade parcial e frágil"};
+  showToast(names[b.dataset.google]);
+}));
+function showView(view){
+  document.getElementById("homeView").hidden=view!=="home";
+  document.getElementById("appsView").hidden=view!=="apps";
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.view===view&&(view==="apps"?t.textContent.trim()==="Aplicativos":t.textContent.trim()==="Início")));
+  document.querySelectorAll(".rail [data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));
+  document.getElementById("main").scrollTop=0;
+  const first=document.querySelector(view==="apps"?"#appsView .focusable":".hero .play");
+  if(first)setFocus(first);
+}
+document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
+
+/* Navegação por controle / teclado */
+let focused=null;
+function focusables(){
+  const scope=drawer.classList.contains("open")?drawer:document.getElementById("main");
+  return [...scope.querySelectorAll(".focusable")].filter(el=>el.offsetParent!==null);
+}
+function setFocus(el){
+  if(!el)return;
+  document.querySelectorAll(".focused").forEach(x=>x.classList.remove("focused"));
+  focused=el;el.classList.add("focused");
+  el.scrollIntoView({block:"nearest",inline:"nearest",behavior:"smooth"});
+}
+function move(dx,dy){
+  const items=focusables();if(!items.length)return;
+  if(!focused||!items.includes(focused)){setFocus(items[0]);return;}
+  const r=focused.getBoundingClientRect();let best=null,bestScore=1e18;
+  for(const el of items){
+    if(el===focused)continue;
+    const q=el.getBoundingClientRect();
+    const cx=q.left+q.width/2-(r.left+r.width/2), cy=q.top+q.height/2-(r.top+r.height/2);
+    if(dx&&Math.sign(cx)!==dx)continue;
+    if(dy&&Math.sign(cy)!==dy)continue;
+    const score=(dx?Math.abs(cx)+Math.abs(cy)*2.4:Math.abs(cy)+Math.abs(cx)*2.4);
+    if(score<bestScore){bestScore=score;best=el;}
+  }
+  if(best)setFocus(best);
+}
+document.addEventListener("keydown",e=>{
+  const k=e.key.toLowerCase();
+  if(["arrowleft","arrowright","arrowup","arrowdown"," "].includes(k))e.preventDefault();
+  if(k==="arrowleft")move(-1,0);
+  else if(k==="arrowright")move(1,0);
+  else if(k==="arrowup")move(0,-1);
+  else if(k==="arrowdown")move(0,1);
+  else if(k==="enter"||k==="a"){ if(focused)focused.click(); }
+  else if(k==="escape"||k==="b"){ toggleDrawer(false); }
+  else if(k==="x"){ toggleDrawer(true); }
+  else if(k==="y"){ showToast("Buscar na biblioteca…"); }
+  else if(k==="o"){ toggleOverlay(); }
+  else if(k==="1"){ showView("home"); }
+  else if(k==="2"){ showView("apps"); }
+});
+/* Gamepad: D-pad + A/B/X/Y */
+let padPrev=[];
+function pollPad(){
+  const gp=navigator.getGamepads&&[...navigator.getGamepads()].find(Boolean);
+  if(gp){
+    const b=gp.buttons.map(x=>x.pressed);
+    const hit=i=>b[i]&&!padPrev[i];
+    if(hit(14))move(-1,0); if(hit(15))move(1,0); if(hit(12))move(0,-1); if(hit(13))move(0,1);
+    if(hit(0)&&focused)focused.click();
+    if(hit(1))toggleDrawer(false);
+    if(hit(2))toggleDrawer(true);
+    if(hit(3))showToast("Buscar na biblioteca…");
+    if(hit(4))showView("home"); if(hit(5))showView("apps");
+    padPrev=b;
+  }
+  requestAnimationFrame(pollPad);
+}
+pollPad();
+
+function tickClock(){
+  const d=new Date();
+  document.getElementById("clock").textContent=
+    String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+}
+tickClock();setInterval(tickClock,30000);
+if(new URLSearchParams(location.search).get("view")==="apps")showView("apps");else setFocus(document.querySelector(".hero .play"));
+</script>
+</body>
+</html>

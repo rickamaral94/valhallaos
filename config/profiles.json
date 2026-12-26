@@ -1,0 +1,283 @@
+{
+  "device": "AYN Odin 2 Portal Pro",
+  "notes": "Clocks de referência Snapdragon 8 Gen 2/Adreno 740. Confirmar OPPs reais do Portal Pro em inventário read-only antes de qualquer aplicação; protótipo não escreve no aparelho.",
+  "profiles": {
+    "balanced": {
+      "background_policy": "freeze_nonessential",
+      "cpu_cap_percent_of_stock": 85,
+      "default_refresh_hz": 60,
+      "fan_curve": [
+        [
+          45,
+          15
+        ],
+        [
+          55,
+          35
+        ],
+        [
+          65,
+          55
+        ],
+        [
+          75,
+          80
+        ],
+        [
+          82,
+          100
+        ]
+      ],
+      "gpu_cap_percent_of_stock": 85,
+      "label": "Balanceado",
+      "min_battery_percent": 10,
+      "refresh_hz_options": [
+        40,
+        45,
+        60,
+        90
+      ],
+      "requires_charging": false,
+      "thermal_abort_c": 84,
+      "thermal_hard_c": 80,
+      "thermal_soft_c": 75,
+      "voltage_policy": "stock"
+    },
+    "eco": {
+      "background_policy": "freeze_nonessential",
+      "cpu_cap_percent_of_stock": 65,
+      "default_refresh_hz": 60,
+      "fan_curve": [
+        [
+          45,
+          0
+        ],
+        [
+          55,
+          25
+        ],
+        [
+          65,
+          45
+        ],
+        [
+          75,
+          70
+        ],
+        [
+          82,
+          100
+        ]
+      ],
+      "gpu_cap_percent_of_stock": 60,
+      "label": "Eco",
+      "min_battery_percent": 5,
+      "refresh_hz_options": [
+        40,
+        45,
+        60
+      ],
+      "requires_charging": false,
+      "thermal_abort_c": 82,
+      "thermal_hard_c": 78,
+      "thermal_soft_c": 72,
+      "voltage_policy": "stock"
+    },
+    "overclock": {
+      "background_policy": "freeze_nonessential",
+      "cpu_cap_percent_of_stock": 105,
+      "default_refresh_hz": 90,
+      "fan_curve": [
+        [
+          45,
+          45
+        ],
+        [
+          55,
+          65
+        ],
+        [
+          65,
+          85
+        ],
+        [
+          75,
+          100
+        ],
+        [
+          82,
+          100
+        ]
+      ],
+      "gpu_cap_percent_of_stock": 105,
+      "label": "Overclock",
+      "max_sustained_minutes_before_review": 15,
+      "min_battery_percent": 40,
+      "refresh_hz_options": [
+        60,
+        90,
+        120
+      ],
+      "requires_charging": true,
+      "requires_explicit_opt_in": true,
+      "thermal_abort_c": 85,
+      "thermal_hard_c": 82,
+      "thermal_soft_c": 78,
+      "voltage_policy": "stock_no_overvolt_v1",
+      "cpu_prime_cap_mhz": 3360,
+      "gpu_cap_mhz": 719,
+      "default_stage": "oc1",
+      "max_stage": "oc4-max",
+      "max_start_temp_c": 70,
+      "cooldown_until_c": 65,
+      "fan_precool_percent": 100,
+      "fan_precool_seconds": 60
+    },
+    "performance": {
+      "background_policy": "freeze_nonessential",
+      "cpu_cap_percent_of_stock": 100,
+      "default_refresh_hz": 90,
+      "fan_curve": [
+        [
+          45,
+          30
+        ],
+        [
+          55,
+          50
+        ],
+        [
+          65,
+          70
+        ],
+        [
+          75,
+          90
+        ],
+        [
+          82,
+          100
+        ]
+      ],
+      "gpu_cap_percent_of_stock": 100,
+      "label": "Performance",
+      "min_battery_percent": 20,
+      "refresh_hz_options": [
+        45,
+        60,
+        90,
+        120
+      ],
+      "requires_charging": false,
+      "thermal_abort_c": 86,
+      "thermal_hard_c": 82,
+      "thermal_soft_c": 78,
+      "voltage_policy": "stock",
+      "cpu_prime_cap_mhz": 3200,
+      "gpu_cap_mhz": 680
+    }
+  },
+  "version": 2,
+  "silicon": {
+    "soc": "Snapdragon 8 Gen 2",
+    "gpu": "Adreno 740",
+    "stock_clocks_mhz": {
+      "cpu_prime_cortex_x3": 3200,
+      "cpu_performance_cortex_a715_a710": 2800,
+      "cpu_efficiency_cortex_a510": 2000,
+      "gpu_adreno_740": 680
+    },
+    "overclock_v1": {
+      "scope": "cpu_prime_e_gpu_apenas",
+      "other_cpu_clusters": "stock",
+      "voltage_policy": "stock_no_overvolt_v1",
+      "ceiling": {
+        "cpu_prime_mhz": 3360,
+        "cpu_delta_percent": 5.0,
+        "gpu_mhz": 719,
+        "gpu_delta_percent": 5.74,
+        "note": "719 MHz é o teto candidato tipo bin Galaxy; matematicamente +5,74% sobre 680 MHz, não +5,00% exatos (714 MHz)."
+      },
+      "stages": [
+        {
+          "id": "oc0-stock",
+          "label": "Stock",
+          "cpu_prime_mhz": 3200,
+          "gpu_mhz": 680,
+          "cpu_delta_percent": 0.0,
+          "gpu_delta_percent": 0.0,
+          "min_validation_minutes": 10
+        },
+        {
+          "id": "oc1",
+          "label": "OC1",
+          "cpu_prime_mhz": 3240,
+          "gpu_mhz": 692,
+          "cpu_delta_percent": 1.25,
+          "gpu_delta_percent": 1.76,
+          "min_validation_minutes": 10
+        },
+        {
+          "id": "oc2",
+          "label": "OC2",
+          "cpu_prime_mhz": 3280,
+          "gpu_mhz": 704,
+          "cpu_delta_percent": 2.5,
+          "gpu_delta_percent": 3.53,
+          "min_validation_minutes": 10
+        },
+        {
+          "id": "oc3",
+          "label": "OC3",
+          "cpu_prime_mhz": 3320,
+          "gpu_mhz": 712,
+          "cpu_delta_percent": 3.75,
+          "gpu_delta_percent": 4.71,
+          "min_validation_minutes": 15
+        },
+        {
+          "id": "oc4-max",
+          "label": "OC4 máximo candidato",
+          "cpu_prime_mhz": 3360,
+          "gpu_mhz": 719,
+          "cpu_delta_percent": 5.0,
+          "gpu_delta_percent": 5.74,
+          "min_validation_minutes": 30
+        }
+      ],
+      "entry_gates": {
+        "requires_charging": true,
+        "requires_explicit_opt_in_per_game": true,
+        "min_battery_percent": 40,
+        "max_start_temp_c": 70,
+        "fan_precool_percent": 100,
+        "fan_precool_seconds": 60,
+        "sensor_must_be_valid": true,
+        "max_battery_temp_c_candidate": 45
+      },
+      "runtime_gates": {
+        "soft_temp_c": 78,
+        "soft_action": "descer_um_estagio",
+        "hard_temp_c": 82,
+        "hard_action": "rollback_performance_stock_3200_680",
+        "abort_temp_c": 85,
+        "abort_action": "rollback_balanced_fan_100",
+        "cooldown_until_c": 65,
+        "charger_disconnect_action": "rollback_imediato_performance_stock",
+        "battery_below_percent_action": "rollback_performance_stock",
+        "crash_or_artifact_action": "rejeitar_estagio_neste_aparelho_e_rollback",
+        "sensor_invalid_action": "rollback_balanced"
+      },
+      "promotion": {
+        "peak_window_seconds": 60,
+        "sustained_window_minutes": [
+          15,
+          30
+        ],
+        "minimum_sustained_gain_percent": 2.0,
+        "metric": "1% low ou redução de GPU ms",
+        "peak_alone_never_promotes": true
+      }
+    }
+  }
+}

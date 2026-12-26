@@ -1,0 +1,43 @@
+cmake_minimum_required(VERSION 3.16)
+project(valhalla_supervisor CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+# Real sysfs writes are NOT compiled in by default. Enabling this only
+# makes the code path exist; a runtime gate file + dry_run=false are
+# still required, and the simulation CLI never disables dry-run.
+option(VALHALLA_ALLOW_SYSFS_WRITE "Compile in real sysfs write path (gate file still required)" OFF)
+if(VALHALLA_ALLOW_SYSFS_WRITE)
+  message(WARNING "VALHALLA_ALLOW_SYSFS_WRITE=ON: real sysfs write path compiled in. "
+                  "Runtime gate file still required; do not enable casually.")
+endif()
+
+add_library(valhalla_supervisor_core
+  src/sha256.cpp
+  src/policy.cpp
+  src/allowlist.cpp
+  src/audit.cpp
+  src/backend.cpp
+  src/supervisor.cpp)
+target_include_directories(valhalla_supervisor_core PUBLIC include)
+target_compile_options(valhalla_supervisor_core PRIVATE -Wall -Wextra -Wpedantic)
+if(VALHALLA_ALLOW_SYSFS_WRITE)
+  target_compile_definitions(valhalla_supervisor_core PRIVATE VALHALLA_ALLOW_SYSFS_WRITE)
+endif()
+
+add_executable(valhalla-supervisor src/main.cpp)
+target_link_libraries(valhalla-supervisor PRIVATE valhalla_supervisor_core)
+target_compile_options(valhalla-supervisor PRIVATE -Wall -Wextra -Wpedantic)
+
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(valhalla-supervisor-tests tests/test_supervisor.cpp)
+  target_link_libraries(valhalla-supervisor-tests PRIVATE valhalla_supervisor_core)
+  target_compile_options(valhalla-supervisor-tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME valhalla-supervisor-tests COMMAND valhalla-supervisor-tests)
+endif()

@@ -1,0 +1,30 @@
+package org.valhallaos.launcher
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import org.valhallaos.launcher.supervisor.StubSupervisorClient
+import org.valhallaos.launcher.supervisor.SupervisorClient
+import org.valhallaos.launcher.ui.ValhallaLauncherApp
+import org.valhallaos.launcher.ui.theme.ValhallaLauncherTheme
+
+/**
+ * Home activity (HOME/LAUNCHER in the manifest). Skeleton wiring: the
+ * supervisor is the safe in-memory stub; replacing it with the real
+ * Binder/AIDL client is a one-line change here and no UI change.
+ */
+class MainActivity : ComponentActivity() {
+
+    private val supervisor: SupervisorClient = StubSupervisorClient()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            ValhallaLauncherTheme {
+                ValhallaLauncherApp(supervisor = supervisor)
+            }
+        }
+    }
+}

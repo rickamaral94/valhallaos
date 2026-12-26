@@ -1,0 +1,87 @@
+$ python3 tools/presets.py validate
+OK: 2 presets válidos
+
+$ python3 tools/presets.py list
+botw-recomp    verified    performance  120Hz res80%  Breath of the Wild (port recompilado)
+totk-recomp    candidate   performance  120Hz res100%  Tears of the Kingdom (port recompilado)
+
+$ python3 tools/apps_plan.py validate
+OK: catálogo de aplicativos e edições Google válidos
+
+$ python3 tools/apps_plan.py --needs-play-store recommend
+{
+  "edition": "full",
+  "reason": "Play Store/login Google exigem serviços Google reais; Integrity Device/Strong continua sem garantia em ROM custom."
+}
+
+$ python3 tools/apps_plan.py --wants-degoogle recommend
+{
+  "edition": "lite",
+  "reason": "Padrão leve para jogos, com F-Droid/Obtainium/APKs verificados e navegador aberto."
+}
+
+$ python3 tools/system_plan.py --demo
+{
+  "suspend_botw": {
+    "action": "freeze",
+    "reasons": [
+      "suspender sem matar; retomar é o caminho normal"
+    ]
+  },
+  "shader_key_botw": "bb8aeb08f462d938",
+  "backup_rotation": {
+    "keep": [
+      "v12",
+      "v11",
+      "v10",
+      "v9",
+      "v8",
+      "v7",
+      "v6",
+      "v5",
+      "v4",
+      "v3"
+    ],
+    "delete": [
+      "v2",
+      "v1"
+    ]
+  },
+  "ota_boot_fail": {
+    "action": "rollback_previous_slot",
+    "reasons": [
+      "falha de boot: voltar ao slot anterior"
+    ]
+  },
+  "ota_no_backup": {
+    "action": "block_update",
+    "reasons": [
+      "sem backup de saves verificado, sem OTA"
+    ]
+  }
+}
+
+oc1 65 allow overclock ['dentro dos gates']
+oc1 75 allow overclock ['dentro dos gates']
+oc1 79 downgrade overclock ['79.0°C >= limite suave 78°C; descer para oc0-stock']
+oc1 83 downgrade performance ['83.0°C >= limite duro 82°C']
+oc1 86 thermal_abort balanced ['86.0°C >= abort 85°C; fan 100% até esfriar']
+oc2 65 allow overclock ['dentro dos gates']
+oc2 75 allow overclock ['dentro dos gates']
+oc2 79 downgrade overclock ['79.0°C >= limite suave 78°C; descer para oc1']
+oc2 83 downgrade performance ['83.0°C >= limite duro 82°C']
+oc2 86 thermal_abort balanced ['86.0°C >= abort 85°C; fan 100% até esfriar']
+oc3 65 allow overclock ['dentro dos gates']
+oc3 75 allow overclock ['dentro dos gates']
+oc3 79 downgrade overclock ['79.0°C >= limite suave 78°C; descer para oc2']
+oc3 83 downgrade performance ['83.0°C >= limite duro 82°C']
+oc3 86 thermal_abort balanced ['86.0°C >= abort 85°C; fan 100% até esfriar']
+oc4-max 65 allow overclock ['dentro dos gates']
+oc4-max 75 allow overclock ['dentro dos gates']
+oc4-max 79 downgrade overclock ['79.0°C >= limite suave 78°C; descer para oc3']
+oc4-max 83 downgrade performance ['83.0°C >= limite duro 82°C']
+oc4-max 86 thermal_abort balanced ['86.0°C >= abort 85°C; fan 100% até esfriar']
+bateria30 battery_downgrade performance ['bateria 30% < mínimo 40%']
+sem-carregador blocked performance ['overclock exige carregador; desconectar = rollback stock imediato']
+sensor-quebrado fallback balanced ['sensor térmico inválido/ausente']
+sem-optin blocked performance ['overclock exige opt-in explícito']

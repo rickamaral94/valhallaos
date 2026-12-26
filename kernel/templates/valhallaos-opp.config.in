@@ -1,0 +1,28 @@
+# Valhalla OS — config fragment OPP {{STAGE_ID}}: prime {{CPU_MHZ}} MHz / GPU {{GPU_MHZ}} MHz
+# {{BANNER}}
+#
+# Honestidade: NÃO existe um símbolo Kconfig "ligar overclock" para isto.
+# O estágio entra (se entrar) pelo DTS overlay
+# valhallaos-odin2portal-opp-{{STAGE_ID}}.dtsi, com a voltagem herdada do
+# stock máximo (sem overvolt). Este fragmento serve para (a) registrar o
+# estágio pretendido no build Valhalla OS e (b) listar símbolos para
+# CONFERIR na .config real do kernel do Portal — descomentar só o que a
+# árvore real confirmar, nunca forçar símbolo inventado.
+#
+# Proveniência do inventário: {{PROVENANCE_KIND}} — {{PROVENANCE_SOURCE}}
+# Bloqueios para aplicar:
+{{BLOCKERS_COMMENT_CONFIG}}
+
+# --- Registro do estágio (lido pelo build/supervisor Valhalla OS) ---
+# valhallaos_oc_stage={{STAGE_ID}}
+# valhallaos_oc_cpu_prime_mhz={{CPU_MHZ}}
+# valhallaos_oc_gpu_mhz={{GPU_MHZ}}
+# valhallaos_oc_voltage_policy=stock_no_overvolt_v1
+# valhallaos_oc_ceiling_mhz=3360/719
+
+# --- Conferir na .config real (não forçar) ---
+# CONFIG_PM_OPP=y            # tabela OPP genérica, se o binding CPU usar
+# CONFIG_CPU_FREQ=y          # cpufreq; no SM8550 pode ser cpufreq-hw
+# CONFIG_QCOM_KGSL=y         # GPU Adreno (nome exato varia por árvore)
+# Nenhum símbolo de voltagem/overvolt entra na v1. Se a árvore exigir
+# subir corner/voltagem para o estágio existir, o estágio não entra.

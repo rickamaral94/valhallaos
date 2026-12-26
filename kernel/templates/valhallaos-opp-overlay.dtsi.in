@@ -1,0 +1,59 @@
+/*
+ * Valhalla OS — overlay OPP {{STAGE_ID}}: CPU prime {{CPU_MHZ}} MHz / GPU {{GPU_MHZ}} MHz
+ * {{BANNER}}
+ *
+ * Aparelho: {{DEVICE}} ({{SOC}}). Stock: prime {{CPU_STOCK_MHZ}} MHz,
+ * GPU {{GPU_STOCK_MHZ}} MHz. Teto v1: 3360/719 MHz. SEM OVERVOLT:
+ * o OPP novo herda a voltagem/corner do OPP stock máximo —
+ *   CPU prime: {{CPU_VOLTAGE_COMMENT}}
+ *   GPU:       {{GPU_VOLTAGE_COMMENT}}
+ * Demais clusters (performance/eficiência) ficam stock na v1.
+ *
+ * Proveniência do inventário: {{PROVENANCE_KIND}} — {{PROVENANCE_SOURCE}}
+ * Bloqueios para aplicar:
+{{BLOCKERS_COMMENT}}
+ *
+ * ANTES DE APLICAR (revisão na árvore real do kernel do Portal):
+ * 1. Confirmar que os labels abaixo existem e são os nós certos. No
+ *    SM8550 o cpufreq pode ser cpufreq-hw (tabela no hardware/firmware):
+ *    se for o caso, este fragmento CPU NÃO muda o clock — não insistir
+ *    por DTS sem prova na árvore real.
+ * 2. GPU/KGSL: qcom,gpu-pwrlevel e os campos de bus variam por árvore;
+ *    conferir o binding e copiar bus/voltage-corner do pwrlevel stock
+ *    máximo. Nunca subir o corner para "estabilizar" — isso é overvolt.
+ * 3. Compilar com dtc contra a árvore real, cumprir os gates de
+ *    backup + firmware stock AYN e o rollback (kernel/README.md).
+ * 4. Um estágio por vez, na ordem oc1 -> oc2 -> oc3 -> oc4-max, com
+ *    validação térmica sustentada; crash/artefato rejeita o estágio.
+ */
+
+/dts-v1/;
+/plugin/;
+
+/* ---- CPU prime (Cortex-X3): OPP acima do stock, mesma voltagem ---- */
+&{{CPU_LABEL}} {
+	opp-{{CPU_HZ}} {
+		opp-hz = /bits/ 64 <{{CPU_HZ}}>;
+{{CPU_OPP_MICROVOLT_LINE}}
+		/* Sem opp-microvolt maior que o do OPP stock máximo
+		 * ({{CPU_STOCK_MHZ}} MHz): {{CPU_VOLTAGE_COMMENT}}. */
+	};
+};
+
+/* ---- GPU Adreno 740 (KGSL): pwrlevel acima do stock, mesmo corner ---- */
+&{{GPU_LABEL}} {
+	/* reg: AJUSTAR para o próximo índice livre na árvore real,
+	 * mantendo a ordem decrescente/crescente que o binding espera. */
+	qcom,gpu-pwrlevel@{{GPU_MHZ}} {
+		reg = <{{GPU_MHZ}}>; /* placeholder de índice: ajustar */
+		qcom,gpu-freq = <{{GPU_HZ}}>;
+		/* Bus copiado do pwrlevel stock máximo ({{GPU_STOCK_MHZ}} MHz),
+		 * sem aumento: */
+		qcom,bus-freq = <{{GPU_BUS_FREQ}}>;
+		qcom,bus-min = <{{GPU_BUS_MIN}}>;
+		qcom,bus-max = <{{GPU_BUS_MAX}}>;
+		/* Voltagem/corner: {{GPU_VOLTAGE_COMMENT}}. Se a árvore mapear
+		 * freq->corner em outro nó (CPR/RPMh), esse mapeamento tem de
+		 * apontar para o MESMO corner do stock máximo. */
+	};
+};
