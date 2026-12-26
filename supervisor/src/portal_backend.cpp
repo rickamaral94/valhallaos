@@ -47,6 +47,10 @@ std::vector<std::string> list(const std::string& dir, const char* prefix) {
 
 PortalBackend::PortalBackend(std::string root) : root_(std::move(root)) {
   if (root_.empty() || root_.back() != '/') root_ += '/';
+  const auto battery = root_ + kBattery;
+  capacity_path_ = battery + "/capacity";
+  battery_temp_path_ = battery + "/temp";
+  status_path_ = battery + "/status";
 }
 
 std::optional<std::string> PortalBackend::get(const std::string& path) const {
@@ -102,6 +106,8 @@ bool PortalBackend::put(const std::string& path, const std::string& value, std::
 bool PortalBackend::discover() {
   if (ready()) return true;
   cpu_perf_.clear();
+  prime_paths_.clear();
+  gpu_paths_.clear();
   temps_.clear();
   fan_cpu_.clear();
   fan_gpu_.clear();
@@ -123,9 +129,15 @@ bool PortalBackend::discover() {
     const std::string type = get(dir + "/type").value_or("");
     if (type == "usb-therm") fan_usb_.push_back(dir + "/temp");
     if (!starts_with(type, "cpu-") && !starts_with(type, "gpuss-")) continue;
-    temps_.push_back(dir + "/temp");
-    if (type == "cpu-1-9" || type == "cpu-1-10") fan_cpu_.push_back(dir + "/temp");
-    if (type == "gpuss-0" || type == "gpuss-1") fan_gpu_.push_back(dir + "/temp");
+    Role role = Role::Other;
+    if (type == "cpu-1-9" || type == "cpu-1-10") {
+      role = Role::CpuFan;
+      fan_cpu_.push_back(dir + "/temp");
+    } else if (type == "gpuss-0" || type == "gpuss-1") {
+      role = Role::GpuFan;
+      fan_gpu_.push_back(dir + "/temp");
+    }
+    temps_.push_back({dir + "/temp", role});
   }
 
   std::string missing;
@@ -137,15 +149,20 @@ bool PortalBackend::discover() {
   need(!fan_.empty(), "ventoinha");
   need(!temps_.empty(), "sensores de temperatura");
   problem_ = missing.empty() ? "" : "não encontrado neste aparelho: " + missing;
+  if (ready()) {
+    prime_paths_.push_back(cpu_prime_);
+    gpu_paths_.push_back(gpu_);
+  }
   return ready();
 }
 
-std::vector<std::string> PortalBackend::paths(Node node) const {
+const std::vector<std::string>& PortalBackend::paths(Node node) const {
+  static const std::vector<std::string> empty;
   switch (node) {
-    case Node::CpuPrimeMaxKhz: return {cpu_prime_};
+    case Node::CpuPrimeMaxKhz: return prime_paths_;
     case Node::CpuPerformanceMaxKhz: return cpu_perf_;
-    case Node::GpuMaxHz: return {gpu_};
-    default: return {};
+    case Node::GpuMaxHz: return gpu_paths_;
+    default: return empty;
   }
 }
 
@@ -227,19 +244,23 @@ bool PortalBackend::gpu_supports(int mhz) const {
 
 Sensors PortalBackend::sense() {
   Sensors s;
-  for (const auto& path : temps_) {
-    auto milli = number(path);
+  for (const auto& zone : temps_) {
+    const auto milli = number(zone.path);
+    if (milli && *milli > 0) {
+      const double instant = *milli / 1000.0;
+      if (zone.role == Role::CpuFan) s.fan_cpu_c = std::max(s.fan_cpu_c, instant);
+      if (zone.role == Role::GpuFan) s.fan_gpu_c = std::max(s.fan_gpu_c, instant);
+    }
     if (!milli || *milli <= 0 || *milli > 150000) continue;  // sensor off or broken
     const double c = std::min(*milli / 1000.0, 120.0);
     s.hottest_c = s.thermal_ok ? std::max(s.hottest_c, c) : c;
     s.thermal_ok = true;
   }
-  const std::string dir = root_ + kBattery;
-  auto level = number(dir + "/capacity");
+  auto level = number(capacity_path_);
   s.battery_ok = level && *level >= 0 && *level <= 100;
   if (s.battery_ok) s.battery_percent = static_cast<int>(*level);
-  if (auto t = number(dir + "/temp"); t && *t > -200 && *t < 800) s.battery_temp_c = *t / 10.0;
-  const std::string status = get(dir + "/status").value_or("");
+  if (auto t = number(battery_temp_path_); t && *t > -200 && *t < 800) s.battery_temp_c = *t / 10.0;
+  const std::string status = get(status_path_).value_or("");
   s.charging = status == "Charging" || status == "Full";
   return s;
 }
@@ -332,7 +353,7 @@ int PortalBackend::fan_level_for(int percent) {
 
 int PortalBackend::fan_level() { return static_cast<int>(number(fan_).value_or(-1)); }
 
-bool PortalBackend::cool() {
+bool PortalBackend::cool(const Sensors* sample) {
   const auto current = number(fan_);
   if (!current) return false;
   auto hottest = [this](const std::vector<std::string>& zones) {
@@ -340,7 +361,9 @@ bool PortalBackend::cool() {
     for (const auto& z : zones) c = std::max(c, number(z).value_or(-1000) / 1000.0);
     return c;
   };
-  const double cpu = hottest(fan_cpu_), gpu = hottest(fan_gpu_), usb = hottest(fan_usb_);
+  const double cpu = sample ? sample->fan_cpu_c : hottest(fan_cpu_);
+  const double gpu = sample ? sample->fan_gpu_c : hottest(fan_gpu_);
+  const double usb = hottest(fan_usb_);
   if (cpu < 0 || gpu < 0) {
     stock_level_ = kFanMaxLevel;  // blind: cool as much as possible
   } else {

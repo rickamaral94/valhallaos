@@ -1,5 +1,11 @@
 package org.valhallaos.launcher
 
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
+import org.valhallaos.launcher.ui.ArtLoader
+import org.valhallaos.launcher.ui.Artwork
+import org.valhallaos.launcher.ui.Tint
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -193,5 +199,35 @@ class LibraryTest {
         assertNull(sample.temperatureC)
         answer = "bad data"
         assertNull(power.sample())
+    }
+
+    @Test
+    fun imageCacheYieldsToGameAndRejectsLateLoads() {
+        val art = Artwork(Bitmap.createBitmap(400, 500, Bitmap.Config.ARGB_8888).asImageBitmap(),
+            Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).asImageBitmap(), Tint(Color.White, Color.Black))
+        ArtLoader.pressure()
+        ArtLoader.foreground(false)
+        try {
+            val ticket = ArtLoader.ticket()
+            repeat(20) { ArtLoader.keep("art$it", art, ticket) }
+            ArtLoader.keepWide("banner", art.picture, ticket)
+            assertTrue(ArtLoader.retainedKiB() > 15000)
+            ArtLoader.background()
+            val hidden = ArtLoader.retainedKiB()
+            assertTrue(hidden in 1..4096)
+            ArtLoader.keepWide("late", art.picture, ticket)
+            assertEquals(hidden, ArtLoader.retainedKiB())
+            ArtLoader.foreground(true)
+            assertEquals(0, ArtLoader.retainedKiB())
+            ArtLoader.keep("stale", art, ticket)
+            assertEquals(0, ArtLoader.retainedKiB())
+            ArtLoader.foreground(false)
+            ArtLoader.keep("fresh", art, ArtLoader.ticket())
+            assertTrue(ArtLoader.retainedKiB() > 0)
+            ArtLoader.pressure()
+            assertEquals(0, ArtLoader.retainedKiB())
+        } finally {
+            ArtLoader.foreground(false)
+        }
     }
 }

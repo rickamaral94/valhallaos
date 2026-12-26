@@ -9,6 +9,9 @@
 namespace valhalla {
 
 struct Sensors {
+  // Instantaneous readings from the same sample, not the smoothed policy input.
+  double fan_cpu_c = -1;
+  double fan_gpu_c = -1;
   bool thermal_ok = false;
   bool battery_ok = false;
   double hottest_c = 0;  // hottest CPU/GPU sensor right now
@@ -54,7 +57,7 @@ class PortalBackend : public ISysfsBackend {
   };
   Clocks clocks() const;
   // Keeps the fan at the profile's speed, never below the stock curve.
-  bool cool();
+  bool cool(const Sensors* sample = nullptr);
   int fan_level();
 
   static int stock_fan_level(double cpu_c, double gpu_c, double usb_c);
@@ -65,14 +68,18 @@ class PortalBackend : public ISysfsBackend {
   virtual bool put(const std::string& path, const std::string& value, std::string* error);
   std::optional<std::string> get(const std::string& path) const;
   std::optional<long> number(const std::string& path) const;
-  std::vector<std::string> paths(Node node) const;
+  const std::vector<std::string>& paths(Node node) const;
   bool enforce(Node node, long limit);
 
   std::string root_;
   std::string problem_ = "ainda procurando o hardware";
   std::vector<std::string> cpu_perf_;
   std::string cpu_prime_, gpu_, fan_;
-  std::vector<std::string> temps_;             // CPU and GPU sensors
+  std::vector<std::string> prime_paths_, gpu_paths_;
+  std::string capacity_path_, battery_temp_path_, status_path_;
+  enum class Role { Other, CpuFan, GpuFan };
+  struct Zone { std::string path; Role role; };
+  std::vector<Zone> temps_;
   std::vector<std::string> fan_cpu_, fan_gpu_, fan_usb_;  // the stock curve's sensors
   std::map<Node, std::string> asked_;
   int stock_level_ = 0;

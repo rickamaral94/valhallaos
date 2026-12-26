@@ -377,7 +377,39 @@ static void clock_samples_are_optional_and_read_only() {
   CHECK(r.audit.entries().size() == before);
 }
 
+static void hot_entry_and_fresh_fan_samples() {
+  Rig r;
+  r.run(10);
+  r.portal.temp(3, 72);
+  const auto answer = r.ask("session id=hot mode=ultra hz=120 confirm=1");
+  CHECK(has(answer, "\"effective\":\"performance\"") && r.portal.gpu() == "680");
+  r.portal.heat(40);
+  r.run(30);
+  CHECK(r.portal.gpu() == "680");
+  CHECK(has(r.ask("session id=cool mode=ultra hz=120 confirm=1"), "\"effective\":\"ultra\""));
+  r.portal.temp(3, 88);
+  r.run(1);
+  CHECK(r.portal.fan() == 8);
+  r.portal.heat(35);
+  r.run(40);
+  CHECK(r.portal.fan() == 0);
+  r.portal.temp(4, 53);
+  r.run(1);
+  CHECK(r.portal.fan() >= 4);
+  r.portal.set("sys/class/thermal/thermal_zone3/temp", "off");
+  r.run(1);
+  CHECK(r.portal.fan() == 8 && r.portal.gpu() == "550");
+  r.portal.heat(38);
+  r.run(10);
+  CHECK(r.portal.gpu() != "719");
+  for (int n : {1, 2}) r.portal.temp(n, 0);
+  const auto blind = r.ask("session id=blind mode=ultra hz=60 confirm=1");
+  CHECK(has(blind, "sensor") && !has(blind, "bateria") && r.portal.gpu() == "550");
+  CHECK(r.audit.verify());
+}
+
 int main() {
+  hot_entry_and_fresh_fan_samples();
   clock_samples_are_optional_and_read_only();
   every_mode_reaches_the_hardware();
   a_game_has_its_own_mode_until_it_ends();

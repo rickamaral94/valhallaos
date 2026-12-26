@@ -113,7 +113,14 @@ PolicyInput Daemon::input(double now) const {
   in.opt_in = session_ && session_->confirmed;
   in.minutes_running = session_ ? std::max(0.0, (now - session_->started) / 60) : 0;
   in.sensor_ok = sensors_.thermal_ok && sensors_.battery_ok;
+  if (in.requested == ProfileId::Ultra) {
+    const auto valid = [](double c) { return c > 0 && c <= 150; };
+    in.sensor_ok = in.sensor_ok && valid(sensors_.fan_cpu_c) && valid(sensors_.fan_gpu_c);
+  }
   in.temp_c = temp_c_;
+  // A cool moving average must not admit Ultra immediately after a hot game.
+  if (in.requested == ProfileId::Ultra && in.minutes_running == 0 && sensors_.thermal_ok)
+    in.temp_c = std::max(in.temp_c, sensors_.hottest_c);
   in.battery_percent = sensors_.battery_percent;
   in.battery_temp_c = sensors_.battery_temp_c;
   in.charging = sensors_.charging;
@@ -159,7 +166,7 @@ void Daemon::tick(double now, std::int64_t epoch) {
   sense(now);
   if (!plan_) {
     if (now >= retry_at_) apply(now, epoch, kRootUid, false);
-    else backend_.cool();
+    else backend_.cool(&sensors_);
     return;
   }
   const PolicyInput in = input(now);
@@ -177,8 +184,9 @@ void Daemon::tick(double now, std::int64_t epoch) {
   if (!same_ceilings(next, *plan_) || state_moved || fan_moved) {
     apply(now, epoch, kRootUid, false);
   } else {
-    verified_ = backend_.reassert();
-    verified_ = backend_.cool() && verified_;
+    // Use this tick's raw CPU/GPU sample before any clock readback retries.
+    const bool cooled = backend_.cool(&sensors_);
+    verified_ = backend_.reassert() && cooled;
     note_ = explain(next);
   }
 }
@@ -246,7 +254,7 @@ std::string Daemon::handle(const std::string& line, int uid, std::optional<int> 
   }
   apply(now, epoch, uid, true);
   // Refused at the door: it must not slip in later, in the middle of the game.
-  if (plan_ && asked == ProfileId::Ultra && plan_->effective != asked)
+  if (asked == ProfileId::Ultra && (!plan_ || plan_->effective != asked))
     session_->mode = ProfileId::Performance;
   if (!why.empty()) note_ = why;
   requested_ = asked;
@@ -254,7 +262,7 @@ std::string Daemon::handle(const std::string& line, int uid, std::optional<int> 
 }
 
 std::string Daemon::explain(const PolicyDecision& d) const {
-  if (d.action == PolicyAction::Fallback && sensors_.thermal_ok) return "bateria ilegível; modo seguro";
+  if (d.action == PolicyAction::Fallback && sensors_.thermal_ok && !sensors_.battery_ok) return "bateria ilegível; modo seguro";
   return d.reasons == std::vector<std::string>{"dentro dos gates"} ? "" : join(d.reasons);
 }
 
