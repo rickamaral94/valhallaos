@@ -74,6 +74,12 @@ class LockActivity : ComponentActivity() {
         }
     }
 
+    /** Home would uncover Android's lock screen: come back in front of it. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (keyguard.isKeyguardLocked) LockScreen.show(applicationContext)
+    }
+
     private fun unlock() {
         if (!keyguard.isKeyguardLocked) return leave()
         keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
