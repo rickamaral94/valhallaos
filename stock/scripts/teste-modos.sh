@@ -33,10 +33,19 @@ fim() {
   cmd notification post -t Valhalla valhalla "Teste terminou: $M" >/dev/null 2>&1
   exit
 }
+vigia() { # sai se algo passar do limite; deixa tc, tg e tb lidos
+  semcabo || { M="cabo voltou"; exit; }
+  tc=$(maior $ZC); tg=$(maior $ZG)
+  { [ $tc -lt 0 ] || [ $tg -lt 0 ]; } && { M="sensor sem leitura"; exit; }
+  { [ $tc -ge $QUENTE ] || [ $tg -ge $QUENTE ]; } && { M="quente cpu=$tc gpu=$tg em $onde"; exit; }
+  tb=$(le $B/battery/temp); [ "${tb:-999}" -lt 430 ] || { M="quente bateria=$tb"; exit; }
+  [ "$(le $B/battery/capacity)" -ge 30 ] || { M="bateria baixa"; exit; }
+}
 M=interrompido; trap fim EXIT HUP INT TERM
 anota "era modo=$M0 ventoinha=$V0; esperando o jogo na frente e o cabo fora"
 n=0; until semcabo && frente; do sleep 3; n=$((n+3)); [ $n -ge $ESPERA ] && { M="nao comecou: cabo ou jogo"; exit; }; done
-anota "comecou; assentando $ASSENTA s"; sleep $ASSENTA
+anota "comecou; assentando $ASSENTA s no primeiro modo"; modo ${ORDEM%% *}; onde=assentamento
+t0=$(date +%s); while [ $(( $(date +%s) - t0 )) -lt $ASSENTA ]; do vigia; sleep 2; done
 echo "fase,modo,s,corrente_uA,tensao_uV,bateria_dC,cpu_mC,gpu_mC,cpu0,cpu3,cpu7,gpu_hz,gpu_uso,gpu_min,fps" > $OUT
 i=0
 for m in $ORDEM; do
@@ -44,12 +53,7 @@ for m in $ORDEM; do
   anota "fase $i modo=$(settings get system performance_mode) ventoinha=$(settings get system fan_mode)"
   t0=$(date +%s); s=0
   while [ $s -lt $FASE ]; do
-    semcabo || { M="cabo voltou"; exit; }
-    tc=$(maior $ZC); tg=$(maior $ZG)
-    { [ $tc -lt 0 ] || [ $tg -lt 0 ]; } && { M="sensor sem leitura"; exit; }
-    { [ $tc -ge $QUENTE ] || [ $tg -ge $QUENTE ]; } && { M="quente cpu=$tc gpu=$tg na fase $i modo $m, $s s"; exit; }
-    tb=$(le $B/battery/temp); [ "${tb:-999}" -lt 430 ] || { M="quente bateria=$tb"; exit; }
-    [ "$(le $B/battery/capacity)" -ge 30 ] || { M="bateria baixa"; exit; }
+    onde="fase $i modo $m, $s s"; vigia
     f=0; for x in $(cat /sys/class/drm/sde-crtc-*/measured_fps 2>/dev/null); do case "$x" in [1-9]*.*) f=$x; break;; esac; done
     echo "$i,$m,$s,$(le $B/battery/current_now),$(le $B/battery/voltage_now),$tb,$tc,$tg,$(le $C/cpu0/cpufreq/scaling_cur_freq),$(le $C/cpu3/cpufreq/scaling_cur_freq),$(le $C/cpu7/cpufreq/scaling_cur_freq),$(le $G/gpuclk),$(le $G/gpu_busy_percentage),$(le $G/min_pwrlevel),$f" >> $OUT
     sleep 2; s=$(( $(date +%s) - t0 ))
