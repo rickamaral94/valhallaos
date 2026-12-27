@@ -1,11 +1,11 @@
 #!/system/bin/sh
 # Compara os modos da AYN (2 High Performance, 1 Performance, 0 Normal) com um
-# jogo aberto e o personagem parado, na ordem 2 1 0 0 1 2, com ventoinha fixa.
+# jogo aberto e o personagem parado, na ordem de ORDEM, com ventoinha fixa.
 # Comeca quando o cabo sai com o jogo na frente. Para no limite de calor.
 # Como root, por um arquivo de uma linha:
 #   sh /data/local/tmp/valhalla-teste-modos.sh </dev/null >/dev/null 2>&1 &
 JOGO=${JOGO:-com.botwrecomp.android}; FASE=${FASE:-100}; ASSENTA=${ASSENTA:-60}; ESPERA=${ESPERA:-1200}
-QUENTE=${QUENTE:-78000}; SECO=${SECO:-0}
+ORDEM=${ORDEM:-2 1 0 0 1 2}; QUENTE=${QUENTE:-78000}; SECO=${SECO:-0}
 D=/sdcard/Download; OUT=$D/valhalla-modos.csv; LOG=$D/valhalla-modos.txt; LOCK=/data/local/tmp/valhalla-modos.lock
 C=/sys/devices/system/cpu; G=/sys/class/kgsl/kgsl-3d0; B=/sys/class/power_supply
 mkdir $LOCK 2>/dev/null || exit 1
@@ -39,7 +39,7 @@ n=0; until semcabo && frente; do sleep 3; n=$((n+3)); [ $n -ge $ESPERA ] && { M=
 anota "comecou; assentando $ASSENTA s"; sleep $ASSENTA
 echo "fase,modo,s,corrente_uA,tensao_uV,bateria_dC,cpu_mC,gpu_mC,cpu0,cpu3,cpu7,gpu_hz,gpu_uso,gpu_min,fps" > $OUT
 i=0
-for m in 2 1 0 0 1 2; do
+for m in $ORDEM; do
   i=$((i+1)); modo $m; frente || { M="jogo saiu da frente"; exit; }
   anota "fase $i modo=$(settings get system performance_mode) ventoinha=$(settings get system fan_mode)"
   t0=$(date +%s); s=0
