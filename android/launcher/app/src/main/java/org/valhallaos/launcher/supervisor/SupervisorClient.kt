@@ -1,6 +1,7 @@
 package org.valhallaos.launcher.supervisor
 
 import android.content.Context
+import org.valhallaos.launcher.model.PowerProfile
 
 interface SupervisorClient {
     /** True when nothing changes on the device (not running on Valhalla OS). */
@@ -11,6 +12,9 @@ interface SupervisorClient {
 
     /** On AYN's firmware, whether stock/scripts/teto.sh is giving each mode its own ceiling. */
     val hasCeilings: Boolean get() = !isVendor
+
+    /** The GPU's fastest step in this kernel, which only Ultra reaches. */
+    val gpuTopMhz: Int get() = PowerProfile.ULTRA.gpuMaxMhz
 
     /** Reads without applying anything. */
     suspend fun observe(): SupervisorResult = request(SupervisorRequest.Status)

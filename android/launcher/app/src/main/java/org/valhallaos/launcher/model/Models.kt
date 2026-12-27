@@ -58,7 +58,7 @@ val PowerProfile.vendorDescription: String
         PowerProfile.ECO -> "Para jogos leves: ventoinha silenciosa e 60 Hz"
         PowerProfile.BALANCED -> "Para o dia a dia: ventoinha inteligente"
         PowerProfile.PERFORMANCE -> "Para jogos pesados: toda a velocidade do chip, quando precisar"
-        PowerProfile.ULTRA -> "Como o Performance, com a ventoinha no Esporte"
+        PowerProfile.ULTRA -> "Velocidade máxima da GPU e ventoinha no Esporte"
     }
 
 /** A mode and a screen refresh rate, for the console or for one game. */

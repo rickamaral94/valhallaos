@@ -133,7 +133,7 @@ fun DetailScreen(
                 color = ValhallaColors.Accent,
             )
         }
-        PowerPicker(choice, PowerProfile.entries, onChoice = { choice = it }, vendor = power.isVendor, ceilings = power.hasCeilings)
+        PowerPicker(choice, PowerProfile.entries, onChoice = { choice = it }, vendor = power.isVendor, ceilings = power.hasCeilings, gpuTopMhz = power.gpuTopMhz)
         if (choice.mode == PowerProfile.ULTRA && !power.isVendor) {
             Text(
                 "Exige bateria ≥ ${UltraGate.MIN_BATTERY_PERCENT}% e no máximo ${UltraGate.MAX_START_TEMP_C} °C ao " +

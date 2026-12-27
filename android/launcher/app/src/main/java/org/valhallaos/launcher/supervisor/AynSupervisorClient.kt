@@ -32,6 +32,7 @@ data class AynSettings(val mode: Int, val fan: Int, val hz: Int) {
  *
  * @param exchange writes when given something, and always reads back.
  * @param ceiling the mode whose ceilings teto.sh has set, null when it is not running.
+ * @param gpuTopMhz 680 on the original firmware, 692 with stock/gpu692.py.
  * @param gpuFloor kgsl's min_pwrlevel, the kernel's proof that a mode took effect.
  */
 class AynSupervisorClient(
@@ -40,6 +41,7 @@ class AynSupervisorClient(
     private val gpuFloor: () -> Int?,
     private val meters: () -> Meters?,
     private val ceiling: () -> String? = { null },
+    override val gpuTopMhz: Int = GPU_STOCK_MHZ,
 ) : SupervisorClient {
 
     override val isSimulated = false
@@ -134,8 +136,8 @@ class AynSupervisorClient(
             temperatureC = m?.cpuC,
             cpuNowMhz = m?.cpuMhz,
             gpuNowMhz = m?.gpuMhz,
-            cpuMhz = CPU_MAX_MHZ,
-            gpuMhz = GPU_MAX_MHZ,
+            cpuMhz = if (hasCeilings) active.mode.cpuPrimeMaxKhz / 1000 else CPU_MAX_MHZ,
+            gpuMhz = if (hasCeilings) minOf(active.mode.gpuMaxMhz, gpuTopMhz) else gpuTopMhz,
         )
     }
 
@@ -145,7 +147,8 @@ class AynSupervisorClient(
         return set == when (choiceFor(now).mode) {
             PowerProfile.ECO -> "eco"
             PowerProfile.BALANCED -> "balanceado"
-            else -> "performance"
+            PowerProfile.PERFORMANCE -> "performance"
+            PowerProfile.ULTRA -> "ultra"
         }
     }
 
@@ -158,7 +161,7 @@ class AynSupervisorClient(
         private const val SETTLED = 5
         private const val WAIT_MS = 100L
         private const val CPU_MAX_MHZ = 3_187
-        private const val GPU_MAX_MHZ = 680
+        private const val GPU_STOCK_MHZ = 680
 
         /** min_pwrlevel in each AYN mode, read on the Odin 2 Portal, firmware V1.0.0.338. */
         private val FLOORS = mapOf(0 to 4, 1 to 2, 2 to 1)
@@ -187,6 +190,7 @@ class AynSupervisorClient(
             context.packageManager.resolveContentProvider("org.valhallaos.ponte", 0) ?: return null
             val floor = File("/sys/class/kgsl/kgsl-3d0/min_pwrlevel")
             val ceiling = File("/dev/valhalla/modo")
+            val clocks = File("/sys/class/kgsl/kgsl-3d0/freq_table_mhz")
             return AynSupervisorClient(
                 exchange = { wanted ->
                     val out = try {
@@ -203,6 +207,7 @@ class AynSupervisorClient(
                 gpuFloor = { runCatching { floor.readText().trim().toInt() }.getOrNull() },
                 meters = DeviceMeters()::read,
                 ceiling = { runCatching { ceiling.readText().trim() }.getOrNull() },
+                gpuTopMhz = runCatching { clocks.readText().trim().substringBefore(' ').toInt() }.getOrDefault(GPU_STOCK_MHZ),
             )
         }
     }

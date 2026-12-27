@@ -13,12 +13,16 @@ RAM=devices/system/cpu/bus_dcvs/DDR/soc:qcom,memlat:ddr:gold/min_freq
 NOS="$CPU/policy0/scaling_min_freq $CPU/policy3/scaling_min_freq $CPU/policy7/scaling_min_freq $CPU/policy0/scaling_max_freq $CPU/policy3/scaling_max_freq $CPU/policy7/scaling_max_freq $GPU/min_pwrlevel $GPU/max_pwrlevel $RAM"
 nome() { echo "$1" | tr '/:,' '___'; }
 real() { for n in $NOS; do echo "$n=$(cat $S/$n)"; done; }
-# teto: cpu pequeno, medio, grande (kHz), nivel da GPU (0=680 2=550 4=401 MHz)
+# teto: cpu pequeno, medio, grande (kHz), nivel da GPU (2=550 4=401 MHz).
+# Com a imagem do gpu692.py o nivel 0 e 692 MHz, so para o Ultra, e 680 e o 1;
+# no firmware original o nivel 0 e 680 e o Ultra fica igual ao Performance.
 teto() {
+  P=0; case "$(cat $S/$GPU/freq_table_mhz)" in 6[89][1-9]" 680 "*|7[0-9][0-9]" 680 "*) P=1;; esac
   case $1 in
     eco) set -- 1344000 1651200 1977600 4;;
     balanceado) set -- 1785600 2323200 2726400 2;;
-    *) set -- 2016000 2803200 3187200 0;;
+    ultra) set -- 2016000 2803200 3187200 0;;
+    *) set -- 2016000 2803200 3187200 $P;;
   esac
   echo 307200 > $S/$CPU/policy0/scaling_min_freq; echo $1 > $S/$CPU/policy0/scaling_max_freq
   echo 499200 > $S/$CPU/policy3/scaling_min_freq; echo $2 > $S/$CPU/policy3/scaling_max_freq
@@ -30,6 +34,7 @@ qual() { # le o que o launcher ou o menu da AYN pediu
   case "$(settings get system performance_mode)" in
     0) case "$(settings get system fan_mode)/$(settings get system peak_refresh_rate)" in # igual ao launcher
          1/60|1/60.*) echo eco;; *) echo balanceado;; esac;;
+    2) echo ultra;;
     *) echo performance;;
   esac
 }

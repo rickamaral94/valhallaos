@@ -21,6 +21,7 @@ import org.valhallaos.launcher.supervisor.SupervisorState
 class AynSupervisorTest {
     private var odin = AynSettings(0, 4, 120)
     private var stuck: Int? = null // a kernel that does not follow
+    private var ceiling: String? = null // teto.sh is not running
     private val client = AynSupervisorClient(
         exchange = { wanted ->
             val linked = wanted != null && wanted.mode != odin.mode
@@ -30,6 +31,8 @@ class AynSupervisorTest {
         prefs = RuntimeEnvironment.getApplication().getSharedPreferences("t", Context.MODE_PRIVATE),
         gpuFloor = { stuck ?: mapOf(0 to 4, 1 to 2, 2 to 1)[odin.mode] },
         meters = { null },
+        ceiling = { ceiling },
+        gpuTopMhz = 692,
     )
 
     private fun ask(r: SupervisorRequest): SupervisorState = runBlocking { (client.request(r) as SupervisorResult.Accepted).state }
@@ -56,6 +59,16 @@ class AynSupervisorTest {
         odin = AynSettings(1, 5, 120)
         assertEquals(PowerProfile.PERFORMANCE, ask(SupervisorRequest.EndGame).global.mode)
         assertEquals(AynSettings(1, 5, 120), odin)
+    }
+
+    @Test fun `only Ultra gets the top GPU step`() {
+        ceiling = "ultra"
+        val ultra = ask(SupervisorRequest.SetGlobal(PowerChoice(PowerProfile.ULTRA, 120)))
+        assertTrue(ultra.verified)
+        assertEquals(692, ultra.gpuMhz)
+        val performance = ask(SupervisorRequest.SetGlobal(PowerChoice(PowerProfile.PERFORMANCE, 120)))
+        assertFalse(performance.verified) // the ceiling is still Ultra's
+        assertEquals(680, performance.gpuMhz)
     }
 
     @Test fun `without the kernel's proof it is not confirmed`() {
