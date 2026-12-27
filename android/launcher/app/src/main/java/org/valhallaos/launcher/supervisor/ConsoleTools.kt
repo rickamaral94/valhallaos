@@ -28,8 +28,12 @@ class ConsoleTools(
     val available: Boolean,
     private val power: (String) -> String = { valhallad(it) },
     private val input: (String) -> String = { valhallaInput(it) },
+    /** Read-only numbers where there is no service to ask. */
+    private val direct: () -> Meters? = { null },
 ) {
-    suspend fun meters(): Meters? = ask(power, "meters").getOrNull()?.let { o ->
+    suspend fun meters(): Meters? = if (available) service() else withContext(Dispatchers.IO) { direct() }
+
+    private suspend fun service(): Meters? = ask(power, "meters").getOrNull()?.let { o ->
         fun number(key: String) = o.optInt(key, -1).takeIf { it >= 0 }
         Meters(
             fps = o.optDouble("fps", -1.0).takeIf { it >= 0 },
@@ -72,4 +76,4 @@ class ConsoleTools(
 }
 
 fun consoleToolsFor(context: Context) =
-    ConsoleTools(available = context.packageManager.hasSystemFeature(SUPERVISOR_FEATURE))
+    ConsoleTools(available = context.packageManager.hasSystemFeature(SUPERVISOR_FEATURE), direct = DeviceMeters()::read)

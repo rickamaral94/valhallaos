@@ -1,5 +1,6 @@
 package org.valhallaos.launcher.game
 
+import android.app.ActivityManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -43,8 +44,8 @@ import org.valhallaos.launcher.supervisor.consoleToolsFor
 import kotlin.math.abs
 
 /**
- * Lives while a game opened by the launcher is on screen, and only when that
- * game uses one of the tools: the panel, turbo, touches or the TV options.
+ * Lives while a game opened by the launcher is on screen, and only when one of
+ * the tools is in use: the side menu, the panel, turbo, touches or the TV options.
  */
 class GameSessionService : Service() {
 
@@ -59,6 +60,8 @@ class GameSessionService : Service() {
     private var hud: TextView? = null
     private var chip: View? = null
     private var editor: TouchEditor? = null
+    private var handle: View? = null
+    private var panel: GamePanelView? = null
     private var meter: Job? = null
     private var input: Job? = null
     private var rotation = -1
@@ -79,11 +82,7 @@ class GameSessionService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_EDIT -> openEditor()
-            ACTION_HUD -> {
-                val now = prefs.tuning(gameId)
-                prefs.setTuning(gameId, now.copy(hud = HudMode.entries[(now.hud.ordinal + 1) % HudMode.entries.size]))
-                showHud()
-            }
+            ACTION_HUD -> nextHud()
             else -> begin(intent)
         }
         return START_NOT_STICKY // without the game there is nothing to come back to
@@ -106,6 +105,7 @@ class GameSessionService : Service() {
         displays.registerDisplayListener(turned, Handler(Looper.getMainLooper()))
         applyInput()
         showHud()
+        showHandle()
         if (intent.getBooleanExtra(EDIT, false)) showChip()
         if (tv != null && prefs.panelOffOnTv && tools.available) {
             scope.launch { tools.panel(on = false)?.let { tell("A tela do Odin continua ligada: $it.") } }
@@ -168,6 +168,65 @@ class GameSessionService : Service() {
         }
     }
 
+    private fun nextHud() {
+        if (gameId.isEmpty()) return
+        val now = prefs.tuning(gameId)
+        prefs.setTuning(gameId, now.copy(hud = HudMode.entries[(now.hud.ordinal + 1) % HudMode.entries.size]))
+        showHud()
+    }
+
+    /** Only on the Odin's own screen: a TV cannot be touched. */
+    private fun showHandle() {
+        if (handle != null || panel != null || editor != null || !prefs.sideMenu) return
+        if (!Settings.canDrawOverlays(this) || screen?.displayId != Display.DEFAULT_DISPLAY) return
+        val dp = resources.displayMetrics.density
+        val place = window(LayoutParams.WRAP_CONTENT, LayoutParams.FLAG_NOT_FOCUSABLE)
+        place.width = (22 * dp).toInt()
+        place.height = (96 * dp).toInt()
+        place.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        handle = PanelHandle(this, ::openPanel).also { windows?.addView(it, place) }
+    }
+
+    /**
+     * Never takes the focus: a game that loses it pauses. So the controller
+     * stays with the game, and this menu is used by touch.
+     */
+    private fun openPanel() {
+        if (panel != null || editor != null) return
+        handle?.let { windows?.removeView(it) }
+        handle = null
+        val place = window(LayoutParams.MATCH_PARENT, LayoutParams.FLAG_NOT_FOCUSABLE)
+        place.width = (320 * resources.displayMetrics.density).toInt()
+        place.gravity = Gravity.END or Gravity.TOP
+        panel = GamePanelView(
+            this,
+            read = { GameReading(tools.meters(), battery(), ram()) },
+            hud = { prefs.tuning(gameId).hud },
+            nextHud = ::nextHud,
+            placeTouches = if (tools.available) ::openEditor else null,
+            close = ::closePanel,
+        ).also { windows?.addView(it.view, place) }
+    }
+
+    private fun closePanel() {
+        dropPanel()
+        showHandle()
+    }
+
+    private fun dropPanel() {
+        panel?.let {
+            windows?.removeView(it.view)
+            it.end()
+        }
+        panel = null
+    }
+
+    private fun ram(): Ram? {
+        val now = ActivityManager.MemoryInfo()
+        getSystemService(ActivityManager::class.java).getMemoryInfo(now)
+        return if (now.totalMem > 0) Ram(now.totalMem - now.availMem, now.totalMem) else null
+    }
+
     private fun battery(): Battery? {
         val now = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
         val level = now.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
@@ -200,6 +259,9 @@ class GameSessionService : Service() {
         if (screen?.displayId != Display.DEFAULT_DISPLAY) return tell("Toques só podem ser mapeados na tela do Odin.")
         chip?.let { windows?.removeView(it) }
         chip = null
+        dropPanel()
+        handle?.let { windows?.removeView(it) }
+        handle = null
         rotation = screen?.rotation ?: 0
         val running = input
         input = scope.launch { // the real controller must reach the editor
@@ -224,6 +286,7 @@ class GameSessionService : Service() {
         editor?.let { windows?.removeView(it) }
         editor = null
         applyInput()
+        showHandle()
     }
 
     /** Whole screen, cutout and bars included: places are measured on it. */
@@ -241,7 +304,9 @@ class GameSessionService : Service() {
 
     private fun clearWindows() {
         meter?.cancel()
-        listOfNotNull(hud, chip, editor).forEach { windows?.removeView(it) }
+        dropPanel()
+        listOfNotNull(hud, chip, editor, handle).forEach { windows?.removeView(it) }
+        handle = null
         hud = null
         chip = null
         editor = null
@@ -289,7 +354,8 @@ class GameSessionService : Service() {
         fun start(context: Context, id: String, title: String, tuning: GameTuning, edit: Boolean) {
             val prefs = GamePrefs.of(context)
             val tv = tvOf(context) != null && (prefs.panelOffOnTv || prefs.directToTv)
-            if (tuning.isDefault && !edit && !tv) return stop(context)
+            val menu = prefs.sideMenu && Settings.canDrawOverlays(context)
+            if (tuning.isDefault && !edit && !tv && !menu) return stop(context)
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL, context.getString(R.string.game_tools), NotificationManager.IMPORTANCE_LOW),
             )

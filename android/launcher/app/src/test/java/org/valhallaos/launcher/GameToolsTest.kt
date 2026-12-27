@@ -20,6 +20,7 @@ import org.valhallaos.launcher.model.GameTuning
 import org.valhallaos.launcher.model.HudMode
 import org.valhallaos.launcher.model.Spot
 import org.valhallaos.launcher.supervisor.ConsoleTools
+import org.valhallaos.launcher.supervisor.DeviceMeters
 import org.valhallaos.launcher.supervisor.Meters
 import java.io.IOException
 
@@ -84,6 +85,23 @@ class GameToolsTest {
         assertEquals(Meters(gpuMhz = 615), on.meters())
         assertEquals("motivo", on.startInput("turbo=a"))
         assertTrue(on.stopInput()!!.contains("não respondeu"))
+    }
+
+    @Test
+    fun `without the service the kernel is read and gaps stay gaps`() {
+        val sys = java.nio.file.Files.createTempDirectory("sys").toFile()
+        fun put(path: String, text: String) = java.io.File(sys, path).apply { parentFile!!.mkdirs() }.writeText(text)
+        assertNull(DeviceMeters(sys).read())
+        put("class/drm/sde-crtc-0/measured_fps", "fps: 47.9 duration:1000000 frame_count:48\n")
+        put("class/kgsl/kgsl-3d0/gpuclk", "680000000\n")
+        put("class/kgsl/kgsl-3d0/gpu_busy_percentage", "99 %\n")
+        put("class/thermal/thermal_zone1/type", "cpuss-0\n")
+        put("class/thermal/thermal_zone1/temp", "77000\n")
+        put("class/thermal/thermal_zone2/type", "cpu-1-3\n")
+        put("class/thermal/thermal_zone2/temp", "84400\n")
+        put("class/thermal/thermal_zone3/type", "battery\n")
+        put("class/thermal/thermal_zone3/temp", "99000\n")
+        assertEquals(Meters(fps = 47.9, gpuMhz = 680, gpuBusy = 99, cpuC = 84), DeviceMeters(sys).read())
     }
 
     @Test

@@ -40,6 +40,15 @@ class GamePrefs private constructor(private val prefs: SharedPreferences) {
     var panelOffOnTv by mutableStateOf(prefs.getBoolean(PANEL_OFF, false))
         private set
 
+    /** The bar at the edge of the game that opens the side menu. */
+    var sideMenu by mutableStateOf(prefs.getBoolean(SIDE_MENU, true))
+        private set
+
+    fun toggleSideMenu() {
+        sideMenu = !sideMenu
+        prefs.edit().putBoolean(SIDE_MENU, sideMenu).apply()
+    }
+
     fun toggleDirectToTv() {
         directToTv = !directToTv
         prefs.edit().putBoolean(DIRECT, directToTv).apply()
@@ -53,6 +62,7 @@ class GamePrefs private constructor(private val prefs: SharedPreferences) {
     companion object {
         private const val GAME = "game:"
         private const val DIRECT = "tv:direct"
+        private const val SIDE_MENU = "sideMenu"
         private const val PANEL_OFF = "tv:panelOff"
         private var instance: GamePrefs? = null
 

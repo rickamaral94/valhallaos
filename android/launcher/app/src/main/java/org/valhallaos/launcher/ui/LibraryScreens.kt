@@ -612,6 +612,10 @@ fun SettingsScreen(
                 Group("06", "Painel no jogo", "O painel e o editor de toques precisam de permissão para aparecer sobre os jogos.") {
                     PadButton("Permitir…", onOverlayPermission)
                 }
+            } else {
+                Group("06", "Menu no jogo", "Uma barrinha na borda direita abre FPS, temperatura e bateria sem sair do jogo. Toque nela ou puxe.") {
+                    PadButton("Menu lateral no jogo: " + if (tools.sideMenu) "ligado" else "desligado", tools::toggleSideMenu, compact = true)
+                }
             }
             if (Build.VERSION.SDK_INT >= 33) {
                 var asked by remember { mutableStateOf(false) }

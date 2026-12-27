@@ -29,8 +29,11 @@ de energia são aplicados pelo serviço `valhallad`; em qualquer outra são pré
 - Emuladores (`data/RomSystems.kt`): pacotes, ações e extras tirados das tabelas
   Android do ES-DE (MIT). Nenhum foi testado no Portal ainda. RetroArch precisa
   do core já baixado e de acesso aos arquivos.
-- Ferramentas do jogo (`game/`): painel e editor de toques sobre o jogo, num
-  serviço que só existe enquanto um jogo que os usa está aberto.
+- Ferramentas do jogo (`game/`): menu lateral, painel e editor de toques sobre o
+  jogo, num serviço que só existe enquanto um jogo que os usa está aberto. O menu
+  abre por toque na borda direita e nunca toma o foco, senão o jogo pausaria; por
+  isso o R3 não o abre. Fora da ROM os números vêm direto do kernel, só leitura
+  (`DeviceMeters`). Compilado na 0.10.0; ainda não testado no aparelho.
 - Visual (`ui/Cover.kt`, `ui/GamepadFocus.kt`, `ui/theme`): o fundo toma a cor do
   jogo selecionado, a partir de uma miniatura de 32 px já borrada, sem desfoque
   por quadro. Jogo sem capa ganha arte abstrata própria, desenhada pelo título.

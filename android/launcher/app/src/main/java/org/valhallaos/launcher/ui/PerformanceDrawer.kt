@@ -49,7 +49,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 internal val Ice = Color(0xFF77EBD5)
-private val Sky = Color(0xFFA2C5FF)
+internal val Sky = Color(0xFFA2C5FF)
 private val Ink = Color(0xFF0A1220)
 private const val Missing = "—"
 
@@ -73,7 +73,7 @@ private fun androidSample(context: Context, hz: Int?): Sample {
     )
 }
 
-private fun Modifier.tap(label: String, action: () -> Unit) =
+internal fun Modifier.tap(label: String, action: () -> Unit) =
     semantics {
         role = Role.Button
         contentDescription = label
@@ -196,7 +196,7 @@ internal fun PanelBody(history: List<Sample>, preview: Boolean, close: () -> Uni
 }
 
 @Composable
-private fun RowScope.Reading(name: String, value: String?) {
+internal fun RowScope.Reading(name: String, value: String?) {
     Column(Modifier.weight(1f)) {
         Text(name, color = ValhallaColors.Muted, fontSize = 12.sp)
         Text(value ?: Missing, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 18.sp, lineHeight = 25.sp)
@@ -211,7 +211,7 @@ private fun ClockMeter(name: String, now: Int?, limit: Int?, color: Color) {
 }
 
 @Composable
-private fun Meter(name: String, value: String, fraction: Float?, color: Color) {
+internal fun Meter(name: String, value: String, fraction: Float?, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.weight(1f), color = ValhallaColors.OnSurface, fontSize = 13.sp)
         Text(value, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = color)
