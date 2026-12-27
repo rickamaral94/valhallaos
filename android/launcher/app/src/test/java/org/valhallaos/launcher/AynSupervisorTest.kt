@@ -1,0 +1,65 @@
+package org.valhallaos.launcher
+
+import android.content.Context
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.valhallaos.launcher.model.PowerChoice
+import org.valhallaos.launcher.model.PowerProfile
+import org.valhallaos.launcher.supervisor.AynSettings
+import org.valhallaos.launcher.supervisor.AynSupervisorClient
+import org.valhallaos.launcher.supervisor.SupervisorRequest
+import org.valhallaos.launcher.supervisor.SupervisorResult
+import org.valhallaos.launcher.supervisor.SupervisorState
+
+@RunWith(RobolectricTestRunner::class)
+class AynSupervisorTest {
+    private var odin = AynSettings(0, 4, 120)
+    private var stuck: Int? = null // a kernel that does not follow
+    private val client = AynSupervisorClient(
+        exchange = { wanted ->
+            val linked = wanted != null && wanted.mode != odin.mode
+            wanted?.let { odin = it }
+            odin.also { if (linked && it.mode == 0) odin = it.copy(fan = 0) } // AYN stops the fan in Normal
+        },
+        prefs = RuntimeEnvironment.getApplication().getSharedPreferences("t", Context.MODE_PRIVATE),
+        gpuFloor = { stuck ?: mapOf(0 to 4, 1 to 2, 2 to 1)[odin.mode] },
+        meters = { null },
+    )
+
+    private fun ask(r: SupervisorRequest): SupervisorState = runBlocking { (client.request(r) as SupervisorResult.Accepted).state }
+    private fun game(mode: PowerProfile, hz: Int = 120) = SupervisorRequest.StartGame("j", PowerChoice(mode, hz), true)
+
+    @Test fun `every mode survives the trip to AYN and back`() = PowerProfile.entries.forEach { mode ->
+        val choice = PowerChoice(mode, mode.defaultRefreshHz)
+        assertEquals(choice, AynSupervisorClient.choiceFor(AynSupervisorClient.settingsFor(choice)))
+    }
+
+    @Test fun `the console mode returns after two games`() {
+        assertTrue(ask(game(PowerProfile.PERFORMANCE)).verified)
+        val second = ask(game(PowerProfile.ULTRA, 60))
+        assertEquals(AynSettings(2, 5, 60), odin)
+        assertEquals(PowerProfile.BALANCED, second.global.mode)
+        ask(SupervisorRequest.EndGame)
+        assertEquals(AynSettings(0, 4, 120), odin)
+        ask(SupervisorRequest.EndGame) // every return to the launcher asks it
+        assertEquals(AynSettings(0, 4, 120), odin)
+    }
+
+    @Test fun `a change made in AYN's menu during the game stays`() {
+        ask(game(PowerProfile.ULTRA))
+        odin = AynSettings(1, 5, 120)
+        assertEquals(PowerProfile.PERFORMANCE, ask(SupervisorRequest.EndGame).global.mode)
+        assertEquals(AynSettings(1, 5, 120), odin)
+    }
+
+    @Test fun `without the kernel's proof it is not confirmed`() {
+        stuck = 4
+        assertFalse(ask(SupervisorRequest.SetGlobal(PowerChoice(PowerProfile.PERFORMANCE, 120))).verified)
+    }
+}

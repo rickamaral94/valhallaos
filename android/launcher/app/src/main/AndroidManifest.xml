@@ -26,6 +26,8 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- Valhalla Ponte: AYN's modes, on AYN's firmware. -->
+        <provider android:authorities="org.valhallaos.ponte" />
     </queries>
 
     <application

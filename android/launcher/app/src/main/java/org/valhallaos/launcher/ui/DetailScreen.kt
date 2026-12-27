@@ -133,8 +133,8 @@ fun DetailScreen(
                 color = ValhallaColors.Accent,
             )
         }
-        PowerPicker(choice, PowerProfile.entries, onChoice = { choice = it })
-        if (choice.mode == PowerProfile.ULTRA) {
+        PowerPicker(choice, PowerProfile.entries, onChoice = { choice = it }, vendor = power.isVendor)
+        if (choice.mode == PowerProfile.ULTRA && !power.isVendor) {
             Text(
                 "Exige bateria ≥ ${UltraGate.MIN_BATTERY_PERCENT}% e no máximo ${UltraGate.MAX_START_TEMP_C} °C ao " +
                     "abrir o jogo. Se não der, ou se esquentar, o jogo fica em Performance.",
@@ -156,7 +156,7 @@ fun DetailScreen(
             PadButton(
                 text = "Salvar ${choice.label}",
                 onClick = {
-                    if (choice.mode == PowerProfile.ULTRA && !confirmed) {
+                    if (choice.mode == PowerProfile.ULTRA && !confirmed && !power.isVendor) {
                         onMessage("Confirme o overclock para salvar Ultra neste jogo.")
                     } else {
                         onPower(choice)
@@ -165,7 +165,7 @@ fun DetailScreen(
             )
             if (saved != null) PadButton("Seguir o modo do console", { onPower(null) })
         }
-        if (item.isGame) GameToolsPanel(tuning, power.isSimulated, onTuning, onEditTouches)
+        if (item.isGame) GameToolsPanel(tuning, power.isSimulated || power.isVendor, onTuning, onEditTouches)
     }
 }
 
@@ -181,7 +181,7 @@ private fun GameToolsPanel(
     Text("Ferramentas deste jogo", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
     if (simulated) {
         Text(
-            "Neste sistema o painel mostra só a bateria. FPS, turbo e toques funcionam na ROM Valhalla.",
+            "No firmware da AYN o painel funciona; turbo e toques mapeados ainda não.",
             color = ValhallaColors.Accent,
         )
     }

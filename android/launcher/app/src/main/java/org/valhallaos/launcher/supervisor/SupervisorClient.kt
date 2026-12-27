@@ -6,6 +6,12 @@ interface SupervisorClient {
     /** True when nothing changes on the device (not running on Valhalla OS). */
     val isSimulated: Boolean
 
+    /** AYN's original firmware, through the Ponte: its modes, not our ceilings. */
+    val isVendor: Boolean get() = false
+
+    /** Reads without applying anything. */
+    suspend fun observe(): SupervisorResult = request(SupervisorRequest.Status)
+
     suspend fun request(request: SupervisorRequest): SupervisorResult
 }
 
@@ -20,5 +26,5 @@ fun supervisorFor(context: Context): SupervisorClient =
     if (context.packageManager.hasSystemFeature(SUPERVISOR_FEATURE)) {
         OsSupervisorClient(refreshRate = RefreshRate(context.contentResolver)::apply)
     } else {
-        StubSupervisorClient()
+        AynSupervisorClient.of(context) ?: StubSupervisorClient()
     }

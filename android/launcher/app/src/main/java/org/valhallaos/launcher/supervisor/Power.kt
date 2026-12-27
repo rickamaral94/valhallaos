@@ -12,6 +12,7 @@ class Power(private val client: SupervisorClient) {
 
     private val lock = Mutex()
     val isSimulated = client.isSimulated
+    val isVendor = client.isVendor
 
     /** Last state confirmed by the daemon. Null: it has not answered. */
     var state by mutableStateOf<SupervisorState?>(null)
@@ -20,8 +21,8 @@ class Power(private val client: SupervisorClient) {
         private set
 
     suspend fun sample(): SupervisorState? = lock.withLock {
-        val service = client as? OsSupervisorClient ?: return@withLock null
-        (service.observe() as? SupervisorResult.Accepted)?.state
+        if (isSimulated) return@withLock null
+        (client.observe() as? SupervisorResult.Accepted)?.state
     }
 
     suspend fun refresh() {

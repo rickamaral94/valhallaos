@@ -4,7 +4,11 @@ import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.content.Intent
+import android.database.ContentObserver
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -34,6 +38,11 @@ class MainActivity : ComponentActivity() {
     private val gamepad = GamepadRouter()
     private val library by lazy { Library(applicationContext) }
     private var covers: Job? = null
+    private val vendorChanges = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            lifecycleScope.launch { power.refresh() }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,6 +64,12 @@ class MainActivity : ComponentActivity() {
         getSystemService(ActivityManager::class.java)?.getMemoryInfo(mem)
         ArtLoader.foreground(mem.lowMemory)
         lifecycleScope.launch { power.endGame() }
+        // What the person changes in AYN's menu shows up here at once.
+        if (power.isVendor) {
+            listOf("performance_mode", "fan_mode", "peak_refresh_rate").forEach {
+                contentResolver.registerContentObserver(Settings.System.getUriFor(it), false, vendorChanges)
+            }
+        }
         covers = lifecycleScope.launch {
             library.refreshApps()
             library.findCovers()
@@ -63,6 +78,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        contentResolver.unregisterContentObserver(vendorChanges)
         covers?.cancel() // nothing is fetched behind a game
         ArtLoader.background()
     }

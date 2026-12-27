@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.valhallaos.ponte" android:versionCode="1" android:versionName="1.0">
+    <!-- targetSdk 22 on purpose: Android lets only such apps write the
+         vendor's own keys in Settings.System, with no root involved. -->
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="22" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <application android:label="Valhalla Ponte" android:allowBackup="false">
+        <provider android:name=".Bridge" android:authorities="org.valhallaos.ponte" android:exported="true" />
+    </application>
+</manifest>

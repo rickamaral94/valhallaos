@@ -34,6 +34,8 @@ import kotlin.math.roundToInt
 import org.valhallaos.launcher.model.FanCurves
 import org.valhallaos.launcher.model.PowerChoice
 import org.valhallaos.launcher.model.PowerProfile
+import org.valhallaos.launcher.model.VendorFan
+import org.valhallaos.launcher.model.vendorDescription
 import org.valhallaos.launcher.supervisor.Power
 import org.valhallaos.launcher.supervisor.SupervisorState
 import org.valhallaos.launcher.ui.theme.ValhallaColors
@@ -67,19 +69,35 @@ fun PowerScreen(
                 return@Column
             }
             state == null -> Text(power.problem ?: "Consultando o sistema…", color = ValhallaColors.Warning)
-            else -> NowRunning(state)
+            else -> NowRunning(state, power.isVendor)
         }
         PowerPicker(
             choice = state?.global ?: PowerChoice(PowerProfile.BALANCED, PowerProfile.BALANCED.defaultRefreshHz),
-            modes = PowerProfile.entries - PowerProfile.ULTRA,
+            modes = if (power.isVendor) PowerProfile.entries else PowerProfile.entries - PowerProfile.ULTRA,
+            vendor = power.isVendor,
             onChoice = onChoice,
             pageFocus = pageFocus,
         )
         Text(
-            "Vale para tudo que não tem um modo próprio. Para um jogo só, ou para usar Ultra, aperte X sobre o jogo.",
+            if (power.isVendor) {
+                "Vale para tudo que não tem um modo próprio, e muda junto com o menu da AYN. Para um jogo só, aperte X sobre o jogo."
+            } else {
+                "Vale para tudo que não tem um modo próprio. Para um jogo só, ou para usar Ultra, aperte X sobre o jogo."
+            },
             color = ValhallaColors.Muted,
         )
-        FanPanel(state?.fanCurve.orEmpty(), onFanCurve)
+        if (power.isVendor) VendorFanPanel(state?.fanCurve.orEmpty(), onFanCurve) else FanPanel(state?.fanCurve.orEmpty(), onFanCurve)
+    }
+}
+
+/** AYN's three fan modes; the curve of each one is AYN's. */
+@Composable
+private fun VendorFanPanel(current: String, onFan: (String) -> Unit) {
+    Text("Ventoinha", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        VendorFan.entries.forEach { fan ->
+            PadButton(fan.label, { onFan(fan.value.toString()) }, selected = current == fan.value.toString())
+        }
     }
 }
 
@@ -114,12 +132,17 @@ private fun FanPanel(curve: String, onFanCurve: (String) -> Unit) {
 }
 
 @Composable
-private fun NowRunning(state: SupervisorState) {
+private fun NowRunning(state: SupervisorState, vendor: Boolean) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        listOf(
-            "CPU até ${state.cpuMhz} MHz", "GPU até ${state.gpuMhz} MHz",
-            "Ventoinha ${state.fanLevel} de 8", "${state.temperatureC} °C",
-        ).forEach {
+        val chips = if (vendor) {
+            listOf("Tela ${state.active.refreshHz} Hz", "Ventoinha ${VendorFan.byId(state.fanCurve)?.label ?: if (state.fanCurve == "0") "desligada" else "em outro modo"}", "Chip ${state.temperatureC ?: "—"} °C")
+        } else {
+            listOf(
+                "CPU até ${state.cpuMhz} MHz", "GPU até ${state.gpuMhz} MHz",
+                "Ventoinha ${state.fanLevel} de 8", "${state.temperatureC} °C",
+            )
+        }
+        chips.forEach {
             Text(
                 it, color = ValhallaColors.OnSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
@@ -146,6 +169,7 @@ fun PowerPicker(
     modes: List<PowerProfile>,
     onChoice: (PowerChoice) -> Unit,
     pageFocus: FocusRequester? = null,
+    vendor: Boolean = false,
 ) {
     val rates = screenRates()
     fun offered(mode: PowerProfile) =
@@ -180,10 +204,10 @@ fun PowerPicker(
                     color = ValhallaColors.OnSurface,
                     modifier = Modifier.padding(top = 4.dp),
                 )
-                Text(mode.description, color = ValhallaColors.Muted, fontSize = 13.sp, lineHeight = 17.sp)
+                Text(if (vendor) mode.vendorDescription else mode.description, color = ValhallaColors.Muted, fontSize = 13.sp, lineHeight = 17.sp)
                 Spacer(Modifier.weight(1f).heightIn(min = 6.dp))
-                Meter("CPU", mode.cpuPrimeMaxKhz / 1000, PowerProfile.ULTRA.cpuPrimeMaxKhz / 1000, colorOf(mode))
-                Meter("GPU", mode.gpuMaxMhz, PowerProfile.ULTRA.gpuMaxMhz, colorOf(mode))
+                if (!vendor) Meter("CPU", mode.cpuPrimeMaxKhz / 1000, PowerProfile.ULTRA.cpuPrimeMaxKhz / 1000, colorOf(mode))
+                if (!vendor) Meter("GPU", mode.gpuMaxMhz, PowerProfile.ULTRA.gpuMaxMhz, colorOf(mode))
             }
         }
     }

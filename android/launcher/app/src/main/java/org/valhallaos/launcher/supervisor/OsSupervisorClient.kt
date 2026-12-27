@@ -28,7 +28,7 @@ class OsSupervisorClient(
     override suspend fun request(request: SupervisorRequest) = exchangeRequest(request, applyScreen = true)
 
     // The drawer must never write display settings or apply a profile.
-    internal suspend fun observe() = exchangeRequest(SupervisorRequest.Status, applyScreen = false)
+    override suspend fun observe() = exchangeRequest(SupervisorRequest.Status, applyScreen = false)
 
     private suspend fun exchangeRequest(request: SupervisorRequest, applyScreen: Boolean): SupervisorResult =
         withContext(Dispatchers.IO) {

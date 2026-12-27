@@ -42,6 +42,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import org.valhallaos.launcher.model.VendorFan
 import org.valhallaos.launcher.supervisor.Power
 import org.valhallaos.launcher.supervisor.SupervisorState
 import org.valhallaos.launcher.ui.theme.ValhallaColors
@@ -178,7 +179,7 @@ internal fun PanelBody(history: List<Sample>, preview: Boolean, close: () -> Uni
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Reading("Chip", state?.temperatureC?.let { "$it °C" })
-            Reading("Ventoinha", state?.fanLevel?.takeIf { it in 0..8 }?.let { "$it / 8" })
+            Reading("Ventoinha", VendorFan.byId(state?.fanCurve.orEmpty())?.label ?: state?.fanLevel?.takeIf { it in 0..8 }?.let { "$it / 8" })
             Reading("Tela", sample.hz?.let { "$it Hz" })
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x25FFFFFF)))
