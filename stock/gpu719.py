@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Ultra no firmware ORIGINAL da AYN: GPU a 719 MHz, só no Odin 2 Portal.
 
+NAO USAR: testado em 26/12/2026, a GPU desabou para ~1 FPS em 719 MHz nas duas
+tentativas, e o original foi regravado. Fica só como registro.
+
   gpu719.py vendor_boot-original.img vendor_boot-ultra.img
 
 Troca, no lugar, os dois primeiros níveis da GPU (680 e 615 MHz) por 719 e
