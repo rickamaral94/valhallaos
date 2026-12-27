@@ -515,6 +515,7 @@ fun SettingsScreen(
     onRemoveFolder: (String) -> Unit,
     onArtFolder: () -> Unit,
     onRescan: () -> Unit,
+    onFindCovers: () -> Unit,
     onSystem: (action: String) -> Unit,
     tools: GamePrefs,
     onOverlayPermission: () -> Unit,
@@ -558,9 +559,13 @@ fun SettingsScreen(
             }
             Group(
                 "03", "Capas",
-                "Dentro de cada console, use covers ou images para capas e fanart para fundos. " +
-                    "Use o nome da ROM sem a extensão. No ES-DE, escolha downloaded_media.",
+                "O launcher busca a capa pelo nome do jogo no libretro-thumbnails (GitHub) e no GameTDB.com. " +
+                    "As suas têm prioridade: pasta covers ou images em cada console, ou downloaded_media do ES-DE.",
             ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PadButton("Capas automáticas: " + if (library.autoCovers) "ligadas" else "desligadas", library::toggleAutoCovers, compact = true)
+                    PadButton(if (library.findingCovers) "Buscando…" else "Buscar agora", onFindCovers, compact = true)
+                }
                 PadButton(library.artFolder?.let { "Capas: ${folderName(it)}" } ?: "Escolher pasta de capas", onArtFolder)
             }
             val systems = library.games.mapNotNull { RomSystems.byId(it.system) }.distinct()

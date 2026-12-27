@@ -10,9 +10,9 @@ object RomFiles {
     private val sheetExtensions = setOf("cue", "ccd")
     private val biosNames = setOf("neogeo", "pgm", "qsound", "bios", "decocass", "isgsm", "skns", "nmk004")
     private val tags = Regex("""\s*[(\[][^)\]]*[)\]]""")
-    private val discTag = Regex("""[(\[](?:disc|disk|cd)\s*(\w+)[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
+    private val discTag = Regex("""[(\[](?:disco?|disk|cd)\s*(\w+)[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
     private val trailingArticle = Regex("""^(.*), (The|A|An)\b(.*)$""")
-    private val addOn = Regex("""\[(?:upd|update|dlc)\b""", RegexOption.IGNORE_CASE)
+    private val addOn = Regex("""\[(?:upd|update|dlc)\b|[_ ]dlc\.\w+$|[_ ]v\d{5,}\.\w+$""", RegexOption.IGNORE_CASE)
     private val volumeId = Regex("[0-9A-Fa-f-]{4,}")
     private val artSuffix = Regex("-(?:image|thumb|boxart|cover)$")
 
@@ -21,7 +21,10 @@ object RomFiles {
     val artFolders = listOf(
         "covers", "boxart", "box2dfront", "box", "images", "downloadedimages", "media", "miximages",
     )
-    val skippedFolders = setOf("bios", "saves", "save", "states", "updates", "update", "dlc", "cheats", "manuals", "videos")
+    val skippedFolders = setOf(
+        "bios", "saves", "save", "states", "updates", "update", "dlc", "cheats", "manuals", "videos",
+        "savedata", "textures", // PPSSPP keeps thousands of files next to the games
+    )
 
     fun extension(name: String) = name.substringAfterLast('.', "").lowercase()
     fun baseName(name: String) = name.substringBeforeLast('.')

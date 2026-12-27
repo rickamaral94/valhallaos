@@ -264,7 +264,10 @@ fun ValhallaLauncherApp(
     }
 
     fun rescan() {
-        scope.launch { message = library.rescan() }
+        scope.launch {
+            message = library.rescan()
+            library.findCovers()?.let { message = it }
+        }
     }
     val pickRoms = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -424,6 +427,7 @@ fun ValhallaLauncherApp(
                             onRemoveFolder = library::removeFolder,
                             onArtFolder = { pick(pickArt, null) },
                             onRescan = ::rescan,
+                            onFindCovers = { scope.launch { message = library.findCovers(again = true) ?: message } },
                             onSystem = { openSettings(Intent(it)) },
                             tools = tools,
                             onOverlayPermission = {

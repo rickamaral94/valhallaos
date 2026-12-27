@@ -20,7 +20,9 @@ de energia são aplicados pelo serviço `valhallad`; em qualquer outra são pré
   também LAUNCHER (testável como app comum na stock). Permissões:
   `WRITE_SETTINGS`, para a taxa da tela, que só a ROM concede;
   `SYSTEM_ALERT_WINDOW`, para o painel e o editor de toques, que a pessoa libera;
-  e as três do serviço que os mantém durante o jogo. Sem INTERNET, sem `QUERY_ALL_PACKAGES` (visibilidade só via `<queries>`
+  as três do serviço que os mantém durante o jogo e `INTERNET`, só para
+  capas. Fechar apps parados foi testado e tirado na 0.11.0: o firmware da AYN
+  recusa ("Invalid packageName"). Sem `QUERY_ALL_PACKAGES` (visibilidade só via `<queries>`
   MAIN/LAUNCHER), sem root.
 - Biblioteca real (`data/`): jogos Android instalados + ROMs das pastas que a
   pessoa adicionar em Ajustes (seletor do Android, só leitura, sem permissão de
@@ -39,7 +41,10 @@ de energia são aplicados pelo serviço `valhallad`; em qualquer outra são pré
   por quadro. Jogo sem capa ganha arte abstrata própria, desenhada pelo título.
   Fonte Figtree (SIL OFL 1.1, licença em `assets/`).
 - Capas: `covers`/`images` dentro do console, `downloaded_media` do ES-DE, ou
-  escolhida por jogo. Sem internet: o launcher não baixa capas.
+  escolhida por jogo. Sem nenhuma dessas, busca pelo nome (`data/CoverMatch.kt`)
+  no libretro-thumbnails (GitHub) e, para Switch e PS3, no GameTDB.com, cuja lista
+  de nomes vai reduzida em `assets/covers`. Desliga em Ajustes; nada é baixado com
+  um jogo aberto. Na dúvida o jogo fica sem capa, em vez de ganhar a errada.
 - Telas (`ui/`): Jogos (continuar, filtros por console, favoritos), Aplicativos,
   Energia, Ajustes, busca e opções por item com os quatro modos de energia.
 - Botões: A joga, B volta, X opções, Y busca, LB/RB troca de seção. No toque,

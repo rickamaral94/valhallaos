@@ -58,6 +58,7 @@ REQUIRED_FILES = [
 
 PERMISSIONS = [
     "WRITE_SETTINGS",  # screen refresh rate
+    "INTERNET",  # box art only, see NETWORK_FILE
     "SYSTEM_ALERT_WINDOW",  # FPS panel and touch editor, over the game
     "FOREGROUND_SERVICE",  # ... which live in a service with a notification
     "FOREGROUND_SERVICE_SPECIAL_USE",
@@ -72,8 +73,11 @@ FORBIDDEN_PATTERNS = [
     (r'"su"', "root shell"),
     (r"/sys/", "sysfs access"),
     (r"QUERY_ALL_PACKAGES", "broad package visibility"),
-    (r"android\.permission\.INTERNET", "internet permission"),
 ]
+
+# The only file allowed to open a connection.
+NETWORK_FILE = "CoverSources.kt"
+NETWORK_PATTERN = r"openConnection|java\.net\.|okhttp|(?<!Local)Socket\("
 
 
 def fail(errors: list[str], message: str) -> None:
@@ -145,6 +149,8 @@ def check_sources(errors: list[str]) -> None:
         # Strip comments so documentation can name what is forbidden.
         code = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
         code = re.sub(r"//[^\n]*", "", code)
+        if "main" in rel.parts and path.name != NETWORK_FILE and re.search(NETWORK_PATTERN, code):
+            fail(errors, f"{rel}: network access outside {NETWORK_FILE}")
         for pattern, label in FORBIDDEN_PATTERNS:
             if "main" in rel.parts and re.search(pattern, code):
                 fail(errors, f"{rel}: forbidden capability ({label}): /{pattern}/")

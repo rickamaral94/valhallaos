@@ -15,14 +15,14 @@ android {
         applicationId = "org.valhallaos.launcher"
         minSdk = 29
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.10.1"
+        versionCode = 14
+        versionName = "0.11.0"
     }
 
     buildTypes {
         release {
-            // Skeleton: no minification until the app is exercised on device.
-            isMinifyEnabled = false
+            // Less code in memory; exercised on the Odin in 0.11.0.
+            isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

@@ -9,6 +9,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -19,6 +22,7 @@ import org.valhallaos.launcher.model.LibraryItem
 import org.valhallaos.launcher.model.PowerChoice
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 
 /** An item opened from here and the app (emulator or game) showing it. */
 data class OpenGame(val id: String, val packageName: String)
@@ -35,6 +39,9 @@ class Library(private val context: Context) {
     private val installed = InstalledAppsRepository(context)
     private val scanner = RomScanner(context.contentResolver)
     private val scanLock = Mutex()
+    private val coverSources = CoverSources(context)
+    private val coverFolder = File(context.filesDir, "covers")
+    private val coverLock = Mutex()
 
     private var androidApps by mutableStateOf<List<LibraryItem>>(emptyList())
     private var roms by mutableStateOf<List<LibraryItem>>(emptyList())
@@ -63,7 +70,14 @@ class Library(private val context: Context) {
 
     private var gameOverrides by mutableStateOf(overrides())
     private var covers by mutableStateOf(entries("cover:"))
+    private var foundCovers by mutableStateOf(entries("auto:"))
     private var emulators by mutableStateOf(entries("emulator:"))
+
+    /** Box art is fetched from the internet for games that have none. */
+    var autoCovers by mutableStateOf(prefs.getBoolean("autoCovers", true))
+        private set
+    var findingCovers by mutableStateOf(false)
+        private set
     private var power by mutableStateOf(entries("power:"))
 
     // Normalize once per title. A cover or category change does not change order.
@@ -75,7 +89,11 @@ class Library(private val context: Context) {
     private val everything by derivedStateOf {
         val overrides = gameOverrides
         val pictures = covers
-        sorted.map { it.copy(isGame = overrides[it.id] ?: it.isGame, cover = pictures[it.id] ?: it.cover) }
+        val found = foundCovers
+        sorted.map {
+            val isGame = overrides[it.id] ?: it.isGame
+            it.copy(isGame = isGame, cover = pictures[it.id] ?: it.cover ?: if (isGame) found[it.id] else null)
+        }
     }
     val games by derivedStateOf { everything.filter { it.isGame } }
     val apps by derivedStateOf { everything.filter { !it.isGame } }
@@ -130,6 +148,12 @@ class Library(private val context: Context) {
         roms = roms.filter { !it.belongsTo(folder) }
         prefs.edit().putStringSet("folders", folders.toSet()).apply()
         writeCache(roms)
+        try {
+            val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
+            if (folder != artFolder) context.contentResolver.releasePersistableUriPermission(Uri.parse(folder), read)
+        } catch (e: SecurityException) {
+            // already taken back in Android's settings
+        }
     }
 
     fun chooseArtFolder(tree: Uri) {
@@ -142,6 +166,97 @@ class Library(private val context: Context) {
         keepAccess(picture)
         prefs.edit().putString("cover:${item.id}", picture.toString()).apply()
         covers = entries("cover:")
+    }
+
+    fun toggleAutoCovers() {
+        autoCovers = !autoCovers
+        prefs.edit().putBoolean("autoCovers", autoCovers).apply()
+    }
+
+    /**
+     * Fetches box art for the games without a picture; the person's own always
+     * wins. [again] also retries what was not found lately. Stops between two
+     * games when cancelled, so nothing is fetched while playing. Returns a
+     * message for the user, or null when there was nothing to do.
+     */
+    suspend fun findCovers(again: Boolean = false): String? {
+        if (!(autoCovers || again) || !coverLock.tryLock()) return null
+        try {
+            val now = System.currentTimeMillis()
+            val tried = mutableSetOf<String>()
+            var found = 0
+            var missing = 0
+            var offline = false
+            while (true) { // folders added meanwhile bring more games
+                val wanted = games.filter { it.cover == null && it.id !in tried }
+                    .filter { again || now - prefs.getLong("noCover:${it.id}", 0) > RETRY_MS }
+                    .mapNotNull { item -> coverSources.question(item)?.let { item to it } }
+                if (wanted.isEmpty()) break
+                findingCovers = true
+                val system = wanted.first().second.first
+                val items = wanted.filter { it.second.first == system }
+                tried += items.map { it.first.id }
+                val index = withContext(Dispatchers.IO) { online { coverSources.index(system) } }
+                if (index == null) {
+                    offline = true
+                    continue
+                }
+                items.chunked(AT_ONCE).forEach { some ->
+                    val answers = coroutineScope {
+                        some.map { (item, question) ->
+                            async(Dispatchers.IO) { item to online { Picture(fetchCover(index, system, item, question.second)) } }
+                        }.awaitAll()
+                    }
+                    val edit = prefs.edit()
+                    answers.forEach { (item, answer) ->
+                        when {
+                            answer == null -> offline = true // no answer is not "there is none"
+                            answer.uri == null -> {
+                                missing++
+                                edit.putLong("noCover:${item.id}", now)
+                            }
+                            else -> {
+                                found++
+                                edit.putString("auto:${item.id}", answer.uri).remove("noCover:${item.id}")
+                                foundCovers = foundCovers + (item.id to answer.uri)
+                            }
+                        }
+                    }
+                    edit.apply()
+                }
+            }
+            if (tried.isEmpty()) return if (again) "Todos os jogos conhecidos já têm capa." else null
+            return when {
+                offline && found == 0 -> "Não foi possível buscar capas. O Wi-Fi está ligado?".takeIf { again }
+                missing > 0 && (found > 0 || again) -> "$found capas novas; $missing jogos sem capa na internet."
+                found > 0 -> "$found capas novas."
+                else -> null
+            }
+        } finally {
+            findingCovers = false
+            coverLock.unlock()
+        }
+    }
+
+    private class Picture(val uri: String?)
+
+    private fun fetchCover(index: CoverMatch, system: String, item: LibraryItem, title: String): String? =
+        index.find(title)?.let { coverSources.picture(system, it) }?.let { keepCover(item, it) }
+
+    private fun <T : Any> online(work: () -> T): T? = try {
+        work()
+    } catch (e: IOException) {
+        null
+    }
+
+    private fun keepCover(item: LibraryItem, bytes: ByteArray): String {
+        coverFolder.mkdirs()
+        val name = MessageDigest.getInstance("SHA-1").digest(item.id.toByteArray()).joinToString("") { "%02x".format(it) }
+        val temp = File(coverFolder, "$name.tmp")
+        val file = File(coverFolder, name)
+        temp.writeBytes(bytes)
+        if (!temp.renameTo(file)) throw IOException("não gravou $name")
+        return Uri.fromFile(file).toString()
     }
 
     fun toggleFavorite(item: LibraryItem) {
@@ -262,5 +377,7 @@ class Library(private val context: Context) {
 
     private companion object {
         const val MAX_RECENT = 10
+        const val AT_ONCE = 4
+        const val RETRY_MS = 14L * 24 * 60 * 60 * 1000
     }
 }

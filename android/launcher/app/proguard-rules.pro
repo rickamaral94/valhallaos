@@ -1,2 +1,2 @@
-# Skeleton: minification is disabled in app/build.gradle.kts for now.
-# Add keep rules here when release shrinking is enabled and tested.
+# Nothing here is reached by reflection; names stay readable in crash logs.
+-dontobfuscate

@@ -13,6 +13,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.valhallaos.launcher.data.Library
 import org.valhallaos.launcher.game.GameSessionService
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity() {
     private val power by lazy { Power(supervisorFor(applicationContext)) }
     private val gamepad = GamepadRouter()
     private val library by lazy { Library(applicationContext) }
+    private var covers: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,11 +55,15 @@ class MainActivity : ComponentActivity() {
         getSystemService(ActivityManager::class.java)?.getMemoryInfo(mem)
         ArtLoader.foreground(mem.lowMemory)
         lifecycleScope.launch { power.endGame() }
-        lifecycleScope.launch { library.refreshApps() }
+        covers = lifecycleScope.launch {
+            library.refreshApps()
+            library.findCovers()
+        }
     }
 
     override fun onStop() {
         super.onStop()
+        covers?.cancel() // nothing is fetched behind a game
         ArtLoader.background()
     }
 

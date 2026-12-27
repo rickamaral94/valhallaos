@@ -259,14 +259,18 @@ fun tintFor(item: LibraryItem, art: Artwork?): Tint = art?.tint ?: paletteOf(ite
 fun Cover(item: LibraryItem, art: Artwork?, modifier: Modifier = Modifier, showTitle: Boolean = true) {
     Box(modifier.background(Color(0xFF12151D)), contentAlignment = Alignment.Center) {
         when {
-            art != null && item.cover != null ->
+            art != null && item.cover != null && art.picture.width <= art.picture.height * 0.9f ->
                 Image(art.picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            // Square and wide boxes (PlayStation, Super Nintendo) are shown whole.
             art != null -> {
                 Image(
                     art.light, null, Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop, alpha = 0.55f, filterQuality = FilterQuality.Low,
                 )
-                Image(art.picture, null, Modifier.fillMaxSize(0.5f), contentScale = ContentScale.Fit)
+                Image(
+                    art.picture, null, Modifier.fillMaxSize(if (item.cover != null) 1f else 0.5f),
+                    contentScale = ContentScale.Fit,
+                )
             }
             else -> {
                 DrawnArt(item, Modifier.fillMaxSize())
