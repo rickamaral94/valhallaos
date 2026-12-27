@@ -14,20 +14,21 @@ anota() { echo "$(date +%H:%M:%S) $*" >> $LOG; }
 : > $LOG
 M0=$(settings get system performance_mode); V0=$(settings get system fan_mode)
 case "$M0$V0" in ''|*[!0-9]*) anota "leitura invalida: modo=$M0 ventoinha=$V0"; rmdir $LOCK; exit 1;; esac
+VT=${VENT:-$V0} # ventoinha durante o teste; no fim volta a V0
 ZC=; ZG=
 for z in /sys/class/thermal/thermal_zone*; do
   case "$(le $z/type)" in cpu*) ZC="$ZC $z/temp";; gpuss*) ZG="$ZG $z/temp";; esac
 done
 [ -n "$ZC" ] && [ -n "$ZG" ] || { anota "sem sensores"; rmdir $LOCK; exit 1; }
 maior() { x=-1; for v in $(cat $* 2>/dev/null); do [ "$v" -gt $x ] && x=$v; done; echo $x; }
-modo() { settings put system performance_mode $1; sleep 1; settings put system fan_mode $V0; }
+modo() { settings put system performance_mode $1; sleep 1; settings put system fan_mode $VT; }
 frente() { [ $SECO = 1 ] && return 0; case "$(dumpsys window | grep -m1 mCurrentFocus)" in *$JOGO*) return 0;; esac; return 1; }
 semcabo() { [ $SECO = 1 ] || [ "$(le $B/usb/online)" = 0 ]; }
 fim() {
   trap - EXIT HUP INT TERM
   case "$M" in quente*) # esfria em Normal antes de devolver o modo
     modo 0; n=0; while [ $n -lt 180 ] && [ "$(maior $ZC $ZG)" -gt 60000 ]; do sleep 3; n=$((n+3)); done;; esac
-  modo $M0; sleep 3
+  VT=$V0; modo $M0; sleep 3
   anota "devolvido modo=$(settings get system performance_mode) ventoinha=$(settings get system fan_mode) (era $M0/$V0)"
   anota "fim: $M"; rmdir $LOCK
   cmd notification post -t Valhalla valhalla "Teste terminou: $M" >/dev/null 2>&1
