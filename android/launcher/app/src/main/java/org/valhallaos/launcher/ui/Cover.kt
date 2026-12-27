@@ -49,6 +49,11 @@ import kotlinx.coroutines.withContext
 import org.valhallaos.launcher.model.LibraryItem
 import org.valhallaos.launcher.ui.theme.ValhallaColors
 
+internal fun boundedSize(width: Int, height: Int, maxWidth: Int, maxHeight: Int): Pair<Int, Int> {
+    val scale = minOf(1.0, maxWidth.toDouble() / width, maxHeight.toDouble() / height)
+    return (width * scale).toInt().coerceAtLeast(1) to (height * scale).toInt().coerceAtLeast(1)
+}
+
 /** Two colours of one item: [main] lights the screen around it. */
 class Tint(val main: Color, val deep: Color)
 
@@ -56,12 +61,72 @@ class Tint(val main: Color, val deep: Color)
 class Artwork(val picture: ImageBitmap, val light: ImageBitmap, val tint: Tint)
 
 /** Decodes pictures at card size; keeps at most 24 MB in memory. */
-private object ArtLoader {
+internal object ArtLoader {
+    // Budgets are in KiB. Android may keep the Home activity alive for the entire game.
+    private const val FOREGROUND = 24 * 1024
+    private const val WIDE = 6 * 1024
+    private const val HIDDEN = 4 * 1024
+    private var epoch = 0L
+    private var visible = true
+
+    @Synchronized
+    fun foreground(lowMemory: Boolean) {
+        visible = true
+        if (lowMemory) pressure() else {
+            memory.resize(FOREGROUND)
+            landscapes.resize(WIDE)
+        }
+    }
+
+    @Synchronized
+    fun background() {
+        visible = false
+        epoch++
+        memory.resize(HIDDEN)
+        landscapes.evictAll()
+    }
+
+    @Synchronized
+    fun pressure() {
+        epoch++
+        memory.evictAll()
+        landscapes.evictAll()
+        memory.resize(HIDDEN)
+        landscapes.resize(1)
+    }
+
+    // A decode already running on an IO thread must not refill an evicted cache.
+    @Synchronized
+    internal fun ticket() = epoch
+
+    @Synchronized
+    internal fun keep(key: String, image: Artwork, started: Long) {
+        if (visible && started == epoch) memory.put(key, image)
+    }
+
+    @Synchronized
+    internal fun keepWide(key: String, image: ImageBitmap, started: Long) {
+        if (visible && started == epoch) landscapes.put(key, image)
+    }
+
+    internal fun retainedKiB() = memory.size() + landscapes.size()
+
+    private val landscapes = object : LruCache<String, ImageBitmap>(WIDE) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 / 1024 + 1
+    }
+
+    fun panorama(context: Context, uri: String): ImageBitmap? {
+        val started = ticket()
+        return landscapes.get(uri) ?: decode(context, Uri.parse(uri), 1280, 720)?.asImageBitmap()?.also {
+            keepWide(uri, it, started)
+        }
+    }
+
     private const val MAX_WIDTH_PX = 420
     private const val ICON_PX = 192
 
-    private val memory = object : LruCache<String, Artwork>(24 * 1024) {
-        override fun sizeOf(key: String, value: Artwork) = value.picture.width * value.picture.height * 4 / 1024 + 1
+    private val memory = object : LruCache<String, Artwork>(FOREGROUND) {
+        override fun sizeOf(key: String, value: Artwork) = (value.picture.width * value.picture.height + value.light.width * value.light.height) * 4 / 1024 + 1
     }
 
     private fun key(item: LibraryItem) = item.cover ?: item.id
@@ -69,19 +134,18 @@ private object ArtLoader {
     fun cached(item: LibraryItem): Artwork? = memory.get(key(item))
 
     fun load(context: Context, item: LibraryItem): Artwork? {
+        val started = ticket()
         cached(item)?.let { return it }
         val bitmap = item.cover?.let { decode(context, Uri.parse(it)) } ?: icon(context, item) ?: return null
         val light = lightOf(bitmap)
-        return Artwork(bitmap.asImageBitmap(), light.asImageBitmap(), tintOf(light)).also { memory.put(key(item), it) }
+        return Artwork(bitmap.asImageBitmap(), light.asImageBitmap(), tintOf(light)).also { keep(key(item), it, started) }
     }
 
-    private fun decode(context: Context, uri: Uri): Bitmap? = try {
+    private fun decode(context: Context, uri: Uri, maxWidth: Int = MAX_WIDTH_PX, maxHeight: Int = 640): Bitmap? = try {
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE // its pixels are read for the light
-            val width = info.size.width
-            if (width > MAX_WIDTH_PX) {
-                decoder.setTargetSize(MAX_WIDTH_PX, (info.size.height * MAX_WIDTH_PX / width).coerceAtLeast(1))
-            }
+            val (w, h) = boundedSize(info.size.width, info.size.height, maxWidth, maxHeight)
+            decoder.setTargetSize(w, h)
         }
     } catch (e: IOException) {
         null // missing or damaged picture
@@ -173,6 +237,18 @@ fun rememberArtwork(item: LibraryItem): Artwork? {
             if (value == null) value = withContext(Dispatchers.IO) { ArtLoader.load(context, item) }
         }
         art
+    }
+}
+
+@Composable
+fun rememberPanorama(uri: String?): ImageBitmap? {
+    if (uri == null) return null
+    val context = LocalContext.current
+    return key(uri) {
+        val picture by produceState<ImageBitmap?>(null) {
+            value = withContext(Dispatchers.IO) { ArtLoader.panorama(context, uri) }
+        }
+        picture
     }
 }
 

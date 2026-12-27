@@ -261,6 +261,36 @@ static void drift_is_corrected_and_reported() {
   CHECK(has(r.ask("status"), "\"verified\":true") && r.portal.gpu() == "680");
 }
 
+static void lower_limits_are_respected_per_policy() {
+  Rig r;
+  r.portal.cpu(5, 2803200);
+  r.ask("global mode=balanced hz=60");
+  r.portal.cpu(3, 1651200);
+  r.portal.cpu(5, 2803200);
+  r.portal.cpu(7, 1977600);
+  r.portal.set("sys/class/kgsl/kgsl-3d0/max_clock_mhz", "401");
+  CHECK(has(r.ask("status"), "\"verified\":false"));
+  r.run(100);
+  CHECK(r.portal.get("sys/devices/system/cpu/cpufreq/policy5/scaling_max_freq") == "2323200");
+  CHECK(r.portal.perf() == "1651200" && r.portal.prime() == "1977600" && r.portal.gpu() == "401");
+  auto s = r.ask("global mode=balanced hz=90");
+  CHECK(r.portal.perf() == "1651200" && r.portal.prime() == "1977600" && r.portal.gpu() == "401");
+  CHECK(has(s, "\"verified\":true") && has(s, "\"limited\":true"));
+  CHECK(has(s, "\"cpu_mhz\":1977") && has(s, "\"gpu_mhz\":401"));
+  r.portal.cpu(7, 2726400);
+  r.portal.set("sys/class/kgsl/kgsl-3d0/max_clock_mhz", "550");
+  CHECK(has(r.ask("status"), "\"limited\":true"));  // only policy3 is low
+  r.portal.cpu(3, 2323200);
+  CHECK(has(r.ask("status"), "\"limited\":false"));
+  r.portal.cpu(3, 0);
+  CHECK(has(r.ask("status"), "\"verified\":false"));
+  CHECK(!r.backend.reassert() && r.portal.perf() == "0");
+  fs::remove(r.portal.root / "sys/devices/system/cpu/cpufreq/policy3/scaling_max_freq");
+  r.portal.cpu(7, 3187200);
+  CHECK(!r.backend.reassert() && r.portal.prime() == "2726400");
+  CHECK(has(r.ask("status"), "\"verified\":false"));
+}
+
 static void a_kernel_that_only_says_yes_is_caught() {
   struct Deaf : PortalBackend {
     using PortalBackend::PortalBackend;
@@ -390,7 +420,63 @@ static void the_panel_is_only_off_while_a_tv_is_there() {
   CHECK(has(r.ask("screen panel=0"), "\"ok\":false") && has(r.ask("screen"), "\"ok\":false"));
 }
 
+static void clock_samples_are_optional_and_read_only() {
+  Rig r;
+  r.run(1);
+  const auto before = r.audit.entries().size();
+  CHECK(has(r.ask("status"), "\"cpu_now_mhz\":0"));
+  CHECK(has(r.ask("status"), "\"gpu_now_mhz\":0"));
+  auto cpu = "sys/devices/system/cpu/cpufreq/policy7/scaling_cur_freq";
+  auto gpu = "sys/class/kgsl/kgsl-3d0/gpuclk";
+  r.portal.set(cpu, "1651200");
+  r.portal.set(gpu, "348000000");
+  const auto s = r.ask("status");
+  CHECK(has(s, "\"cpu_now_mhz\":1651") && has(s, "\"gpu_now_mhz\":348"));
+  CHECK(has(s, "\"cpu_mhz\":2726") && has(s, "\"gpu_mhz\":550"));
+  CHECK(has(s, "\"sensor_ok\":true"));
+  r.portal.set(cpu, "off");
+  r.portal.set(gpu, "-1");
+  r.portal.set("sys/class/kgsl/kgsl-3d0/devfreq/cur_freq", "401000000");
+  CHECK(has(r.ask("status"), "\"gpu_now_mhz\":401"));
+  CHECK(has(r.ask("status"), "\"cpu_now_mhz\":0"));
+  CHECK(r.portal.get(cpu) == "off" && r.portal.get(gpu) == "-1");
+  CHECK(r.audit.entries().size() == before);
+}
+
+static void hot_entry_and_fresh_fan_samples() {
+  Rig r;
+  r.run(10);
+  r.portal.temp(3, 72);
+  const auto answer = r.ask("session id=hot mode=ultra hz=120 confirm=1");
+  CHECK(has(answer, "\"effective\":\"performance\"") && r.portal.gpu() == "680");
+  r.portal.heat(40);
+  r.run(30);
+  CHECK(r.portal.gpu() == "680");
+  CHECK(has(r.ask("session id=cool mode=ultra hz=120 confirm=1"), "\"effective\":\"ultra\""));
+  r.portal.temp(3, 88);
+  r.run(1);
+  CHECK(r.portal.fan() == 8);
+  r.portal.heat(35);
+  r.run(40);
+  CHECK(r.portal.fan() == 0);
+  r.portal.temp(4, 53);
+  r.run(1);
+  CHECK(r.portal.fan() >= 4);
+  r.portal.set("sys/class/thermal/thermal_zone3/temp", "off");
+  r.run(1);
+  CHECK(r.portal.fan() == 8 && r.portal.gpu() == "550");
+  r.portal.heat(38);
+  r.run(10);
+  CHECK(r.portal.gpu() != "719");
+  for (int n : {1, 2}) r.portal.temp(n, 0);
+  const auto blind = r.ask("session id=blind mode=ultra hz=60 confirm=1");
+  CHECK(has(blind, "sensor") && !has(blind, "bateria") && r.portal.gpu() == "550");
+  CHECK(r.audit.verify());
+}
+
 int main() {
+  hot_entry_and_fresh_fan_samples();
+  clock_samples_are_optional_and_read_only();
   every_mode_reaches_the_hardware();
   a_game_has_its_own_mode_until_it_ends();
   only_the_launcher_and_only_known_requests();
@@ -398,6 +484,7 @@ int main() {
   heat_cuts_and_does_not_come_back();
   the_fan_is_never_below_stock();
   drift_is_corrected_and_reported();
+  lower_limits_are_respected_per_policy();
   a_kernel_that_only_says_yes_is_caught();
   a_restart_does_not_forget_the_heat();
   broken_sensors_mean_safe_mode();

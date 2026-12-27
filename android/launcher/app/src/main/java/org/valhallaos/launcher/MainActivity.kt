@@ -1,6 +1,8 @@
 package org.valhallaos.launcher
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
@@ -13,6 +15,7 @@ import org.valhallaos.launcher.data.Library
 import org.valhallaos.launcher.game.GameSessionService
 import org.valhallaos.launcher.supervisor.Power
 import org.valhallaos.launcher.supervisor.supervisorFor
+import org.valhallaos.launcher.ui.ArtLoader
 import org.valhallaos.launcher.ui.GamepadRouter
 import org.valhallaos.launcher.ui.ValhallaLauncherApp
 import org.valhallaos.launcher.ui.theme.ValhallaLauncherTheme
@@ -43,8 +46,25 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         GameSessionService.stop(this)
+        val mem = ActivityManager.MemoryInfo()
+        getSystemService(ActivityManager::class.java)?.getMemoryInfo(mem)
+        ArtLoader.foreground(mem.lowMemory)
         lifecycleScope.launch { power.endGame() }
         lifecycleScope.launch { library.refreshApps() }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        ArtLoader.background()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        when {
+            level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> ArtLoader.background()
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> ArtLoader.pressure()
+        }
     }
 
     /** The Home button, from a game or from another page of the launcher. */

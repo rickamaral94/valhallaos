@@ -1,5 +1,11 @@
 package org.valhallaos.launcher
 
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
+import org.valhallaos.launcher.ui.ArtLoader
+import org.valhallaos.launcher.ui.Artwork
+import org.valhallaos.launcher.ui.Tint
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -135,5 +141,93 @@ class LibraryTest {
         assertEquals("xyz.aethersx2.android", restarted.openGame?.packageName)
         Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 7)
         assertNull(Library(context).apply { homePressed(); shown() }.openGame)
+    }
+
+    @Test
+    fun localPanoramaSurvivesRestartAndNeverReplacesCover() = runBlocking {
+        FakeStorage.files += listOf(
+            "primary:ROMs/snes/screenshots/Chrono Trigger (USA).png",
+            "primary:ROMs/snes/fanart/Chrono Trigger (USA).webp",
+            "primary:ROMs/snes/fanart/Not a game.sfc",
+        )
+        assertEquals("6 jogos de console na biblioteca.", library.rescan())
+        val item = game("Chrono Trigger")
+        assertTrue(Uri.decode(item.panorama!!).contains("/fanart/"))
+        assertTrue(Uri.decode(item.cover!!).contains("/covers/"))
+        FakeStorage.available = false
+        val reopened = Library(context)
+        reopened.refreshApps()
+        assertEquals(item, reopened.find(item.id))
+    }
+
+    @Test
+    fun badDocumentDoesNotStartPathOnlyEmulator() {
+        val launcher = GameLauncher(context)
+        val rom = game("Chrono Trigger")
+        for (uri in listOf("content://other/document/primary%3Afoo", "content://com.android.externalstorage.documents/invalid")) {
+            assertNotNull(launcher.launch(rom.copy(uri = uri), null))
+        }
+        assertNull(shadowOf(context as android.app.Application).nextStartedActivity)
+    }
+
+    @Test
+    fun privateEmulatorActivityIsIgnored() {
+        val pkg = "xyz.aethersx2.android"
+        val manager = context.packageManager
+        val info = manager.getPackageInfo(pkg, android.content.pm.PackageManager.GET_ACTIVITIES)
+        info.activities!!.first().exported = false
+        shadowOf(manager).installPackage(info)
+        assertNull(GameLauncher(context).packageFor(game("Okami"), null))
+    }
+
+    @Test
+    fun panelReadsOnlyStatusAndHandlesOldServices() = runBlocking {
+        val base = """{"ok":true,"global":"balanced","global_hz":60,"session":"","effective":"balanced",
+            "refresh_hz":60,"verified":true,"limited":false,"note":"","cpu_mhz":2726,"gpu_mhz":550,
+            "temp_c":42,"fan_level":3,"battery":70,"ultra":true}"""
+        var answer = base
+        val service = org.valhallaos.launcher.supervisor.OsSupervisorClient(
+            exchange = { assertEquals("status", it); answer },
+            refreshRate = { _, _ -> error("read-only sample must not write screen settings") },
+        )
+        val power = org.valhallaos.launcher.supervisor.Power(service)
+        assertNull(power.sample()!!.gpuNowMhz)
+        answer = base.dropLast(1) + ""","cpu_now_mhz":1651,"gpu_now_mhz":348,"sensor_ok":false}"""
+        val sample = power.sample()!!
+        assertEquals(1651, sample.cpuNowMhz)
+        assertEquals(348, sample.gpuNowMhz)
+        assertNull(sample.temperatureC)
+        answer = "bad data"
+        assertNull(power.sample())
+    }
+
+    @Test
+    fun imageCacheYieldsToGameAndRejectsLateLoads() {
+        val art = Artwork(Bitmap.createBitmap(400, 500, Bitmap.Config.ARGB_8888).asImageBitmap(),
+            Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).asImageBitmap(), Tint(Color.White, Color.Black))
+        ArtLoader.pressure()
+        ArtLoader.foreground(false)
+        try {
+            val ticket = ArtLoader.ticket()
+            repeat(20) { ArtLoader.keep("art$it", art, ticket) }
+            ArtLoader.keepWide("banner", art.picture, ticket)
+            assertTrue(ArtLoader.retainedKiB() > 15000)
+            ArtLoader.background()
+            val hidden = ArtLoader.retainedKiB()
+            assertTrue(hidden in 1..4096)
+            ArtLoader.keepWide("late", art.picture, ticket)
+            assertEquals(hidden, ArtLoader.retainedKiB())
+            ArtLoader.foreground(true)
+            assertEquals(0, ArtLoader.retainedKiB())
+            ArtLoader.keep("stale", art, ticket)
+            assertEquals(0, ArtLoader.retainedKiB())
+            ArtLoader.foreground(false)
+            ArtLoader.keep("fresh", art, ArtLoader.ticket())
+            assertTrue(ArtLoader.retainedKiB() > 0)
+            ArtLoader.pressure()
+            assertEquals(0, ArtLoader.retainedKiB())
+        } finally {
+            ArtLoader.foreground(false)
+        }
     }
 }

@@ -74,6 +74,7 @@ class RomScanner(private val resolver: ContentResolver) {
                 system = system.id,
                 uri = uri,
                 cover = pictures[RomFiles.artKey(file.name)]?.toString(),
+                panorama = pictures[PANORAMA + RomFiles.artKey(file.name)]?.toString(),
             )
         }
         if (depth >= MAX_DEPTH) return
@@ -84,15 +85,18 @@ class RomScanner(private val resolver: ContentResolver) {
         }
     }
 
+    private val mediaFolders = RomFiles.artFolders + RomFiles.panoramaFolders
+
     private fun artRank(folder: Entry) =
-        RomFiles.artFolders.indexOf(folder.name.lowercase().filter { it.isLetterOrDigit() })
+        mediaFolders.indexOf(folder.name.lowercase().filter { it.isLetterOrDigit() })
 
     /** First picture wins, so real covers beat mixed images. */
     private fun collectArt(tree: Uri, entries: List<Entry>, into: MutableMap<String, Uri>) {
         entries.filter { it.isFolder && artRank(it) >= 0 }.sortedBy { artRank(it) }.forEach { folder ->
+            val prefix = if (artRank(folder) >= RomFiles.artFolders.size) PANORAMA else ""
             val inside = children(tree, folder.id)
             inside.filter { !it.isFolder && RomFiles.isImage(it.name) }.forEach {
-                into.putIfAbsent(RomFiles.artKey(it.name), DocumentsContract.buildDocumentUriUsingTree(tree, it.id))
+                into.putIfAbsent(prefix + RomFiles.artKey(it.name), DocumentsContract.buildDocumentUriUsingTree(tree, it.id))
             }
             collectArt(tree, inside, into)
         }
@@ -113,6 +117,8 @@ class RomScanner(private val resolver: ContentResolver) {
     }
 
     private companion object {
+        // NUL cannot occur in a filename, so a cover cannot shadow a panorama.
+        const val PANORAMA = "wide\u0000"
         const val MAX_DEPTH = 2 // console/letter/game folder
     }
 }

@@ -25,20 +25,27 @@ class OsSupervisorClient(
 
     override val isSimulated = false
 
-    override suspend fun request(request: SupervisorRequest): SupervisorResult = withContext(Dispatchers.IO) {
-        try {
-            val answer = JSONObject(exchange(line(request)))
-            if (!answer.getBoolean("ok")) {
-                SupervisorResult.Denied(answer.getString("error"))
-            } else {
-                SupervisorResult.Accepted(withScreen(parse(answer)))
+    override suspend fun request(request: SupervisorRequest) = exchangeRequest(request, applyScreen = true)
+
+    // The drawer must never write display settings or apply a profile.
+    internal suspend fun observe() = exchangeRequest(SupervisorRequest.Status, applyScreen = false)
+
+    private suspend fun exchangeRequest(request: SupervisorRequest, applyScreen: Boolean): SupervisorResult =
+        withContext(Dispatchers.IO) {
+            try {
+                val answer = JSONObject(exchange(line(request)))
+                if (!answer.getBoolean("ok")) {
+                    SupervisorResult.Denied(answer.getString("error"))
+                } else {
+                    val state = parse(answer)
+                    SupervisorResult.Accepted(if (applyScreen) withScreen(state) else state)
+                }
+            } catch (e: IOException) {
+                SupervisorResult.Denied("O serviço de energia não respondeu.")
+            } catch (e: JSONException) {
+                SupervisorResult.Denied("O serviço de energia respondeu algo inesperado.")
             }
-        } catch (e: IOException) {
-            SupervisorResult.Denied("O serviço de energia não respondeu.")
-        } catch (e: JSONException) {
-            SupervisorResult.Denied("O serviço de energia respondeu algo inesperado.")
         }
-    }
 
     private fun withScreen(state: SupervisorState): SupervisorState {
         // Fixed during a game; outside it Android may slow down to save power.
@@ -79,7 +86,9 @@ class OsSupervisorClient(
             fanLevel = o.getInt("fan_level"),
             fanCurve = o.optString("fan_curve"),
             batteryPercent = o.getInt("battery"),
-            temperatureC = o.getInt("temp_c"),
+            temperatureC = o.getInt("temp_c").takeIf { o.optBoolean("sensor_ok", true) && it in 1..120 },
+            cpuNowMhz = o.optInt("cpu_now_mhz").takeIf { it in 1..5000 },
+            gpuNowMhz = o.optInt("gpu_now_mhz").takeIf { it in 1..2000 },
             ultraAvailable = o.getBoolean("ultra"),
         )
     }

@@ -78,4 +78,18 @@ class RomFilesTest {
         assertEquals("/storage/1A2B-3C4D/ROMs/a.sfc", RomFiles.pathOf("1A2B-3C4D:ROMs/a.sfc"))
         assertNull(RomFiles.pathOf("msf:12"))
     }
+
+    @Test
+    fun rejectsInvalidRelativePaths() {
+        for (name in listOf("primary:/rom", "primary:rom/../other", "primary:rom//file", "primary:rom/.")) {
+            assertNull(RomFiles.pathOf(name))
+        }
+    }
+
+    @Test
+    fun picturesFitBothDimensionsWithoutUpscaling() {
+        assertEquals(420 to 560, org.valhallaos.launcher.ui.boundedSize(1200, 1600, 420, 640))
+        assertEquals(1 to 640, org.valhallaos.launcher.ui.boundedSize(1, 80000, 420, 640))
+        assertEquals(80 to 60, org.valhallaos.launcher.ui.boundedSize(80, 60, 420, 640))
+    }
 }

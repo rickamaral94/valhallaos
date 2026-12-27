@@ -114,6 +114,11 @@ fun ValhallaLauncherApp(
     val gamesGrid = rememberLazyGridState()
     val appsGrid = rememberLazyGridState()
 
+    var panel by remember { mutableStateOf(false) }
+    fun setPanel(open: Boolean) {
+        panel = open
+        gamepad.panelOpen = open
+    }
     var section by remember { mutableStateOf(Section.GAMES) }
     var filter by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf<String?>(null) } // non-null: searching
@@ -163,7 +168,12 @@ fun ValhallaLauncherApp(
         // Before the game covers the launcher: Android only lets a visible app start it.
         if (item.isGame) GameSessionService.start(context, item.id, item.title, tools.tuning(item.id), editTouches)
         val tv = if (item.isGame && tools.directToTv) tvOf(context)?.displayId else null
-        val problem = if (still != null && launcher.resume(still.packageName)) null else launcher.launch(item, emulator, tv)
+        val problem = when {
+            still == null -> launcher.launch(item, emulator, tv)
+            launcher.resume(still.packageName) -> null
+            item.packageName != null -> launcher.launch(item, emulator, tv)
+            else -> "Não foi possível retomar. Para reiniciar, aperte X e escolha Começar de novo."
+        }
         if (problem != null) GameSessionService.stop(context)
         message = problem
         if (problem == null) {
@@ -217,10 +227,12 @@ fun ValhallaLauncherApp(
 
     SideEffect {
         val sections = Section.entries
+        gamepad.onPanel = { setPanel(!panel) }
         gamepad.onPreviousSection = { showSection(sections[(section.ordinal + sections.size - 1) % sections.size]) }
         gamepad.onNextSection = { showSection(sections[(section.ordinal + 1) % sections.size]) }
         gamepad.onOptions = { if (detail == null) focused?.let { (item, card) -> openOptions(item, card) } }
         gamepad.onHome = {
+            setPanel(false)
             showSection(Section.GAMES)
             filter = null
             homePresses++
@@ -237,6 +249,7 @@ fun ValhallaLauncherApp(
     // Always enabled: on a home screen, B at the root must not close it.
     BackHandler {
         when {
+            panel -> setPanel(false)
             detailId != null -> detailId = null
             query != null -> {
                 query = null
@@ -304,7 +317,8 @@ fun ValhallaLauncherApp(
     LaunchedEffect(inputMode) { if (!hasFocus) focusPage() }
 
     // Live numbers, only while someone is looking at them.
-    LaunchedEffect(section, detail != null) {
+    LaunchedEffect(section, detail != null, panel) {
+        if (panel) return@LaunchedEffect
         if (section != Section.POWER && detail == null) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
@@ -414,8 +428,10 @@ fun ValhallaLauncherApp(
                     else -> "Abrir"
                 },
                 hasOptions = detail == null && focused != null,
+                openPanel = { setPanel(true) },
             )
         }
+        PerformanceDrawer(panel, power, ::setPanel)
     }
 }
 
@@ -428,15 +444,21 @@ private const val LIGHT_DELAY_MS = 150L
 private fun Backdrop(item: LibraryItem?) {
     Crossfade(item, animationSpec = tween(450), label = "backdrop") { shown ->
         if (shown != null) {
-            ArtLight(shown, rememberArtwork(shown), Modifier.fillMaxSize(), alpha = 0.62f)
+            val art = rememberArtwork(shown)
+            if (shown.isGame && art == null) {
+                Fjord(tintFor(shown, null).main)
+            } else {
+                ArtLight(shown, art, Modifier.fillMaxSize(), alpha = 0.62f)
+            }
         } else {
-            Box(Modifier.fillMaxSize().background(AURORA))
+            Fjord(Color(0xFF4EDAC6))
         }
     }
     Box(Modifier.fillMaxSize().background(BACKDROP_SHADE))
+    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
+        0f to Color(0x65041120), .62f to Color.Transparent, 1f to Color(0x50031220))))
 }
 
-private val AURORA = Brush.linearGradient(listOf(Color(0xFF1D7F78), Color(0xFF243B8F), Color(0xFF3A1D66)))
 private val BACKDROP_SHADE = Brush.verticalGradient(
     0f to SCRIM.copy(alpha = 0.45f), 0.55f to SCRIM.copy(alpha = 0.72f), 1f to SCRIM.copy(alpha = 0.96f),
 )
@@ -505,8 +527,8 @@ private fun Tab(label: String, selected: Boolean, onSelect: () -> Unit) {
             },
         )
         Box(
-            Modifier.padding(top = 2.dp).size(18.dp, 3.dp)
-                .background(if (selected && !focused) Color.White else Color.Transparent, CircleShape),
+            Modifier.padding(top = 2.dp).size(32.dp, 3.dp)
+                .background(if (selected && !focused) Ice else Color.Transparent, CircleShape),
         )
     }
 }
@@ -589,11 +611,13 @@ private fun BatteryIcon(level: Int, charging: Boolean) {
 }
 
 @Composable
-private fun FooterHints(confirm: String, hasOptions: Boolean) {
+private fun FooterHints(confirm: String, hasOptions: Boolean, openPanel: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = PAGE_MARGIN, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.End),
     ) {
+        PanelShortcut(openPanel)
+        Spacer(Modifier.weight(1f))
         Hint("Y", Color(0xFFFFD43B), "Buscar")
         if (hasOptions) Hint("X", Color(0xFF74B9FF), "Opções")
         Hint("B", Color(0xFFFF7B7B), "Voltar")

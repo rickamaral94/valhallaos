@@ -11,6 +11,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.onRoot
 import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
@@ -91,6 +96,37 @@ class GamepadNavigationTest {
     }
 
     private fun startedPackage() = shadowOf(rule.activity).nextStartedActivity?.component?.packageName
+
+    @Test
+    fun drawerDoesNotLaunchOrMoveBehindIt() {
+        addRoms()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertFocused("Hades")
+        press(KeyEvent.KEYCODE_BUTTON_THUMBR)
+        settle { shows("RAM em uso") }
+        assertTrue(shows("sem serviço Valhalla"))
+        press(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_BUTTON_A)
+        assertNull(startedPackage())
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        settle { !shows("RAM em uso") }
+        assertFocused("Hades")
+        press(KeyEvent.KEYCODE_BUTTON_THUMBR, KeyEvent.KEYCODE_BUTTON_THUMBR)
+        settle { !shows("RAM em uso") }
+        assertFocused("Hades")
+    }
+
+    @Test
+    fun drawerOpensByTouchAndSwipe() {
+        assertFocused("Adicionar jogos")
+        rule.onNodeWithContentDescription("Abrir desempenho").performTouchInput { click() }
+        settle { shows("RAM em uso") }
+        rule.onNodeWithContentDescription("Fechar desempenho").performTouchInput { click() }
+        settle { !shows("RAM em uso") }
+        rule.onRoot().performTouchInput { swipeLeft(startX = width - 22f, endX = width * .55f) }
+        settle { shows("RAM em uso") }
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        settle { !shows("RAM em uso") }
+    }
 
     @Test
     fun everyPageStartsFocusedAndBGoesBack() {
@@ -300,5 +336,39 @@ class GamepadNavigationTest {
         home(fromGame = false)
         assertFocused("Chrono Trigger")
         assertTrue(shows("Opções"))
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun portalHomeFrames() {
+        fun frame(name: String) {
+            rule.mainClock.advanceTimeBy(1000)
+            rule.waitForIdle()
+            rule.runOnUiThread {
+                val view = rule.activity.window.decorView
+                val bitmap = android.graphics.Bitmap.createBitmap(1920, 1080, android.graphics.Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(bitmap)
+                assertTrue(view.width in 1919..1920 && view.height == 1080)
+                canvas.scale(1920f / view.width, 1f)
+                view.draw(canvas)
+                val file = java.io.File("build/portal/$name.png")
+                requireNotNull(file.parentFile).mkdirs()
+                file.outputStream().use {
+                    assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+                bitmap.recycle()
+            }
+        }
+        assertFocused("Adicionar jogos")
+        frame("inicio")
+        addRoms()
+        frame("biblioteca")
+        repeat(4) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        assertFocused("Okami")
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals("xyz.aethersx2.android", startedPackage())
+        home(fromGame = true)
+        assertFocused("Voltar ao jogo")
+        frame("retomar")
     }
 }

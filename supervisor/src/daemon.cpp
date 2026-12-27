@@ -139,7 +139,14 @@ PolicyInput Daemon::input(double now) const {
   in.opt_in = session_ && session_->confirmed;
   in.minutes_running = session_ ? std::max(0.0, (now - session_->started) / 60) : 0;
   in.sensor_ok = sensors_.thermal_ok && sensors_.battery_ok;
+  if (in.requested == ProfileId::Ultra) {
+    const auto valid = [](double c) { return c > 0 && c <= 150; };
+    in.sensor_ok = in.sensor_ok && valid(sensors_.fan_cpu_c) && valid(sensors_.fan_gpu_c);
+  }
   in.temp_c = temp_c_;
+  // A cool moving average must not admit Ultra immediately after a hot game.
+  if (in.requested == ProfileId::Ultra && in.minutes_running == 0 && sensors_.thermal_ok)
+    in.temp_c = std::max(in.temp_c, sensors_.hottest_c);
   in.battery_percent = sensors_.battery_percent;
   in.battery_temp_c = sensors_.battery_temp_c;
   in.charging = sensors_.charging;
@@ -192,7 +199,7 @@ void Daemon::tick(double now, std::int64_t epoch) {
   sense(now);
   if (!plan_) {
     if (now >= retry_at_) apply(now, epoch, kRootUid, false);
-    else backend_.cool();
+    else backend_.cool(&sensors_);
     return;
   }
   const PolicyInput in = input(now);
@@ -210,8 +217,9 @@ void Daemon::tick(double now, std::int64_t epoch) {
   if (!same_ceilings(next, *plan_) || state_moved || fan_moved) {
     apply(now, epoch, kRootUid, false);
   } else {
-    verified_ = backend_.reassert();
-    verified_ = backend_.cool() && verified_;
+    // Use this tick's raw CPU/GPU sample before any clock readback retries.
+    const bool cooled = backend_.cool(&sensors_);
+    verified_ = backend_.reassert() && cooled;
     note_ = explain(next);
   }
 }
@@ -301,7 +309,7 @@ std::string Daemon::handle(const std::string& line, int uid, std::optional<int> 
   }
   apply(now, epoch, uid, true);
   // Refused at the door: it must not slip in later, in the middle of the game.
-  if (plan_ && asked == ProfileId::Ultra && plan_->effective != asked)
+  if (asked == ProfileId::Ultra && (!plan_ || plan_->effective != asked))
     session_->mode = ProfileId::Performance;
   if (!why.empty()) note_ = why;
   requested_ = asked;
@@ -309,7 +317,7 @@ std::string Daemon::handle(const std::string& line, int uid, std::optional<int> 
 }
 
 std::string Daemon::explain(const PolicyDecision& d) const {
-  if (d.action == PolicyAction::Fallback && sensors_.thermal_ok) return "bateria ilegível; modo seguro";
+  if (d.action == PolicyAction::Fallback && sensors_.thermal_ok && !sensors_.battery_ok) return "bateria ilegível; modo seguro";
   return d.reasons == std::vector<std::string>{"dentro dos gates"} ? "" : join(d.reasons);
 }
 
@@ -321,9 +329,7 @@ std::string Daemon::status() const {
   if (!backend_.ready()) return error(backend_.problem());
   auto text = [](const std::string& v) { return "\"" + json_escape(v) + "\""; };
   auto flag = [](bool v) { return std::string(v ? "true" : "false"); };
-  auto actual = [this](Node n, long unit) {
-    return std::to_string(std::strtol(backend_.read(n).value_or("0").c_str(), nullptr, 10) / unit);
-  };
+  const auto clocks = backend_.clocks();
   const ProfileId effective = plan_ ? plan_->effective : ProfileId::Balanced;
   std::ostringstream o;
   o << "{\"ok\":true"
@@ -333,11 +339,14 @@ std::string Daemon::status() const {
     << ",\"requested\":" << text(to_string(requested_))
     << ",\"effective\":" << text(to_string(effective))
     << ",\"refresh_hz\":" << (plan_ ? plan_->refresh_hz : 60)
-    << ",\"verified\":" << flag(plan_ && verified_)
-    << ",\"limited\":" << flag(backend_.limited())
+    << ",\"verified\":" << flag(plan_ && verified_ && clocks.within_limits)
+    << ",\"limited\":" << flag(clocks.limited)
     << ",\"note\":" << text(note_)
-    << ",\"cpu_mhz\":" << actual(Node::CpuPrimeMaxKhz, 1000)
-    << ",\"gpu_mhz\":" << actual(Node::GpuMaxHz, 1000000)
+    << ",\"cpu_now_mhz\":" << clocks.prime_now_mhz
+    << ",\"gpu_now_mhz\":" << clocks.gpu_now_mhz
+    << ",\"sensor_ok\":" << flag(sensors_.thermal_ok)
+    << ",\"cpu_mhz\":" << clocks.prime_mhz
+    << ",\"gpu_mhz\":" << clocks.gpu_mhz
     << ",\"fan_level\":" << backend_.fan_level()
     << ",\"fan_curve\":" << text(to_string(settings_.fan))
     << ",\"temp_c\":" << std::lround(temp_c_)

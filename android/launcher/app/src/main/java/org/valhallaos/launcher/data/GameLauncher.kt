@@ -20,8 +20,9 @@ class GameLauncher(private val context: Context) {
         system.emulators.filter { componentOf(it) != null }
 
     private fun emulatorFor(system: RomSystem, preferred: String?): Emulator? {
-        val installed = installedEmulators(system)
-        return installed.firstOrNull { it.label == preferred } ?: installed.firstOrNull()
+        val selected = system.emulators.firstOrNull { it.label == preferred }
+        if (selected != null && componentOf(selected) != null) return selected
+        return system.emulators.firstOrNull { it != selected && componentOf(it) != null }
     }
 
     /** The app that [launch] would use. */
@@ -39,6 +40,8 @@ class GameLauncher(private val context: Context) {
         intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
             ?.let(context::startActivity)
         intent != null
+    } catch (e: SecurityException) {
+        false
     } catch (e: ActivityNotFoundException) {
         false
     }
@@ -67,12 +70,16 @@ class GameLauncher(private val context: Context) {
         }
     }
 
-    private fun componentOf(emulator: Emulator): ComponentName? = emulator.components
+    private fun componentOf(emulator: Emulator): ComponentName? = emulator.components.asSequence()
         .map { ComponentName(it.substringBefore('/'), it.substringAfter('/')) }
         .firstOrNull {
             try {
-                packageManager.getActivityInfo(it, 0)
-                true
+                val info = packageManager.getActivityInfo(it, 0)
+                info.exported && info.enabled && info.applicationInfo.enabled &&
+                    (info.permission == null ||
+                        context.checkSelfPermission(info.permission) == PackageManager.PERMISSION_GRANTED)
+            } catch (e: SecurityException) {
+                false
             } catch (e: PackageManager.NameNotFoundException) {
                 false
             }
@@ -86,7 +93,13 @@ class GameLauncher(private val context: Context) {
             intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
         if (emulator.wantsPath) {
-            val path = RomFiles.pathOf(DocumentsContract.getDocumentId(rom)) ?: return null
+            if (rom.authority != "com.android.externalstorage.documents") return null
+            val document = try {
+                DocumentsContract.getDocumentId(rom)
+            } catch (e: IllegalArgumentException) {
+                return null
+            }
+            val path = RomFiles.pathOf(document) ?: return null
             intent.putExtra(emulator.extra ?: "ROM", path)
         } else {
             if (emulator.extra != null) intent.putExtra(emulator.extra, rom.toString()) else intent.setData(rom)

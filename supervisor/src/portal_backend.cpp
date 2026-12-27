@@ -14,6 +14,13 @@ namespace valhalla {
 namespace fs = std::filesystem;
 namespace {
 
+constexpr Node kClocks[] = {Node::CpuPrimeMaxKhz, Node::CpuPerformanceMaxKhz, Node::GpuMaxHz};
+
+// Compare in the units exported by each driver (kHz for CPU, MHz for GPU).
+long driver_limit(Node node, const std::string& requested) {
+  return std::strtol(requested.c_str(), nullptr, 10) / (node == Node::GpuMaxHz ? 1000000L : 1L);
+}
+
 constexpr const char* kCpufreq = "sys/devices/system/cpu/cpufreq";
 constexpr const char* kKgsl = "sys/class/kgsl/kgsl-3d0";
 constexpr const char* kThermal = "sys/class/thermal";
@@ -42,6 +49,10 @@ std::vector<std::string> list(const std::string& dir, const char* prefix) {
 
 PortalBackend::PortalBackend(std::string root) : root_(std::move(root)) {
   if (root_.empty() || root_.back() != '/') root_ += '/';
+  const auto battery = root_ + kBattery;
+  capacity_path_ = battery + "/capacity";
+  battery_temp_path_ = battery + "/temp";
+  status_path_ = battery + "/status";
 }
 
 std::optional<std::string> PortalBackend::get(const std::string& path) const {
@@ -97,6 +108,8 @@ bool PortalBackend::put(const std::string& path, const std::string& value, std::
 bool PortalBackend::discover() {
   if (ready()) return true;
   cpu_perf_.clear();
+  prime_paths_.clear();
+  gpu_paths_.clear();
   temps_.clear();
   fan_cpu_.clear();
   fan_gpu_.clear();
@@ -118,9 +131,15 @@ bool PortalBackend::discover() {
     const std::string type = get(dir + "/type").value_or("");
     if (type == "usb-therm") fan_usb_.push_back(dir + "/temp");
     if (!starts_with(type, "cpu-") && !starts_with(type, "gpuss-")) continue;
-    temps_.push_back(dir + "/temp");
-    if (type == "cpu-1-9" || type == "cpu-1-10") fan_cpu_.push_back(dir + "/temp");
-    if (type == "gpuss-0" || type == "gpuss-1") fan_gpu_.push_back(dir + "/temp");
+    Role role = Role::Other;
+    if (type == "cpu-1-9" || type == "cpu-1-10") {
+      role = Role::CpuFan;
+      fan_cpu_.push_back(dir + "/temp");
+    } else if (type == "gpuss-0" || type == "gpuss-1") {
+      role = Role::GpuFan;
+      fan_gpu_.push_back(dir + "/temp");
+    }
+    temps_.push_back({dir + "/temp", role});
   }
 
   std::string missing;
@@ -132,15 +151,20 @@ bool PortalBackend::discover() {
   need(!fan_.empty(), "ventoinha");
   need(!temps_.empty(), "sensores de temperatura");
   problem_ = missing.empty() ? "" : "não encontrado neste aparelho: " + missing;
+  if (ready()) {
+    prime_paths_.push_back(cpu_prime_);
+    gpu_paths_.push_back(gpu_);
+  }
   return ready();
 }
 
-std::vector<std::string> PortalBackend::paths(Node node) const {
+const std::vector<std::string>& PortalBackend::paths(Node node) const {
+  static const std::vector<std::string> empty;
   switch (node) {
-    case Node::CpuPrimeMaxKhz: return {cpu_prime_};
+    case Node::CpuPrimeMaxKhz: return prime_paths_;
     case Node::CpuPerformanceMaxKhz: return cpu_perf_;
-    case Node::GpuMaxHz: return {gpu_};
-    default: return {};
+    case Node::GpuMaxHz: return gpu_paths_;
+    default: return empty;
   }
 }
 
@@ -153,7 +177,7 @@ std::optional<std::string> PortalBackend::read(Node node) {
   std::optional<long> highest;
   for (const auto& path : paths(node)) {
     auto v = number(path);
-    if (!v) return std::nullopt;
+    if (!v || *v <= 0) return std::nullopt;
     highest = std::max(highest.value_or(*v), *v);
   }
   if (!highest) return std::nullopt;
@@ -186,8 +210,15 @@ WriteResult PortalBackend::write(Node node, const std::string& value) {
       return r;
     default: break;
   }
-  const std::string text =
-      node == Node::GpuMaxHz ? std::to_string(wanted / 1000000L) : std::to_string(wanted);
+  const long limit = driver_limit(node, value);
+  const auto previous = asked_.find(node);
+  if (previous != asked_.end() && previous->second == value) {
+    // Fan or refresh changes can reapply an otherwise unchanged profile.
+    r.ok = enforce(node, limit);
+    r.message = r.ok ? "dentro do teto" : "não foi possível confirmar o teto";
+    return r;
+  }
+  const std::string text = std::to_string(limit);
   asked_[node] = value;
   for (const auto& path : paths(node))
     if (!put(path, text, &r.message)) return r;
@@ -215,43 +246,94 @@ bool PortalBackend::gpu_supports(int mhz) const {
 
 Sensors PortalBackend::sense() {
   Sensors s;
-  for (const auto& path : temps_) {
-    auto milli = number(path);
+  for (const auto& zone : temps_) {
+    const auto milli = number(zone.path);
+    if (milli && *milli > 0) {
+      const double instant = *milli / 1000.0;
+      if (zone.role == Role::CpuFan) s.fan_cpu_c = std::max(s.fan_cpu_c, instant);
+      if (zone.role == Role::GpuFan) s.fan_gpu_c = std::max(s.fan_gpu_c, instant);
+    }
     if (!milli || *milli <= 0 || *milli > 150000) continue;  // sensor off or broken
     const double c = std::min(*milli / 1000.0, 120.0);
     s.hottest_c = s.thermal_ok ? std::max(s.hottest_c, c) : c;
     s.thermal_ok = true;
   }
-  const std::string dir = root_ + kBattery;
-  auto level = number(dir + "/capacity");
+  auto level = number(capacity_path_);
   s.battery_ok = level && *level >= 0 && *level <= 100;
   if (s.battery_ok) s.battery_percent = static_cast<int>(*level);
-  if (auto t = number(dir + "/temp"); t && *t > -200 && *t < 800) s.battery_temp_c = *t / 10.0;
-  const std::string status = get(dir + "/status").value_or("");
+  if (auto t = number(battery_temp_path_); t && *t > -200 && *t < 800) s.battery_temp_c = *t / 10.0;
+  const std::string status = get(status_path_).value_or("");
   s.charging = status == "Charging" || status == "Full";
   return s;
 }
 
 bool PortalBackend::reassert() {
+  if (!ready()) return false;
   bool ok = true;
-  for (Node node : {Node::CpuPrimeMaxKhz, Node::CpuPerformanceMaxKhz, Node::GpuMaxHz}) {
-    auto it = asked_.find(node);
-    if (it == asked_.end() || read(node).value_or("") == it->second) continue;
-    ok = write(node, it->second).ok && ok;
+  for (Node node : kClocks) {
+    const auto it = asked_.find(node);
+    if (it == asked_.end()) continue;
+    ok = enforce(node, driver_limit(node, it->second)) && ok;
   }
   return ok;
 }
 
-bool PortalBackend::limited() {
-  for (Node node : {Node::CpuPrimeMaxKhz, Node::CpuPerformanceMaxKhz, Node::GpuMaxHz}) {
-    auto it = asked_.find(node);
-    if (it == asked_.end()) continue;
-    const auto actual = read(node);
-    if (actual && std::strtol(actual->c_str(), nullptr, 10) <
-                      std::strtol(it->second.c_str(), nullptr, 10))
-      return true;
+bool PortalBackend::enforce(Node node, long limit) {
+  bool ok = true;
+  for (const auto& path : paths(node)) {
+    auto current = number(path);
+    if (!current || *current <= 0) {
+      ok = false;
+      continue;
+    }
+    if (*current <= limit) continue;
+    // One CPU policy can be throttled while another exceeds the profile.
+    // Never write the entire group to correct only one of them.
+    std::string error;
+    if (!put(path, std::to_string(limit), &error)) {
+      ok = false;
+      continue;
+    }
+    for (int attempt = 0; attempt < 5; ++attempt) {
+      if (attempt) ::usleep(20000);
+      current = number(path);
+      if (current && *current > 0 && *current <= limit) break;
+    }
+    if (!current || *current <= 0 || *current > limit) ok = false;
   }
-  return false;
+  return ok;
+}
+
+PortalBackend::Clocks PortalBackend::clocks() const {
+  Clocks result;
+  if (!ready()) {
+    result.within_limits = false;
+    return result;
+  }
+  // Query only when someone asks for status, never on the watchdog path.
+  const auto dir = cpu_prime_.substr(0, cpu_prime_.rfind('/') + 1);
+  const long khz = number(dir + "scaling_cur_freq").value_or(0);
+  auto hz = number(root_ + kKgsl + "/gpuclk");
+  if (!hz || *hz <= 0) hz = number(root_ + kKgsl + "/devfreq/cur_freq");
+  if (khz >= 1000 && khz <= 5000000) result.prime_now_mhz = khz / 1000;
+  if (hz && *hz >= 1000000 && *hz <= 2000000000L) result.gpu_now_mhz = *hz / 1000000;
+
+  for (Node node : kClocks) {
+    const auto it = asked_.find(node);
+    const long limit = it == asked_.end() ? 0 : driver_limit(node, it->second);
+    for (const auto& path : paths(node)) {
+      const auto current = number(path);
+      if (!current || *current <= 0) {
+        result.within_limits = false;
+        continue;
+      }
+      if (node == Node::CpuPrimeMaxKhz) result.prime_mhz = *current / 1000;
+      if (node == Node::GpuMaxHz) result.gpu_mhz = *current;
+      if (*current > limit) result.within_limits = false;
+      if (*current < limit) result.limited = true;
+    }
+  }
+  return result;
 }
 
 // The trips of kalamap-moorechip-thermal.dtsi: one level every 5 °C, from
@@ -273,7 +355,7 @@ int PortalBackend::fan_level_for(int percent) {
 
 int PortalBackend::fan_level() { return static_cast<int>(number(fan_).value_or(-1)); }
 
-bool PortalBackend::cool() {
+bool PortalBackend::cool(const Sensors* sample) {
   const auto current = number(fan_);
   if (!current) return false;
   auto hottest = [this](const std::vector<std::string>& zones) {
@@ -281,7 +363,9 @@ bool PortalBackend::cool() {
     for (const auto& z : zones) c = std::max(c, number(z).value_or(-1000) / 1000.0);
     return c;
   };
-  const double cpu = hottest(fan_cpu_), gpu = hottest(fan_gpu_), usb = hottest(fan_usb_);
+  const double cpu = sample ? sample->fan_cpu_c : hottest(fan_cpu_);
+  const double gpu = sample ? sample->fan_gpu_c : hottest(fan_gpu_);
+  const double usb = hottest(fan_usb_);
   if (cpu < 0 || gpu < 0) {
     stock_level_ = kFanMaxLevel;  // blind: cool as much as possible
   } else {

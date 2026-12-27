@@ -16,6 +16,8 @@ object RomFiles {
     private val volumeId = Regex("[0-9A-Fa-f-]{4,}")
     private val artSuffix = Regex("-(?:image|thumb|boxart|cover)$")
 
+    private val accents = Regex("\\p{M}+")
+    val panoramaFolders = listOf("fanart", "backgrounds", "screenshots")
     val artFolders = listOf(
         "covers", "boxart", "box2dfront", "box", "images", "downloadedimages", "media", "miximages",
     )
@@ -60,7 +62,7 @@ object RomFiles {
 
     /** Accent- and case-insensitive text for search and sorting. */
     fun searchable(text: String): String =
-        Normalizer.normalize(text, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
+        Normalizer.normalize(text, Normalizer.Form.NFD).replace(accents, "").lowercase()
 
     /**
      * Real path behind a storage-provider document id ("primary:ROMs/a.sfc",
@@ -70,6 +72,7 @@ object RomFiles {
         val volume = documentId.substringBefore(':', "")
         val relative = documentId.substringAfter(':', "")
         if (relative.isEmpty() || !(volume == "primary" || volumeId.matches(volume))) return null
+        if (relative.split('/').any { it.isEmpty() || it == "." || it == ".." || '\u0000' in it }) return null
         val root = if (volume == "primary") "/storage/emulated/0" else "/storage/$volume"
         return "$root/$relative"
     }

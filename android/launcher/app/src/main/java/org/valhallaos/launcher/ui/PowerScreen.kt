@@ -121,7 +121,7 @@ private fun NowRunning(state: SupervisorState) {
         !state.verified -> "Não confirmado pelo sistema. ${state.note}" to ValhallaColors.Warning
         state.active.mode != state.global.mode && !state.inGame ->
             "Em ${state.active.mode.label} por enquanto: ${state.note}" to ValhallaColors.Warning
-        state.limited -> "O sistema reduziu os clocks para esfriar." to ValhallaColors.Warning
+        state.limited -> "O sistema está usando limites menores que os do perfil." to ValhallaColors.Warning
         else -> "✓ Confirmado pelo sistema" + state.note.let { if (it.isEmpty()) "" else ": $it" } to
             ValhallaColors.PlayBright
     }

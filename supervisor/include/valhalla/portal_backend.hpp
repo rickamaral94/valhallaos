@@ -10,6 +10,9 @@
 namespace valhalla {
 
 struct Sensors {
+  // Instantaneous readings from the same sample, not the smoothed policy input.
+  double fan_cpu_c = -1;
+  double fan_gpu_c = -1;
   bool thermal_ok = false;
   bool battery_ok = false;
   double hottest_c = 0;  // hottest CPU/GPU sensor right now
@@ -52,13 +55,20 @@ class PortalBackend : public ISysfsBackend {
 
   bool gpu_supports(int mhz) const;
   Sensors sense();
-  // Something else raised a ceiling, or the kernel lowered it: ask again.
-  // Returns false when a node ended above what was asked.
+  // Enforce upper bounds independently. Never undo a lower kernel limit.
   bool reassert();
-  // The kernel is holding a lower ceiling than requested (heat).
-  bool limited();
+  struct Clocks {
+    // Optional driver samples. Zero means the node did not supply a reading.
+    long prime_now_mhz = 0;
+    long gpu_now_mhz = 0;
+    long prime_mhz = 0;
+    long gpu_mhz = 0;
+    bool within_limits = true;
+    bool limited = false;
+  };
+  Clocks clocks() const;
   // Keeps the fan at the profile's speed, never below the stock curve.
-  bool cool();
+  bool cool(const Sensors* sample = nullptr);
   int fan_level();
   // The person's own curve; empty follows the energy mode. It can only add
   // cooling: the stock curve and the 100 % of an emergency always win.
@@ -79,7 +89,8 @@ class PortalBackend : public ISysfsBackend {
   virtual bool put(const std::string& path, const std::string& value, std::string* error);
   std::optional<std::string> get(const std::string& path) const;
   std::optional<long> number(const std::string& path) const;
-  std::vector<std::string> paths(Node node) const;
+  const std::vector<std::string>& paths(Node node) const;
+  bool enforce(Node node, long limit);
 
   bool finish_fan(long current, int target);
 
@@ -87,7 +98,11 @@ class PortalBackend : public ISysfsBackend {
   std::string problem_ = "ainda procurando o hardware";
   std::vector<std::string> cpu_perf_;
   std::string cpu_prime_, gpu_, fan_;
-  std::vector<std::string> temps_;             // CPU and GPU sensors
+  std::vector<std::string> prime_paths_, gpu_paths_;
+  std::string capacity_path_, battery_temp_path_, status_path_;
+  enum class Role { Other, CpuFan, GpuFan };
+  struct Zone { std::string path; Role role; };
+  std::vector<Zone> temps_;
   std::vector<std::string> fan_cpu_, fan_gpu_, fan_usb_;  // the stock curve's sensors
   std::map<Node, std::string> asked_;
   FanCurve curve_;
