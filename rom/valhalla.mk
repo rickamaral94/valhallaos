@@ -9,5 +9,6 @@ endif
 
 PRODUCT_PACKAGES += \
     valhallad \
+    valhalla-input \
     ValhallaLauncher \
     org.valhallaos.supervisor.xml

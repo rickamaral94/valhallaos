@@ -49,6 +49,7 @@ class OsSupervisorClient(
     private fun line(request: SupervisorRequest): String = when (request) {
         SupervisorRequest.Status -> "status"
         SupervisorRequest.EndGame -> "end"
+        is SupervisorRequest.SetFanCurve -> "fan curve=${request.curve.ifEmpty { "auto" }}"
         is SupervisorRequest.SetGlobal -> "global ${args(request.choice)}"
         is SupervisorRequest.StartGame ->
             "session id=${shortId(request.id)} ${args(request.choice)} confirm=${if (request.ultraConfirmed) 1 else 0}"
@@ -76,6 +77,7 @@ class OsSupervisorClient(
             cpuMhz = o.getInt("cpu_mhz"),
             gpuMhz = o.getInt("gpu_mhz"),
             fanLevel = o.getInt("fan_level"),
+            fanCurve = o.optString("fan_curve"),
             batteryPercent = o.getInt("battery"),
             temperatureC = o.getInt("temp_c"),
             ultraAvailable = o.getBoolean("ultra"),
@@ -87,14 +89,17 @@ class OsSupervisorClient(
     }
 }
 
-private const val SOCKET = "valhallad" // /dev/socket/valhallad, created by init
 private const val TIMEOUT_MS = 1_500 // a game waits this long at most
 
 /** Replaced in tests, where there is no init and no /dev/socket. */
-internal var valhallad: (String) -> String = ::askDaemon
+internal var valhallad: (String) -> String = { askDaemon("valhallad", it) }
 
-private fun askDaemon(line: String): String = LocalSocket().use { socket ->
-    socket.connect(LocalSocketAddress(SOCKET, LocalSocketAddress.Namespace.RESERVED))
+/** Turbo and touches: a service of its own, see supervisor/src/valhalla_input.cpp. */
+internal var valhallaInput: (String) -> String = { askDaemon("valhalla-input", it) }
+
+/** [name]: the socket init created in /dev/socket. */
+private fun askDaemon(name: String, line: String): String = LocalSocket().use { socket ->
+    socket.connect(LocalSocketAddress(name, LocalSocketAddress.Namespace.RESERVED))
     socket.soTimeout = TIMEOUT_MS
     socket.outputStream.write("$line\n".toByteArray())
     socket.outputStream.flush()

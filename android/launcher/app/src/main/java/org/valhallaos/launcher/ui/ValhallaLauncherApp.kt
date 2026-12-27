@@ -81,6 +81,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.valhallaos.launcher.data.GameLauncher
 import org.valhallaos.launcher.data.Library
+import org.valhallaos.launcher.game.GamePrefs
+import org.valhallaos.launcher.game.GameSessionService
+import org.valhallaos.launcher.game.tvOf
 import org.valhallaos.launcher.model.LibraryItem
 import org.valhallaos.launcher.supervisor.Power
 import org.valhallaos.launcher.supervisor.SupervisorState
@@ -103,6 +106,7 @@ fun ValhallaLauncherApp(
 ) {
     val context = LocalContext.current
     val launcher = remember { GameLauncher(context) }
+    val tools = remember { GamePrefs.of(context) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = lifecycle.coroutineScope
     // Attached to one item of whichever page is showing: the item to start on.
@@ -151,12 +155,16 @@ fun ValhallaLauncherApp(
         detailId = item.id
     }
 
-    fun open(item: LibraryItem, restart: Boolean): Boolean {
+    fun open(item: LibraryItem, restart: Boolean, editTouches: Boolean): Boolean {
         replacing = null // each closing of a game is confirmed on its own
         val emulator = library.preferredEmulator(item.system)
         val still = library.openGame?.takeIf { it.id == item.id && !restart }
         val app = still?.packageName ?: launcher.packageFor(item, emulator)
-        val problem = if (still != null && launcher.resume(still.packageName)) null else launcher.launch(item, emulator)
+        // Before the game covers the launcher: Android only lets a visible app start it.
+        if (item.isGame) GameSessionService.start(context, item.id, item.title, tools.tuning(item.id), editTouches)
+        val tv = if (item.isGame && tools.directToTv) tvOf(context)?.displayId else null
+        val problem = if (still != null && launcher.resume(still.packageName)) null else launcher.launch(item, emulator, tv)
+        if (problem != null) GameSessionService.stop(context)
         message = problem
         if (problem == null) {
             if (app != null) library.markOpened(item, app)
@@ -171,7 +179,7 @@ fun ValhallaLauncherApp(
         ?.takeIf { it.packageName == launcher.packageFor(item, library.preferredEmulator(item.system)) }
         ?.let { library.find(it.id) }
 
-    fun play(item: LibraryItem, card: String, restart: Boolean = false) {
+    fun play(item: LibraryItem, card: String, restart: Boolean = false, editTouches: Boolean = false) {
         returnTo = card
         val choice = library.power(item)
         val losing = closedBy(item) ?: item.takeIf { restart }
@@ -181,12 +189,12 @@ fun ValhallaLauncherApp(
                 message = "${losing.title} está aberto e o que não foi salvo será perdido. Aperte de novo para continuar."
             }
             opening -> Unit // A pressed twice
-            choice == null || power.isSimulated -> open(item, restart)
+            choice == null || power.isSimulated -> open(item, restart, editTouches)
             else -> scope.launch {
                 opening = true
                 try {
                     val warning = power.startGame(item.id, choice)
-                    if (!open(item, restart)) {
+                    if (!open(item, restart, editTouches)) {
                         power.endGame()
                     } else if (warning != null) {
                         // The game is already covering the launcher.
@@ -355,6 +363,9 @@ fun ValhallaLauncherApp(
                                 message = if (power.isSimulated) "$what Só tem efeito na ROM Valhalla." else what
                             },
                             onMessage = { message = it },
+                            tuning = tools.tuning(detail.id),
+                            onTuning = { tools.setTuning(detail.id, it) },
+                            onEditTouches = { play(detail, returnTo ?: detail.id, editTouches = true) },
                         )
                         search != null -> SearchScreen(library, pageFocus, returnTo, search, { query = it }, actions)
                         section == Section.GAMES -> GamesHome(
@@ -362,9 +373,11 @@ fun ValhallaLauncherApp(
                             onSetup = { showSection(Section.SETTINGS) },
                         )
                         section == Section.APPS -> AppsHome(library, appsGrid, pageFocus, returnTo, actions)
-                        section == Section.POWER -> PowerScreen(power, pageFocus) { choice ->
-                            scope.launch { message = power.setGlobal(choice) }
-                        }
+                        section == Section.POWER -> PowerScreen(
+                            power, pageFocus,
+                            onChoice = { choice -> scope.launch { message = power.setGlobal(choice) } },
+                            onFanCurve = { curve -> scope.launch { message = power.setFanCurve(curve) } },
+                        )
                         else -> SettingsScreen(
                             library, launcher, pageFocus,
                             onAddFolder = { pick(pickRoms, null) },
@@ -372,6 +385,12 @@ fun ValhallaLauncherApp(
                             onArtFolder = { pick(pickArt, null) },
                             onRescan = ::rescan,
                             onSystem = { openSettings(Intent(it)) },
+                            tools = tools,
+                            onOverlayPermission = {
+                                openSettings(
+                                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null)),
+                                )
+                            },
                         )
                     }
                 }

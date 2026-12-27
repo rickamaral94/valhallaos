@@ -1,0 +1,19 @@
+# Turbo and buttons that touch the screen: reads the controller, creates a
+# virtual one. No access to clocks, fan, files or network.
+type valhalla_input, domain, coredomain, mlstrustedsubject;
+type valhalla_input_exec, exec_type, file_type, system_file_type;
+type valhalla_input_socket, file_type, coredomain_socket, mlstrustedobject;
+
+init_daemon_domain(valhalla_input)
+
+allow valhalla_input input_device:dir r_dir_perms;
+allow valhalla_input input_device:chr_file rw_file_perms;
+allow valhalla_input uhid_device:chr_file rw_file_perms;
+
+# Which UID is the launcher.
+allow valhalla_input packages_list_file:file r_file_perms;
+
+unix_socket_connect(platform_app_all, valhalla_input, valhalla_input)
+
+neverallow valhalla_input self:global_capability_class_set *;
+neverallow { domain -init -valhalla_input -platform_app_all } valhalla_input:unix_stream_socket connectto;

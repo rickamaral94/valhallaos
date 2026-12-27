@@ -1,0 +1,8 @@
+# Turbo and buttons that touch the screen. Same limits as valhallad: root only
+# because the devices belong to it, no capabilities, its own SELinux domain.
+service valhalla-input /system_ext/bin/valhalla-input
+    class late_start
+    user root
+    group root input uhid package_info
+    capabilities
+    socket valhalla-input stream 0666 root root

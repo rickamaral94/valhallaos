@@ -15,6 +15,7 @@ class StubSupervisorClient(
     override suspend fun request(request: SupervisorRequest): SupervisorResult {
         when (request) {
             SupervisorRequest.Status -> Unit
+            is SupervisorRequest.SetFanCurve -> state = state.copy(fanCurve = request.curve)
             SupervisorRequest.EndGame -> state = state.copy(inGame = false, active = state.global)
             is SupervisorRequest.SetGlobal -> {
                 val (mode, hz) = request.choice

@@ -26,3 +26,29 @@ cc_binary {
     cppflags: ["-fexceptions"],
     shared_libs: ["liblog"],
 }
+
+prebuilt_usr_idc {
+    name: "Valhalla_Touch.idc",
+    src: "Valhalla_Touch.idc",
+    system_ext_specific: true,
+}
+
+// Turbo and buttons that touch the screen.
+cc_binary {
+    name: "valhalla-input",
+    system_ext_specific: true,
+    init_rc: ["valhalla-input.rc"],
+    required: ["Valhalla_Touch.idc"],
+    srcs: [
+        "src/input_map.cpp",
+        "src/valhalla_input.cpp",
+    ],
+    local_include_dirs: ["include"],
+    cpp_std: "c++17",
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    shared_libs: ["liblog"],
+}

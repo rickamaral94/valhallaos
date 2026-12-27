@@ -37,7 +37,7 @@ std::optional<std::map<std::string, std::string>> parse_args(std::istringstream&
     const auto eq = w.find('=');
     if (eq == std::string::npos) return std::nullopt;
     const std::string key = w.substr(0, eq);
-    if (key != "id" && key != "mode" && key != "hz" && key != "confirm") return std::nullopt;
+    if (key != "id" && key != "mode" && key != "hz" && key != "confirm" && key != "curve" && key != "panel") return std::nullopt;
     if (!out.emplace(key, w.substr(eq + 1)).second) return std::nullopt;
   }
   return out;
@@ -61,10 +61,33 @@ std::string join(const std::vector<std::string>& parts) {
 }
 }  // namespace
 
+std::optional<FanCurve> parse_fan_curve(const std::string& text) {
+  FanCurve curve;
+  std::istringstream points(text);
+  for (std::string point; std::getline(points, point, ',');) {
+    const auto colon = point.find(':');
+    if (colon == std::string::npos) return std::nullopt;
+    const auto c = to_int(point.substr(0, colon)), percent = to_int(point.substr(colon + 1));
+    if (!c || !percent || *c < 30 || *c > 95 || *percent > 100 || curve.size() == 8) return std::nullopt;
+    if (!curve.empty() && (*c <= curve.back().first || *percent < curve.back().second)) return std::nullopt;
+    curve.emplace_back(*c, *percent);
+  }
+  if (curve.empty() || text.back() == ',') return std::nullopt;
+  return curve;
+}
+
+std::string to_string(const FanCurve& curve) {
+  std::string out;
+  for (const auto& [c, percent] : curve)
+    out += (out.empty() ? "" : ",") + std::to_string(c) + ":" + std::to_string(percent);
+  return out;
+}
+
 std::string Settings::serialize() const {
   return "mode=" + to_string(mode) + " hz=" + std::to_string(refresh_hz) +
          " locked=" + (policy.ultra_locked ? "1" : "0") +
-         " hold=" + (policy.abort_hold ? "1" : "0") + "\n";
+         " hold=" + (policy.abort_hold ? "1" : "0") +
+         (fan.empty() ? "" : " fan=" + to_string(fan)) + "\n";
 }
 
 Settings Settings::parse(const std::string& text) {
@@ -75,6 +98,7 @@ Settings Settings::parse(const std::string& text) {
   for (std::string w; words >> w;) {
     if (w.rfind("mode=", 0) == 0) mode = parse_profile(w.substr(5));
     if (w.rfind("hz=", 0) == 0) hz = to_int(w.substr(3));
+    if (w.rfind("fan=", 0) == 0) s.fan = parse_fan_curve(w.substr(4)).value_or(FanCurve{});
     if (w == "locked=1") s.policy.ultra_locked = true;
     if (w == "hold=1") s.policy.abort_hold = true;
   }
@@ -86,7 +110,9 @@ Settings Settings::parse(const std::string& text) {
 }
 
 Daemon::Daemon(PortalBackend& backend, AuditLog& audit, Settings settings)
-    : backend_(backend), supervisor_(backend, audit, settings.policy), settings_(settings) {}
+    : backend_(backend), supervisor_(backend, audit, settings.policy), settings_(settings) {
+  backend_.set_fan_curve(settings_.fan);
+}
 
 Settings Daemon::settings() const {
   Settings s = settings_;
@@ -156,6 +182,13 @@ bool Daemon::apply(double now, std::int64_t epoch, int uid, bool from_launcher) 
 
 void Daemon::tick(double now, std::int64_t epoch) {
   if (!backend_.discover()) return;
+  // A previous run may have ended with the panel off. And without a TV nobody
+  // could see how to turn it back on.
+  if (!panel_checked_) {
+    panel_checked_ = true;
+    backend_.panel_light(true);
+  }
+  if (panel_off_ && !backend_.tv_connected()) panel_off_ = !backend_.panel_light(true);
   sense(now);
   if (!plan_) {
     if (now >= retry_at_) apply(now, epoch, kRootUid, false);
@@ -185,6 +218,8 @@ void Daemon::tick(double now, std::int64_t epoch) {
 
 void Daemon::shutdown(double now, std::int64_t epoch) {
   if (!backend_.ready()) return;
+  backend_.panel_light(true);
+  panel_off_ = false;
   session_.reset();
   settings_.mode = PolicyEngine::safe_profile(settings_.mode);
   settings_.refresh_hz = PolicyEngine::profile(settings_.mode).default_refresh_hz;
@@ -207,6 +242,26 @@ std::string Daemon::handle(const std::string& line, int uid, std::optional<int> 
 
   if (verb == "status" && args->empty()) {
     if (backend_.ready()) sense(now);
+    return status();
+  }
+  if (verb == "meters" && args->empty()) return backend_.discover() ? meters() : error(backend_.problem());
+  if (verb == "screen" && args->size() == 1) {
+    const std::string want = arg("panel");
+    if (want != "on" && want != "off") return error("pedido inválido");
+    if (!backend_.discover()) return error(backend_.problem());
+    if (want == "off" && !backend_.tv_connected()) return error("nenhuma TV conectada");
+    if (!backend_.panel_light(want == "on")) return error("a tela não respondeu");
+    panel_off_ = want == "off";
+    return meters();
+  }
+  if (verb == "fan" && args->size() == 1 && args->count("curve")) {
+    const auto curve = arg("curve") == "auto" ? std::optional<FanCurve>(FanCurve{}) : parse_fan_curve(arg("curve"));
+    if (!curve) return error("curva de ventoinha inválida");
+    if (!backend_.discover()) return error(backend_.problem());
+    settings_.fan = *curve;
+    backend_.set_fan_curve(*curve);
+    sense(now);
+    verified_ = backend_.cool() && verified_;
     return status();
   }
   if (verb != "global" && verb != "session" && verb != "end") return error("pedido inválido");
@@ -284,10 +339,28 @@ std::string Daemon::status() const {
     << ",\"cpu_mhz\":" << actual(Node::CpuPrimeMaxKhz, 1000)
     << ",\"gpu_mhz\":" << actual(Node::GpuMaxHz, 1000000)
     << ",\"fan_level\":" << backend_.fan_level()
+    << ",\"fan_curve\":" << text(to_string(settings_.fan))
     << ",\"temp_c\":" << std::lround(temp_c_)
     << ",\"battery\":" << sensors_.battery_percent
     << ",\"charging\":" << flag(sensors_.charging)
     << ",\"ultra\":" << flag(backend_.gpu_supports(PolicyEngine::profile(ProfileId::Ultra).gpu_max_mhz))
+    << "}";
+  return o.str();
+}
+
+std::string Daemon::meters() const {
+  const Meters m = backend_.meters();
+  std::ostringstream o;
+  o << "{\"ok\":true"
+    << ",\"fps\":" << std::lround(m.fps * 10) / 10.0
+    << ",\"cpu_mhz\":" << m.cpu_mhz
+    << ",\"gpu_mhz\":" << m.gpu_mhz
+    << ",\"gpu_busy\":" << m.gpu_busy
+    << ",\"cpu_c\":" << std::lround(m.cpu_c)
+    << ",\"gpu_c\":" << std::lround(m.gpu_c)
+    << ",\"fan_level\":" << backend_.fan_level()
+    << ",\"tv\":" << (backend_.tv_connected() ? "true" : "false")
+    << ",\"panel\":" << (panel_off_ ? "false" : "true")
     << "}";
   return o.str();
 }

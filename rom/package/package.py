@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Monta o Valhalla OS sobre a imagem oficial da LineageOS, sem compilar o Android.
 
-  package.py lineage-24.0-...-odin2portal-signed.zip valhallad launcher.apk saida/
+  package.py lineage-24.0-...-odin2portal-signed.zip valhallad valhalla-input launcher.apk saida/
 
 Gera system_ext.img (serviço, launcher e regras SELinux) e o par vendor_boot.img
 + dtbo.img (GPU a 719 MHz). Só cria arquivos em saida/; não fala com o aparelho.
@@ -170,7 +170,7 @@ class Ext4:
         need(r.returncode == 0, f"e2fsck: {r.stdout[-600:]}")
 
 
-def add_valhalla(work: Path, daemon: bytes, apk: bytes):
+def add_valhalla(work: Path, daemon: bytes, controls: bytes, apk: bytes):
     fs = Ext4(work / "system_ext.img")
     odm = Ext4(work / "odm.img")
     se = "/etc/selinux"
@@ -193,6 +193,12 @@ def add_valhalla(work: Path, daemon: bytes, apk: bytes):
 
     fs.write("/bin/valhallad", daemon, 0o755, 2000, "u:object_r:valhallad_exec:s0")
     fs.write("/etc/init/valhallad.rc", (ROOT / "supervisor/valhallad.rc").read_bytes())
+    fs.write("/bin/valhalla-input", controls, 0o755, 2000, "u:object_r:valhalla_input_exec:s0")
+    fs.write("/etc/init/valhalla-input.rc", (ROOT / "supervisor/valhalla-input.rc").read_bytes())
+    for folder in ("/usr", "/usr/idc"):
+        if not fs.exists(folder):
+            fs.mkdir(folder)
+    fs.write("/usr/idc/Valhalla_Touch.idc", (ROOT / "supervisor/Valhalla_Touch.idc").read_bytes())
     feature = "org.valhallaos.supervisor.xml"
     fs.write(f"/etc/permissions/{feature}", (ROOT / "android/launcher" / feature).read_bytes())
     fs.mkdir("/priv-app/ValhallaLauncher")
@@ -284,11 +290,12 @@ def edited(blob: bytes, edit) -> bytes:
 
 
 def main():
-    if len(sys.argv) != 5:
+    if len(sys.argv) != 6:
         sys.exit(__doc__)
-    ota, daemon, apk, out = map(Path, sys.argv[1:])
+    ota, daemon, controls, apk, out = map(Path, sys.argv[1:])
     out.mkdir(parents=True, exist_ok=True)
-    need(daemon.read_bytes()[:4] == b"\x7fELF" and daemon.read_bytes()[18] == 183, "valhallad não é arm64")
+    for binary in (daemon, controls):
+        need(binary.read_bytes()[:4] == b"\x7fELF" and binary.read_bytes()[18] == 183, f"{binary.name} não é arm64")
     need(zipfile.is_zipfile(apk), "launcher.apk inválido")
     with tempfile.TemporaryDirectory(dir=out) as d:
         work = Path(d)
@@ -299,7 +306,7 @@ def main():
                           Ext4(work / "system_ext.img").read("/etc/build.prop").decode(), re.M)[1]
         for name in ("vendor_boot", "dtbo"):
             shutil.copy(work / f"{name}.img", out / f"{name}-original.img")
-        add_valhalla(work, daemon.read_bytes(), apk.read_bytes())
+        add_valhalla(work, daemon.read_bytes(), controls.read_bytes(), apk.read_bytes())
         edit_vendor_boot(work / "vendor_boot.img", add_gpu_level)
         edit_dtbo(work / "dtbo.img", shift_gpu_limits)
         for name in ("system_ext", "vendor_boot", "dtbo"):

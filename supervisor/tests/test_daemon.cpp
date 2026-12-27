@@ -324,6 +324,72 @@ static void choices_survive_and_stopping_is_safe() {
   CHECK(Settings::parse("mode=eco hz=60 locked=1 hold=1").policy.abort_hold);
 }
 
+static void a_custom_fan_curve_only_adds_cooling() {
+  Rig r;
+  r.run(1);
+  CHECK(has(r.ask("fan curve=40:50,60:80"), "\"fan_curve\":\"40:50,60:80\""));
+  r.portal.heat(42);  // stock and Balanced would still be silent
+  r.run(2);
+  CHECK(r.portal.fan() == PortalBackend::fan_level_for(50));
+  r.portal.heat(38);  // less than 5 °C below the point: no hunting
+  r.run(2);
+  CHECK(r.portal.fan() == PortalBackend::fan_level_for(50));
+  r.portal.heat(33);
+  r.run(2);
+  CHECK(r.portal.fan() == 0);
+  r.ask("fan curve=30:0");  // as lazy as it gets
+  for (int c = 40; c <= 100; c += 3) {
+    r.portal.heat(c);
+    r.run(1);
+    CHECK(r.portal.fan() >= PortalBackend::stock_fan_level(c, c, 30));
+  }
+  for (int n = 0; n < 4; ++n) r.portal.set("sys/class/thermal/thermal_zone" + std::to_string(n) + "/temp", "");
+  r.run(1);
+  CHECK(r.portal.fan() == 8);  // blind
+  const Settings s = Settings::parse(r.daemon.settings().serialize());
+  CHECK(to_string(s.fan) == "30:0");
+  CHECK(has(r.ask("fan curve=auto"), "\"fan_curve\":\"\""));
+  for (const char* bad : {"", "40", "40:", "40:101", "29:10", "96:10", "50:40,50:50", "50:40,45:50", "50:40,60:30",
+                          "50:40,", ",50:40", "31:1,32:1,33:1,34:1,35:1,36:1,37:1,38:1,39:1", "50:-1", "50:4 0"})
+    CHECK(has(r.ask(std::string("fan curve=") + bad), "\"ok\":false"));
+}
+
+static void meters_read_what_the_kernel_says() {
+  Rig r;
+  r.run(1);
+  CHECK(has(r.ask("meters"), "\"fps\":-1") && has(r.ask("meters"), "\"gpu_busy\":-1"));
+  r.portal.set("sys/class/drm/sde-crtc-0/measured_fps", "fps: 59.9 duration:1000000 frame_count:60");
+  r.portal.set("sys/class/drm/sde-crtc-1/measured_fps", "fps: 0.0 duration:1000000 frame_count:0");
+  r.portal.set("sys/class/kgsl/kgsl-3d0/gpu_busy_percentage", "37 %");
+  r.portal.set("sys/class/kgsl/kgsl-3d0/gpuclk", "615000000");
+  r.portal.set("sys/devices/system/cpu/cpufreq/policy7/scaling_cur_freq", "2726400");
+  r.portal.heat(61);
+  const std::string m = r.ask("meters");
+  CHECK(has(m, "\"fps\":59.9") && has(m, "\"gpu_busy\":37") && has(m, "\"gpu_mhz\":615") &&
+        has(m, "\"cpu_mhz\":2726") && has(m, "\"cpu_c\":61") && has(m, "\"tv\":false"));
+  CHECK(has(r.ask("meters", 10999), "\"ok\":false"));
+}
+
+static void the_panel_is_only_off_while_a_tv_is_there() {
+  const char* power = "sys/class/backlight/panel0-backlight/bl_power";
+  Rig r;
+  r.portal.set(power, "4");  // left behind by a crash
+  r.run(1);
+  CHECK(r.portal.get(power) == "0");
+  r.portal.set("sys/class/drm/card0-DP-1/status", "disconnected");
+  CHECK(has(r.ask("screen panel=off"), "\"ok\":false") && r.portal.get(power) == "0");
+  r.portal.set("sys/class/drm/card0-DP-1/status", "connected");
+  CHECK(has(r.ask("screen panel=off"), "\"panel\":false") && r.portal.get(power) == "4" && r.daemon.watchful());
+  r.portal.set("sys/class/drm/card0-DP-1/status", "disconnected");
+  r.run(1);
+  CHECK(r.portal.get(power) == "0" && !r.daemon.watchful());
+  r.portal.set("sys/class/drm/card0-DP-1/status", "connected");
+  r.ask("screen panel=off");
+  r.daemon.shutdown(r.now, 1);
+  CHECK(r.portal.get(power) == "0");
+  CHECK(has(r.ask("screen panel=0"), "\"ok\":false") && has(r.ask("screen"), "\"ok\":false"));
+}
+
 int main() {
   every_mode_reaches_the_hardware();
   a_game_has_its_own_mode_until_it_ends();
@@ -337,6 +403,9 @@ int main() {
   broken_sensors_mean_safe_mode();
   other_hardware_is_left_alone();
   choices_survive_and_stopping_is_safe();
+  a_custom_fan_curve_only_adds_cooling();
+  meters_read_what_the_kernel_says();
+  the_panel_is_only_off_while_a_tv_is_there();
   std::cout << (g_failures == 0 ? "PASS" : "FAIL") << ": " << (g_checks - g_failures) << "/"
             << g_checks << " checks\n";
   return g_failures == 0 ? 0 : 1;

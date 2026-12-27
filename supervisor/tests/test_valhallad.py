@@ -70,6 +70,11 @@ def main(binary: str) -> None:
                 pass
             assert not json.loads(ask(sock, "global mode=eco hz=60 path=/sys/x"))["ok"]
 
+            # Fan curve, live numbers and the built-in screen.
+            assert json.loads(ask(sock, "fan curve=35:60"))["fan_level"] >= 4
+            assert json.loads(ask(sock, "meters"))["cpu_c"] == 40
+            assert not json.loads(ask(sock, "screen panel=off"))["ok"]  # no TV
+
             packages.write_text("org.valhallaos.launcher 99999 0\n")  # someone else
             assert not json.loads(ask(sock, "status"))["ok"]
             packages.write_text(f"org.valhallaos.launcher {os.getuid()} 0\n")
@@ -78,6 +83,7 @@ def main(binary: str) -> None:
             p.wait()
             p = start()
             assert json.loads(ask(sock, "status"))["global"] == "performance"
+            assert json.loads(ask(sock, "status"))["fan_curve"] == "35:60"
             p.terminate()  # clean stop: back to Balanced
             assert p.wait(5) == 0
             assert gpu.read_text() == "550", gpu.read_text()

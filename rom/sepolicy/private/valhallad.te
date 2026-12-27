@@ -4,10 +4,12 @@ type valhallad, domain, coredomain, mlstrustedsubject;
 type valhallad_exec, exec_type, file_type, system_file_type;
 type valhallad_data_file, file_type, data_file_type, core_data_file_type;
 type valhallad_socket, file_type, coredomain_socket, mlstrustedobject;
+# Whether a TV is connected; without a label of its own nobody could read it.
+type valhalla_sysfs_tv, fs_type, sysfs_type;
 
 init_daemon_domain(valhallad)
 
-# CPU and GPU ceilings, fan. Nothing else in the system can be written.
+# CPU and GPU ceilings, fan, panel light. Nothing else in the system can be written.
 allow valhallad sysfs:dir r_dir_perms;
 allow valhallad sysfs:lnk_file r_file_perms;
 r_dir_file(valhallad, sysfs_devices_system_cpu)
@@ -17,6 +19,11 @@ allow valhallad sysfs_thermal:file w_file_perms;
 r_dir_file(valhallad, vendor_sysfs_valhalla_gpu_type)
 allow valhallad vendor_sysfs_valhalla_gpu_type:file w_file_perms;
 r_dir_file(valhallad, vendor_sysfs_valhalla_battery_type)
+
+# Frames per second, and the built-in panel's light while a TV is connected.
+r_dir_file(valhallad, vendor_sysfs_valhalla_graphics_type)
+allow valhallad vendor_sysfs_valhalla_graphics_type:file w_file_perms;
+allow valhallad valhalla_sysfs_tv:file r_file_perms;
 
 # Chosen mode and audit log.
 allow valhallad valhallad_data_file:dir rw_dir_perms;

@@ -65,6 +65,15 @@ if(BUILD_TESTING)
   target_link_libraries(valhallad PRIVATE valhallad-core)
   target_compile_options(valhallad PRIVATE -Wall -Wextra -Wpedantic)
 
+  # Turbo and touch: the rules run anywhere, the process needs Linux's uinput.
+  add_executable(valhalla-input-tests tests/test_input_map.cpp src/input_map.cpp)
+  target_include_directories(valhalla-input-tests PRIVATE include)
+  target_compile_options(valhalla-input-tests PRIVATE -Wall -Wextra -Wpedantic)
+  add_test(NAME valhalla-input-tests COMMAND valhalla-input-tests)
+  add_executable(valhalla-input src/valhalla_input.cpp src/input_map.cpp)
+  target_include_directories(valhalla-input PRIVATE include)
+  target_compile_options(valhalla-input PRIVATE -Wall -Wextra)
+
   # config/profiles.json and tools/profile_plan.py must agree with policy.cpp.
   find_package(Python3 COMPONENTS Interpreter)
   if(Python3_FOUND)

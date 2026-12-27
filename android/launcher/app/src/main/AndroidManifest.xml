@@ -3,14 +3,20 @@
 
     <!--
       Valhalla Launcher.
-      One permission, WRITE_SETTINGS, for the screen refresh rate. Only the
-      ROM grants it; as a normal app it stays off. Nothing else: no INTERNET, no QUERY_ALL_PACKAGES, no
+      WRITE_SETTINGS, for the screen refresh rate: only the ROM grants it.
+      SYSTEM_ALERT_WINDOW, for the FPS panel and the touch editor: off until
+      the person allows it. The other three only keep that panel alive, with
+      its notification, while a game is open. Nothing else: no INTERNET, no QUERY_ALL_PACKAGES, no
       root/su, no storage: ROM folders are granted one by one in the system
       picker. Package visibility for launchable apps is granted
       narrowly through <queries> below (Android 11+), which is all a home
       screen needs to list/launch other apps.
     -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <queries>
         <intent>
@@ -51,5 +57,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".game.GameSessionService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Performance panel and controller mapping over the game being played" />
+        </service>
     </application>
 </manifest>

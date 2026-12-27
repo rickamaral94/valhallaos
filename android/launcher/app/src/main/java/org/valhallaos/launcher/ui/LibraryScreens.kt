@@ -1,7 +1,15 @@
 package org.valhallaos.launcher.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.KeyEvent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -43,6 +51,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +67,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
@@ -67,10 +78,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.valhallaos.launcher.data.GameLauncher
 import org.valhallaos.launcher.data.Library
 import org.valhallaos.launcher.data.RomFiles
 import org.valhallaos.launcher.data.RomSystems
+import org.valhallaos.launcher.game.GamePrefs
+import org.valhallaos.launcher.game.describe
+import org.valhallaos.launcher.game.tvOf
 import org.valhallaos.launcher.model.LibraryItem
 import org.valhallaos.launcher.ui.theme.ValhallaColors
 
@@ -437,6 +452,8 @@ fun SettingsScreen(
     onArtFolder: () -> Unit,
     onRescan: () -> Unit,
     onSystem: (action: String) -> Unit,
+    tools: GamePrefs,
+    onOverlayPermission: () -> Unit,
 ) {
     var confirmRemoval by remember { mutableStateOf<String?>(null) }
     Column(
@@ -447,6 +464,34 @@ fun SettingsScreen(
         Group("Console") {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SYSTEM_PAGES.forEach { (label, action) -> PadButton(label, { onSystem(action) }) }
+            }
+        }
+        val tv = rememberTv()
+        Group("TV e transmissão", tv?.let { "Ligada: $it" } ?: "Nenhuma TV conectada. Ligue pelo USB-C ou transmita sem fio.") {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PadButton("Jogos na TV: " + if (tools.directToTv) "direto" else "espelhar", tools::toggleDirectToTv)
+                PadButton("Tela do Odin durante o jogo: " + if (tools.panelOffOnTv) "apagada" else "ligada", tools::togglePanelOffOnTv)
+                PadButton("Transmitir…", { onSystem(Settings.ACTION_CAST_SETTINGS) })
+            }
+            Text(
+                "Direto abre o jogo na resolução da TV; se ele não aceitar, use espelhar. " +
+                    "Apagar a tela só funciona na ROM Valhalla, com a TV no cabo, e ela volta sozinha se o cabo sair.",
+                color = ValhallaColors.Muted, fontSize = 14.sp,
+            )
+        }
+        if (!canDrawOverGames()) {
+            Group("Painel durante o jogo", "O painel de FPS e o editor de toques precisam de permissão para aparecer sobre os jogos.") {
+                PadButton("Permitir…", onOverlayPermission)
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            var asked by remember { mutableStateOf(false) }
+            val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { asked = true }
+            val granted = LocalContext.current.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (!granted && !asked) {
+                Group("Atalhos durante o jogo", "Com um aviso na barra do Android dá para trocar o painel e posicionar toques sem sair do jogo.") {
+                    PadButton("Permitir aviso", { ask.launch(Manifest.permission.POST_NOTIFICATIONS) })
+                }
             }
         }
         Group(
@@ -525,6 +570,34 @@ private fun Group(title: String, help: String? = null, content: @Composable Colu
         if (help != null) Text(help, color = ValhallaColors.Muted, fontSize = 14.sp)
         content()
     }
+}
+
+/** The connected TV in words, followed live. */
+@Composable
+private fun rememberTv(): String? {
+    val context = LocalContext.current
+    var tv by remember { mutableStateOf(tvOf(context)?.describe()) }
+    DisposableEffect(context) {
+        val displays = context.getSystemService(DisplayManager::class.java)
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(id: Int) = onDisplayChanged(id)
+            override fun onDisplayRemoved(id: Int) = onDisplayChanged(id)
+            override fun onDisplayChanged(id: Int) {
+                tv = tvOf(context)?.describe()
+            }
+        }
+        displays.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+        onDispose { displays.unregisterDisplayListener(listener) }
+    }
+    return tv
+}
+
+/** Asked again every time the person comes back from Android's settings. */
+@Composable
+private fun canDrawOverGames(): Boolean {
+    val context = LocalContext.current
+    val state by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    return remember(state) { Settings.canDrawOverlays(context) }
 }
 
 /** Android's own pages; each action exists since long before our minSdk. */

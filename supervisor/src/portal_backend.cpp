@@ -17,6 +17,8 @@ namespace {
 constexpr const char* kCpufreq = "sys/devices/system/cpu/cpufreq";
 constexpr const char* kKgsl = "sys/class/kgsl/kgsl-3d0";
 constexpr const char* kThermal = "sys/class/thermal";
+constexpr const char* kDrm = "sys/class/drm";
+constexpr const char* kPanelPower = "sys/class/backlight/panel0-backlight/bl_power";
 constexpr const char* kBattery = "sys/class/power_supply/battery";
 
 // pwm-fan "cooling-levels" of the Portal's device tree.
@@ -289,15 +291,72 @@ bool PortalBackend::cool() {
   }
   const auto it = asked_.find(Node::FanPercent);
   const int percent = it == asked_.end() ? 0 : std::atoi(it->second.c_str());
+  if (!curve_.empty() && percent < 100) {
+    const double hot = std::max(cpu, gpu);
+    if (hot < 0) return finish_fan(*current, kFanMaxLevel);
+    // Sensors jump under load: slow down only once it is 5 °C cooler.
+    curve_level_ = std::max(fan_level_for(curve_percent(curve_, hot)),
+                            std::min(curve_level_, fan_level_for(curve_percent(curve_, hot + 5))));
+    return finish_fan(*current, std::max(stock_level_, curve_level_));
+  }
   const bool quiet = percent < 100 && std::max(cpu, gpu) < kFanQuietBelowC;
-  const int target = std::max(stock_level_, quiet ? 0 : fan_level_for(percent));
+  return finish_fan(*current, std::max(stock_level_, quiet ? 0 : fan_level_for(percent)));
+}
 
+bool PortalBackend::finish_fan(long current, int target) {
   // Above the target by the kernel's own decision: leave it alone.
-  if (*current == target || (*current > target && *current != own_level_)) return true;
+  if (current == target || (current > target && current != own_level_)) return true;
   std::string error;
   if (!put(fan_, std::to_string(target), &error)) return false;
   own_level_ = target;
   return true;
+}
+
+int PortalBackend::curve_percent(const FanCurve& curve, double temp_c) {
+  int percent = 0;
+  for (const auto& [from, value] : curve)
+    if (temp_c >= from) percent = value;
+  return percent;
+}
+
+Meters PortalBackend::meters() const {
+  Meters m;
+  // "fps: 59.9 duration:1000000 frame_count:60", one per screen; the busiest
+  // is the one the game is on. No file: another kernel.
+  for (const auto& dir : list(root_ + kDrm, "sde-crtc-")) {
+    const std::string text = get(dir + "/measured_fps").value_or("");
+    if (!starts_with(text, "fps: ")) continue;
+    m.fps = std::max(m.fps, std::strtod(text.c_str() + 5, nullptr));
+  }
+  if (!cpu_prime_.empty()) {
+    const auto khz = number(cpu_prime_.substr(0, cpu_prime_.rfind('/')) + "/scaling_cur_freq");
+    if (khz) m.cpu_mhz = static_cast<int>(*khz / 1000);
+  }
+  if (const auto hz = number(root_ + kKgsl + "/gpuclk")) m.gpu_mhz = static_cast<int>(*hz / 1000000);
+  if (const auto busy = get(root_ + kKgsl + "/gpu_busy_percentage"))  // "37 %"
+    m.gpu_busy = std::clamp(std::atoi(busy->c_str()), 0, 100);
+  auto hottest = [this](const std::vector<std::string>& zones) {
+    double c = -1;
+    for (const auto& z : zones) c = std::max(c, number(z).value_or(-1000) / 1000.0);
+    return c;
+  };
+  m.cpu_c = hottest(fan_cpu_);
+  m.gpu_c = hottest(fan_gpu_);
+  return m;
+}
+
+bool PortalBackend::tv_connected() const {
+  for (const auto& dir : list(root_ + kDrm, "card0-"))
+    if (dir.find("-DP-") != std::string::npos && get(dir + "/status").value_or("") == "connected") return true;
+  return false;
+}
+
+bool PortalBackend::panel_light(bool on) {
+  const std::string path = root_ + kPanelPower, value = on ? "0" : "4";  // FB_BLANK_UNBLANK, POWERDOWN
+  const auto now = get(path);
+  if (!now) return false;
+  std::string error;
+  return *now == value || (put(path, value, &error) && get(path).value_or("") == value);
 }
 
 }  // namespace valhalla

@@ -47,6 +47,9 @@ Uma linha de pedido, uma linha JSON de resposta.
 
 ```
 status
+meters
+fan curve=<°C>:<%>,...   (ou curve=auto)
+screen panel=<on|off>
 global mode=<eco|balanced|performance> hz=<n>
 session id=<jogo> mode=<eco|balanced|performance|ultra> hz=<n> confirm=<0|1>
 end
@@ -56,7 +59,40 @@ end
 clocks por calor; `note`, por que o modo atual não é o pedido. Não existe
 comando de shell, caminho, voltagem nem frequência livre.
 
+## Ferramentas durante o jogo
+
+| Função | Onde se liga | Como funciona |
+|---|---|---|
+| Painel de FPS | X sobre o jogo | `meters`: quadros que chegaram à tela (`measured_fps`), GPU, CPU, ventoinha; bateria pelo Android |
+| Curva da ventoinha | Energia | Só acrescenta: curva original, 100% em emergência e sensor ilegível mandam mais |
+| Turbo e toque mapeado | X sobre o jogo | Serviço à parte, `valhalla-input` |
+| TV | Ajustes | Espelhar ou abrir direto na TV; `screen panel=off` apaga a tela do Odin só com TV no cabo |
+
+O FPS é o que a tela mostrou. Com espelhamento, sobreposições animadas ou
+geração de quadros, ele pode diferir do que o jogo calculou.
+
+O `valhalla-input` segura o controle embutido e entrega ao jogo uma cópia mais
+uma tela de toque virtual. O socket é `/dev/socket/valhalla-input`, com a mesma
+conferência de UID:
+
+```
+play rot=<0-3> hz=<5-30> turbo=a,rb touch=x@5000:7000 move=1500:7500:900 look=8000:4000:2000
+stop
+status
+```
+
+Posições vão de 0 a 10000. SELECT e START segurados por 2 s devolvem o controle;
+se o processo cair, o kernel devolve sozinho. Sem plano ativo ele não faz nada.
+
+Turbo e toque automático podem ser proibidos em jogos online. A escolha é da
+pessoa, por jogo.
+
 ## Limites conhecidos
+
+- **Ferramentas do jogo:** nada disso rodou no Odin. Falta conferir lá a
+  orientação dos toques, o atraso do controle virtual, a tela apagada com TV,
+  o botão de ligar enquanto um plano está ativo e o FPS com a TV conectada.
+- Toque mapeado só funciona com o jogo na tela do Odin (ou espelhado).
 
 - Voltar ao jogo pelos aplicativos recentes, sem apertar Jogar, usa o modo do
   console.

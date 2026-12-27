@@ -5,6 +5,7 @@ O que esta pasta acrescenta à ROM `lineage_odin2portal`:
 | Peça | Papel |
 |---|---|
 | `valhallad` (`../supervisor`) | serviço do sistema que aplica os modos de energia |
+| `valhalla-input` (`../supervisor`) | turbo e toque mapeado |
 | `ValhallaLauncher` (`../android/launcher`) | tela inicial; pede os modos ao serviço |
 | `org.valhallaos.supervisor.xml` | avisa o launcher de que os modos são reais |
 | `sepolicy/` | só o launcher fala com o serviço; o serviço só alcança CPU, GPU, ventoinha e sensores |
@@ -33,12 +34,13 @@ o Valhalla enquanto quem compila não declarar
 
 ```bash
 rom/package/package.py lineage-24.0-20261221-nightly-odin2portal-signed.zip \
-  valhallad launcher-assinado.apk saida/
+  valhallad valhalla-input launcher-assinado.apk saida/
 ```
 
 - O zip vem de https://download.lineageos.org/devices/odin2portal/builds.
 - `valhallad`: compilado com o NDK para arm64, com `-DVALHALLA_ALLOW_SYSFS_WRITE`
   e `-static-libstdc++ -llog`.
+- `valhalla-input`: `input_map.cpp` e `valhalla_input.cpp`, com `-static-libstdc++ -llog`.
 - O launcher é assinado com uma chave própria. **Guarde a chave**: sem ela não
   dá para atualizar o launcher. Ela nunca entra neste repositório.
 - O script recusa a imagem se algo nela for diferente do que foi conferido.
@@ -46,6 +48,9 @@ rom/package/package.py lineage-24.0-20261221-nightly-odin2portal-signed.zip \
 Diferenças para a ROM compilada: o launcher roda como app privilegiado, não com
 a assinatura da plataforma, e o Odin compila a política SELinux ao ligar.
 Instalação e volta: `package/LEIA-ME.md`.
+
+As regras novas da 0.8.0 (`valhalla-input`, estado da TV, luz da tela) ainda não
+passaram pelo compilador de SELinux nem por um pacote montado. Antes delas:
 
 Conferido no computador: a política final é aceita pelo compilador de SELinux
 da própria imagem, o serviço arm64 passa nos testes com as bibliotecas dela, e

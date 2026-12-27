@@ -1,3 +1,5 @@
 /(system_ext|system/system_ext)/bin/valhallad    u:object_r:valhallad_exec:s0
+/(system_ext|system/system_ext)/bin/valhalla-input    u:object_r:valhalla_input_exec:s0
 /dev/socket/valhallad                            u:object_r:valhallad_socket:s0
+/dev/socket/valhalla-input                       u:object_r:valhalla_input_socket:s0
 /data/misc/valhalla(/.*)?                        u:object_r:valhallad_data_file:s0

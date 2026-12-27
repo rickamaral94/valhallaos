@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import org.valhallaos.launcher.model.FanCurves
 import org.valhallaos.launcher.model.PowerChoice
 import org.valhallaos.launcher.model.PowerProfile
 import org.valhallaos.launcher.supervisor.Power
@@ -39,7 +40,12 @@ import org.valhallaos.launcher.ui.theme.ValhallaColors
 
 /** Energy of the whole console: A on a mode puts it into effect at once. */
 @Composable
-fun PowerScreen(power: Power, pageFocus: FocusRequester, onChoice: (PowerChoice) -> Unit) {
+fun PowerScreen(
+    power: Power,
+    pageFocus: FocusRequester,
+    onChoice: (PowerChoice) -> Unit,
+    onFanCurve: (String) -> Unit,
+) {
     val state = power.state
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = PAGE_MARGIN, vertical = 14.dp),
@@ -62,6 +68,37 @@ fun PowerScreen(power: Power, pageFocus: FocusRequester, onChoice: (PowerChoice)
             "Vale para tudo que não tem um modo próprio. Para um jogo só, ou para usar Ultra, aperte X sobre o jogo.",
             color = ValhallaColors.Muted,
         )
+        FanPanel(state?.fanCurve.orEmpty(), onFanCurve)
+    }
+}
+
+/** The fan by itself: one bar per temperature, A raises it. */
+@Composable
+private fun FanPanel(curve: String, onFanCurve: (String) -> Unit) {
+    val percents = FanCurves.parse(curve)
+    Text("Ventoinha", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
+    Text(
+        "A curva própria só acrescenta resfriamento: a proteção original continua mandando quando esquenta.",
+        color = ValhallaColors.Muted,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        PadButton("Automática", { onFanCurve("") }, selected = curve.isEmpty())
+        PadButton("Curva própria", { if (percents == null) onFanCurve(FanCurves.save(FanCurves.START)) }, selected = curve.isNotEmpty())
+    }
+    if (percents == null) return
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        percents.forEachIndexed { index, percent ->
+            Column(
+                Modifier.weight(1f).gamepadCard(onConfirm = { onFanCurve(FanCurves.save(FanCurves.step(percents, index))) }).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("A partir de ${FanCurves.TEMPS[index]} °C", color = ValhallaColors.Muted, fontSize = 12.sp)
+                Text("$percent%", color = ValhallaColors.OnSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Box(Modifier.fillMaxWidth().height(4.dp).background(ValhallaColors.Panel, CircleShape)) {
+                    Box(Modifier.fillMaxWidth(percent / 100f).fillMaxHeight().background(ValhallaColors.Accent, CircleShape))
+                }
+            }
+        }
     }
 }
 

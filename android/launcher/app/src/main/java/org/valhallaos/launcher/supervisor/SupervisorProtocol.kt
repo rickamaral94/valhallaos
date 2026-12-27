@@ -29,6 +29,12 @@ sealed interface SupervisorRequest {
     ) : SupervisorRequest
 
     data object EndGame : SupervisorRequest
+
+    /**
+     * The fan's own curve for the whole console, "40:20,60:50"; empty follows
+     * the energy mode. The daemon never goes below the stock curve.
+     */
+    data class SetFanCurve(val curve: String) : SupervisorRequest
 }
 
 sealed interface SupervisorResult {
@@ -51,6 +57,8 @@ data class SupervisorState(
     val cpuMhz: Int? = null,
     val gpuMhz: Int? = null,
     val fanLevel: Int? = null,
+    /** Empty: the fan follows the energy mode. */
+    val fanCurve: String = "",
     val batteryPercent: Int? = null,
     val temperatureC: Int? = null,
     /** The kernel has the 719 MHz step. */

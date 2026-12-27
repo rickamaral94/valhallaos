@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.valhallaos.launcher.data.KnownPresets
 import org.valhallaos.launcher.data.RomSystems
+import org.valhallaos.launcher.model.GameTuning
+import org.valhallaos.launcher.model.HudMode
 import org.valhallaos.launcher.model.LibraryItem
 import org.valhallaos.launcher.model.PowerChoice
 import org.valhallaos.launcher.model.PowerProfile
@@ -54,6 +56,9 @@ fun DetailScreen(
     onIsGame: (Boolean) -> Unit,
     onPower: (PowerChoice?) -> Unit,
     onMessage: (String) -> Unit,
+    tuning: GameTuning,
+    onTuning: (GameTuning) -> Unit,
+    onEditTouches: () -> Unit,
 ) {
     val preset = KnownPresets.byPackage[item.packageName]
     var choice by remember(item.id) {
@@ -160,5 +165,53 @@ fun DetailScreen(
             )
             if (saved != null) PadButton("Seguir o modo do console", { onPower(null) })
         }
+        if (item.isGame) GameToolsPanel(tuning, power.isSimulated, onTuning, onEditTouches)
+    }
+}
+
+/** What stays on top of the game, and what the controller does in it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GameToolsPanel(
+    tuning: GameTuning,
+    simulated: Boolean,
+    onTuning: (GameTuning) -> Unit,
+    onEditTouches: () -> Unit,
+) {
+    Text("Ferramentas deste jogo", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ValhallaColors.OnSurface)
+    if (simulated) {
+        Text(
+            "Neste sistema o painel mostra só a bateria. FPS, turbo e toques funcionam na ROM Valhalla.",
+            color = ValhallaColors.Accent,
+        )
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PadButton("Painel na tela: ${tuning.hud.label}", {
+            onTuning(tuning.copy(hud = HudMode.entries[(tuning.hud.ordinal + 1) % HudMode.entries.size]))
+        })
+        PadButton(if (tuning.touches == 0) "Mapear toques…" else "Mapear toques… (${tuning.touches})", onEditTouches)
+        if (tuning.touches > 0) {
+            PadButton("Apagar toques", { onTuning(tuning.copy(touch = emptyMap(), move = null, look = null)) })
+        }
+    }
+    Text("Turbo: segurar o botão repete o aperto sozinho.", color = ValhallaColors.Muted)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        GameTuning.TURBO_BUTTONS.forEach { button ->
+            val on = button in tuning.turbo
+            PadButton(
+                (if (on) "✓ " else "") + button.uppercase(),
+                { onTuning(tuning.copy(turbo = if (on) tuning.turbo - button else tuning.turbo + button)) },
+                selected = on, compact = true,
+            )
+        }
+        val rates = GameTuning.TURBO_RATES
+        PadButton(
+            "${tuning.turboHz} por segundo",
+            { onTuning(tuning.copy(turboHz = rates[(rates.indexOf(tuning.turboHz) + 1) % rates.size])) },
+            compact = true,
+        )
+    }
+    if (tuning.usesInput) {
+        Text("Se algo prender no jogo, segure SELECT e START por 2 segundos: o controle volta ao normal.", color = ValhallaColors.Muted)
     }
 }

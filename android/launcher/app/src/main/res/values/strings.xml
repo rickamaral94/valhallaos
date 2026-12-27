@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Valhalla OS</string>
+    <string name="game_tools">Ferramentas do jogo</string>
+    <string name="game_tools_on">Ferramentas do jogo ligadas</string>
+    <string name="toggle_panel">Painel de FPS</string>
+    <string name="place_touches">Posicionar toques</string>
 </resources>

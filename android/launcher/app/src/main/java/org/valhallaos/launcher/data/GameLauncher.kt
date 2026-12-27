@@ -1,5 +1,6 @@
 package org.valhallaos.launcher.data
 
+import android.app.ActivityOptions
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ComponentName
@@ -42,8 +43,8 @@ class GameLauncher(private val context: Context) {
         false
     }
 
-    /** Null when it opened, otherwise a message for the user. */
-    fun launch(item: LibraryItem, preferredEmulator: String?): String? {
+    /** Null when it opened, otherwise a message for the user. [displayId]: a TV to open it on. */
+    fun launch(item: LibraryItem, preferredEmulator: String?, displayId: Int? = null): String? {
         val intent = if (item.packageName != null) {
             packageManager.getLaunchIntentForPackage(item.packageName)
                 ?: return "${item.title} não está mais instalado."
@@ -56,7 +57,8 @@ class GameLauncher(private val context: Context) {
                 ?: return "${emulator.label} não consegue abrir jogos desta pasta."
         }
         return try {
-            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            val options = displayId?.let { ActivityOptions.makeBasic().setLaunchDisplayId(it).toBundle() }
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options)
             null
         } catch (e: ActivityNotFoundException) {
             "Não foi possível abrir ${item.title}."

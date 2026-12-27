@@ -2,6 +2,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "valhalla/backend.hpp"
@@ -16,6 +17,16 @@ struct Sensors {
   std::optional<double> battery_temp_c;
   bool charging = false;
 };
+
+// What the in-game panel shows. -1: this kernel does not say.
+struct Meters {
+  double fps = -1;  // frames that reached the built-in screen, or the TV
+  int cpu_mhz = -1, gpu_mhz = -1, gpu_busy = -1;
+  double cpu_c = -1, gpu_c = -1;
+};
+
+// Percent of the fan's top level from each temperature on, in °C.
+using FanCurve = std::vector<std::pair<int, int>>;
 
 // The real nodes of the AYN Odin 2 Portal, taken from the LineageOS sources:
 //   CPU  cpufreq/policy*/scaling_max_freq (first = A510, last = X3)
@@ -49,6 +60,16 @@ class PortalBackend : public ISysfsBackend {
   // Keeps the fan at the profile's speed, never below the stock curve.
   bool cool();
   int fan_level();
+  // The person's own curve; empty follows the energy mode. It can only add
+  // cooling: the stock curve and the 100 % of an emergency always win.
+  void set_fan_curve(FanCurve curve) { curve_ = std::move(curve); }
+  static int curve_percent(const FanCurve& curve, double temp_c);
+
+  Meters meters() const;
+  bool tv_connected() const;
+  // Backlight power only: Android's own brightness is left as it is, and comes
+  // back by itself. False when this kernel has no such node.
+  bool panel_light(bool on);
 
   static int stock_fan_level(double cpu_c, double gpu_c, double usb_c);
   static int fan_level_for(int percent);
@@ -60,6 +81,8 @@ class PortalBackend : public ISysfsBackend {
   std::optional<long> number(const std::string& path) const;
   std::vector<std::string> paths(Node node) const;
 
+  bool finish_fan(long current, int target);
+
   std::string root_;
   std::string problem_ = "ainda procurando o hardware";
   std::vector<std::string> cpu_perf_;
@@ -67,6 +90,8 @@ class PortalBackend : public ISysfsBackend {
   std::vector<std::string> temps_;             // CPU and GPU sensors
   std::vector<std::string> fan_cpu_, fan_gpu_, fan_usb_;  // the stock curve's sensors
   std::map<Node, std::string> asked_;
+  FanCurve curve_;
+  int curve_level_ = 0;
   int stock_level_ = 0;
   int own_level_ = -1;  // last fan level written by us
 };

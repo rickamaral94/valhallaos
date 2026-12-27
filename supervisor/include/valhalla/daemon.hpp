@@ -12,6 +12,7 @@ namespace valhalla {
 struct Settings {
   ProfileId mode = ProfileId::Balanced;
   int refresh_hz = 60;
+  FanCurve fan;        // empty: each mode's own
   PolicyState policy;  // a cooldown also survives a restart
 
   std::string serialize() const;
@@ -25,6 +26,9 @@ struct Settings {
 //   global mode=<eco|balanced|performance> hz=<n>
 //   session id=<game> mode=<...|ultra> hz=<n> confirm=<0|1>
 //   end
+//   fan curve=<°C>:<%>,...   or curve=auto
+//   screen panel=<on|off>     off only while a TV is connected
+//   meters
 // There is no way to express a path, a frequency or a command.
 class Daemon {
  public:
@@ -40,8 +44,11 @@ class Daemon {
   void shutdown(double now, std::int64_t epoch);
 
   bool in_session() const { return session_.has_value(); }
+  // Something needs a look every second.
+  bool watchful() const { return in_session() || panel_off_; }
   Settings settings() const;
   std::string status() const;
+  std::string meters() const;
 
  private:
   struct Session {
@@ -70,6 +77,12 @@ class Daemon {
   ProfileId requested_ = ProfileId::Balanced;
   std::string note_;
   bool verified_ = false;
+  bool panel_off_ = false;
+  bool panel_checked_ = false;
 };
+
+// "45:20,60:50": 1 to 8 points, 30 to 95 °C, never slower when hotter.
+std::optional<FanCurve> parse_fan_curve(const std::string& text);
+std::string to_string(const FanCurve& curve);
 
 }  // namespace valhalla

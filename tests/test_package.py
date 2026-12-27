@@ -124,15 +124,23 @@ class WindowsInstallerTest(InstallerTest):
 class PolicyTest(unittest.TestCase):
     def test_package_policy_follows_the_rom_policy(self):
         """Same types and same targets as rom/sepolicy; regenerate the CIL if this fails."""
-        te = (ROOT / "rom/sepolicy/private/valhallad.te").read_text()
         cil = (ROOT / "rom/package/valhalla.cil").read_text()
-        for name, attributes in re.findall(r"^type (\w+), (.+);", te, re.M):
-            self.assertIn(f"(type {name})", cil)
-            for attribute in attributes.split(", "):
-                self.assertIn(f"(typeattributeset {attribute} ({name}))", cil)
-        targets = set(re.findall(r"^allow valhallad (\w+):", te, re.M)) | \
-            set(re.findall(r"r_dir_file\(valhallad, (\w+)\)", te))
-        self.assertEqual(targets | {"valhallad_exec"}, set(re.findall(r"^\(allow valhallad (\w+)", cil, re.M)))
+        for domain in ("valhallad", "valhalla_input"):
+            te = (ROOT / f"rom/sepolicy/private/{domain}.te").read_text()
+            for name, attributes in re.findall(r"^type (\w+), (.+);", te, re.M):
+                self.assertIn(f"(type {name})", cil)
+                for attribute in attributes.split(", "):
+                    self.assertIn(f"(typeattributeset {attribute} ({name}))", cil)
+            targets = set(re.findall(rf"^allow {domain} (\w+):", te, re.M)) | \
+                set(re.findall(rf"r_dir_file\({domain}, (\w+)\)", te))
+            self.assertEqual(targets | {f"{domain}_exec"}, set(re.findall(rf"^\(allow {domain} (\w+)", cil, re.M)))
+        for path, label in re.findall(r"^genfscon sysfs (\S+) u:object_r:(\w+):s0",
+                                      (ROOT / "rom/sepolicy/private/genfs_contexts").read_text(), re.M):
+            self.assertIn(f'(genfscon sysfs "{path}" (u object_r {label} ((s0) (s0))))', cil)
+        for attribute, member in ((a, t) for t, a in re.findall(
+                r"^typeattribute (\w+) (\w+);", (ROOT / "rom/sepolicy/vendor/valhallad.te").read_text(), re.M)):
+            self.assertIn(f"(typeattributeset {attribute} ({member} ))", cil)
+        self.assertEqual(cil.count("("), cil.count(")"))
 
 
 if __name__ == "__main__":

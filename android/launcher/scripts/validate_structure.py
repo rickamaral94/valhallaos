@@ -43,6 +43,10 @@ REQUIRED_FILES = [
     "app/src/main/java/org/valhallaos/launcher/supervisor/StubSupervisorClient.kt",
     "app/src/main/java/org/valhallaos/launcher/supervisor/OsSupervisorClient.kt",
     "Android.bp",
+    "app/src/main/java/org/valhallaos/launcher/supervisor/ConsoleTools.kt",
+    "app/src/main/java/org/valhallaos/launcher/model/GameTuning.kt",
+    "app/src/main/java/org/valhallaos/launcher/game/GameSessionService.kt",
+    "app/src/main/java/org/valhallaos/launcher/game/TouchEditor.kt",
     "app/src/main/java/org/valhallaos/launcher/ui/ValhallaLauncherApp.kt",
     "app/src/main/java/org/valhallaos/launcher/ui/GamepadFocus.kt",
     "app/src/main/java/org/valhallaos/launcher/ui/theme/Theme.kt",
@@ -50,6 +54,14 @@ REQUIRED_FILES = [
     "app/src/main/res/values/themes.xml",
     "app/src/test/java/org/valhallaos/launcher/SupervisorStubTest.kt",
     "README.md",
+]
+
+PERMISSIONS = [
+    "WRITE_SETTINGS",  # screen refresh rate
+    "SYSTEM_ALERT_WINDOW",  # FPS panel and touch editor, over the game
+    "FOREGROUND_SERVICE",  # ... which live in a service with a notification
+    "FOREGROUND_SERVICE_SPECIAL_USE",
+    "POST_NOTIFICATIONS",
 ]
 
 # Capabilities the unprivileged launcher must never contain. The supervisor
@@ -84,7 +96,7 @@ def check_manifest(errors: list[str]) -> None:
     permissions = [
         el.get(f"{ANDROID_NS}name") for el in root.iter("uses-permission")
     ]
-    if permissions != ["android.permission.WRITE_SETTINGS"]:  # screen refresh rate
+    if permissions != [f"android.permission.{name}" for name in PERMISSIONS]:
         fail(errors, f"unexpected permissions: {permissions}")
 
     categories = {

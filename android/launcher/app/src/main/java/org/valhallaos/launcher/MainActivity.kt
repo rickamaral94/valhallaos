@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import org.valhallaos.launcher.data.Library
+import org.valhallaos.launcher.game.GameSessionService
 import org.valhallaos.launcher.supervisor.Power
 import org.valhallaos.launcher.supervisor.supervisorFor
 import org.valhallaos.launcher.ui.GamepadRouter
@@ -41,6 +42,7 @@ class MainActivity : ComponentActivity() {
     /** Back from a game, a store or an uninstall: show what is there now. */
     override fun onStart() {
         super.onStart()
+        GameSessionService.stop(this)
         lifecycleScope.launch { power.endGame() }
         lifecycleScope.launch { library.refreshApps() }
     }

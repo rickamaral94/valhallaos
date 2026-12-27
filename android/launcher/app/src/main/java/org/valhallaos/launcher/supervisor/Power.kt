@@ -50,6 +50,12 @@ class Power(private val client: SupervisorClient) {
         }
     }
 
+    /** Empty [curve]: back to the energy mode's own. Returns what to tell, null when all is well. */
+    suspend fun setFanCurve(curve: String): String? {
+        val now = send(SupervisorRequest.SetFanCurve(curve)) ?: return "Ventoinha não ajustada: $problem"
+        return if (isSimulated || now.verified) null else "Não confirmado pelo sistema: ${now.note}"
+    }
+
     /** Back in the launcher: the console's own mode returns. */
     suspend fun endGame() {
         send(SupervisorRequest.EndGame)

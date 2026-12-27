@@ -21,6 +21,8 @@ ROM, com o gate de backup + stock AYN: `../rom/README.md`.
 | `include/valhalla/portal_backend.hpp` + `src/portal_backend.cpp` | Nós reais do Odin 2 Portal: acha CPU, GPU, ventoinha e sensores, escreve e relê |
 | `include/valhalla/daemon.hpp` + `src/daemon.cpp` | Lógica do serviço: modo do console, sessão de jogo, laço térmico, respostas |
 | `src/valhallad.cpp`, `valhallad.rc`, `Android.bp` | Processo, socket, estado e auditoria em disco; entrada na ROM |
+| `include/valhalla/input_map.hpp` + `src/input_map.cpp` | Turbo e toque mapeado: só regras, sem aparelho |
+| `src/valhalla_input.cpp`, `valhalla-input.rc`, `Valhalla_Touch.idc` | Processo que segura o controle e cria o controle e a tela de toque virtuais |
 | `src/main.cpp` | CLI de simulação (JSON na saída) |
 | `tests/test_supervisor.cpp` | Testes C++ sem framework externo |
 | `tests/test_parity.py` | Compara C++ com `config/profiles.json` e `tools/profile_plan.py` |
