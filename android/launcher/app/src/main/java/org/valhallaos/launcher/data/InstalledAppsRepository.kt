@@ -35,9 +35,9 @@ class InstalledAppsRepository(private val context: Context) {
             }
     }
 
-    private companion object {
+    companion object {
         /** Apps that run or stream games but are not one. */
-        val PLAYERS: Set<String> =
+        internal val PLAYERS: Set<String> =
             RomSystems.all.flatMap { it.emulators }.flatMap { it.components }.map { it.substringBefore('/') }.toSet() + setOf(
                 "com.armsx2", "com.nanodata.armsx", "com.github.stenzek.duckstation", "info.cemu.cemu",
                 "dev.eden.eden_emulator.nightly", "org.ppsspp.ppsspp", "org.ppsspp.ppssppgold",

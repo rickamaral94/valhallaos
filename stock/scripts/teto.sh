@@ -1,5 +1,7 @@
 #!/system/bin/sh
-# Valhalla: cada modo define o TETO de velocidade; o piso fica no minimo do chip.
+# Valhalla: cada modo define o TETO de velocidade; o piso fica no minimo do chip,
+# menos o da GPU em Performance e Ultra: 475 MHz. Sem ele o kernel escolhe pouco
+# demais (Mario Odyssey: 348 MHz = 52 FPS, 401 = 56, 475 = 60). Parada, ela dorme.
 # No firmware da AYN e o contrario: o teto e igual em todos os modos, os pisos
 # sao altos (a RAM fica travada no maximo ate com a tela apagada) e o servico
 # dela regrava os pisos a cada ~8 s. Aqui esses controles sao cobertos por
@@ -13,21 +15,21 @@ RAM=devices/system/cpu/bus_dcvs/DDR/soc:qcom,memlat:ddr:gold/min_freq
 NOS="$CPU/policy0/scaling_min_freq $CPU/policy3/scaling_min_freq $CPU/policy7/scaling_min_freq $CPU/policy0/scaling_max_freq $CPU/policy3/scaling_max_freq $CPU/policy7/scaling_max_freq $GPU/min_pwrlevel $GPU/max_pwrlevel $RAM"
 nome() { echo "$1" | tr '/:,' '___'; }
 real() { for n in $NOS; do echo "$n=$(cat $S/$n)"; done; }
-# teto: cpu pequeno, medio, grande (kHz), nivel da GPU (2=550 4=401 MHz).
+# teto: cpu pequeno, medio, grande (kHz), nivel da GPU (2=550 4=401 MHz), piso dela.
 # Com a imagem do gpu692.py o nivel 0 e 692 MHz, so para o Ultra, e 680 e o 1;
 # no firmware original o nivel 0 e 680 e o Ultra fica igual ao Performance.
 teto() {
   P=0; case "$(cat $S/$GPU/freq_table_mhz)" in 6[89][1-9]" 680 "*|7[0-9][0-9]" 680 "*) P=1;; esac
   case $1 in
-    eco) set -- 1344000 1651200 1977600 4;;
-    balanceado) set -- 1785600 2323200 2726400 2;;
-    ultra) set -- 2016000 2803200 3187200 0;;
-    *) set -- 2016000 2803200 3187200 $P;;
+    eco) set -- 1344000 1651200 1977600 4 8;;
+    balanceado) set -- 1785600 2323200 2726400 2 8;;
+    ultra) set -- 2016000 2803200 3187200 0 $((P+2));;
+    *) set -- 2016000 2803200 3187200 $P $((P+2));;
   esac
   echo 307200 > $S/$CPU/policy0/scaling_min_freq; echo $1 > $S/$CPU/policy0/scaling_max_freq
   echo 499200 > $S/$CPU/policy3/scaling_min_freq; echo $2 > $S/$CPU/policy3/scaling_max_freq
   echo 595200 > $S/$CPU/policy7/scaling_min_freq; echo $3 > $S/$CPU/policy7/scaling_max_freq
-  echo $4 > $S/$GPU/max_pwrlevel; echo 8 > $S/$GPU/min_pwrlevel
+  echo $4 > $S/$GPU/max_pwrlevel; echo $5 > $S/$GPU/min_pwrlevel
   echo 547000 > $S/$RAM
 }
 qual() { # le o que o launcher ou o menu da AYN pediu
@@ -37,6 +39,11 @@ qual() { # le o que o launcher ou o menu da AYN pediu
     2) echo ultra;;
     *) echo performance;;
   esac
+}
+libera() { # "numero app app ...", do menu do jogo: encerra so o que esta parado no fundo
+  set -f; set -- $1; id=$1; shift
+  for a; do case $a in *[!A-Za-z0-9._]*) ;; *) pidof "$a" >/dev/null && am kill "$a" >/dev/null 2>&1;; esac; done
+  set +f; echo "$id" > $W/liberou; chmod 644 $W/liberou
 }
 desmonta() { # o que a AYN pediu por ultimo volta para o chip
   for n in $NOS; do
@@ -58,9 +65,10 @@ case "$1" in
     mkdir -p $S && mount -t sysfs sysfs $S || { echo "sem acesso ao sysfs"; exit 1; }
     for n in $NOS; do f=$W/$(nome $n); cat /sys/$n > $f; chmod 644 $f; mount --bind $f /sys/$n || { echo "nao cobriu $n"; desmonta; exit 1; }; done
     (
-      trap '' HUP; m=
+      trap '' HUP; m=; feito=$(settings get system valhalla_liberar)
       while [ ! -e $W/parar ]; do
         q=$(qual); [ "$q" = "$m" ] || { m=$q; teto $m; echo $m > $W/modo; chmod 644 $W/modo; }
+        l=$(settings get system valhalla_liberar); [ "$l" = "$feito" ] || { feito=$l; libera "$l"; }
         sleep 1
       done
       desmonta

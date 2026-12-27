@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,7 +44,9 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.valhallaos.launcher.model.HudMode
+import org.valhallaos.launcher.model.PowerProfile
 import org.valhallaos.launcher.supervisor.Meters
 import org.valhallaos.launcher.ui.Ice
 import org.valhallaos.launcher.ui.Meter
@@ -116,6 +119,9 @@ private class OverlayOwner : SavedStateRegistryOwner {
     }
 }
 
+/** The energy mode of the game on screen. [set] returns what to tell the person. */
+class GameModes(val now: () -> PowerProfile?, val set: suspend (PowerProfile) -> String)
+
 /** The panel's window content. It only measures while it is on screen. */
 class GamePanelView(
     context: Context,
@@ -123,6 +129,8 @@ class GamePanelView(
     hud: () -> HudMode,
     nextHud: () -> Unit,
     placeTouches: (() -> Unit)?,
+    freeMemory: (suspend () -> String)?,
+    modes: GameModes?,
     close: () -> Unit,
 ) {
     private val owner = OverlayOwner()
@@ -131,7 +139,7 @@ class GamePanelView(
         setViewTreeSavedStateRegistryOwner(owner)
         owner.start()
         setContent {
-            ValhallaLauncherTheme { GamePanel(read, hud(), nextHud, placeTouches, close) }
+            ValhallaLauncherTheme { GamePanel(read, hud(), nextHud, placeTouches, freeMemory, modes, close) }
         }
     }
 
@@ -144,6 +152,8 @@ internal fun GamePanel(
     hud: HudMode,
     nextHud: () -> Unit,
     placeTouches: (() -> Unit)?,
+    freeMemory: (suspend () -> String)?,
+    modes: GameModes?,
     close: () -> Unit,
 ) {
     var now by remember { mutableStateOf<GameReading?>(null) }
@@ -152,6 +162,21 @@ internal fun GamePanel(
         while (true) {
             now = read()
             delay(READ_MS)
+        }
+    }
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var told by remember { mutableStateOf<String?>(null) }
+    fun run(working: String, work: suspend () -> String) {
+        if (busy) return
+        busy = true
+        told = working
+        scope.launch {
+            try {
+                told = work()
+            } finally {
+                busy = false
+            }
         }
     }
     val meters = now?.meters
@@ -211,6 +236,9 @@ internal fun GamePanel(
                 color = Color.White, fontWeight = FontWeight.Bold,
             )
         }
+        modes?.let { ModeRow(it.now()) { mode -> run("Mudando para ${mode.label}…") { it.set(mode) } } }
+        freeMemory?.let { Action("Liberar memória") { run("Liberando…", it) } }
+        told?.let { Text(it, Modifier.fillMaxWidth(), color = Ice, fontSize = 13.sp, textAlign = TextAlign.Center) }
         val shown = when (hud) {
             HudMode.OFF -> "desligado"
             HudMode.SIMPLE -> "simples"
@@ -220,6 +248,27 @@ internal fun GamePanel(
         placeTouches?.let { Action("Posicionar toques", it) }
     }
 }
+
+@Composable
+private fun ModeRow(now: PowerProfile?, choose: (PowerProfile) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        PowerProfile.entries.forEach { mode ->
+            val on = mode == now
+            Text(
+                SHORT.getValue(mode),
+                Modifier.weight(1f).tap("Modo ${mode.label}") { choose(mode) }
+                    .background(if (on) Ice else Color(0x1FFFFFFF), RoundedCornerShape(12.dp)).padding(vertical = 11.dp),
+                color = if (on) Color(0xFF0A1220) else Color.White, fontSize = 12.sp, maxLines = 1,
+                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+private val SHORT = mapOf(
+    PowerProfile.ECO to "Eco", PowerProfile.BALANCED to "Balanc.",
+    PowerProfile.PERFORMANCE to "Perform.", PowerProfile.ULTRA to "Ultra",
+)
 
 @Composable
 private fun Action(label: String, action: () -> Unit) {

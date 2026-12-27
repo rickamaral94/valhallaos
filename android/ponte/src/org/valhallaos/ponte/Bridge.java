@@ -13,7 +13,8 @@ import android.provider.Settings;
 
 /**
  * Between the Valhalla launcher and AYN's firmware: a closed list of three
- * settings that AYN's own service obeys. Answers only apps signed with the same
+ * settings that AYN's own service obeys, and the list of idle apps that
+ * stock/scripts/teto.sh may end. Answers only apps signed with the same
  * key. No free key, path, command or root.
  */
 public class Bridge extends ContentProvider {
@@ -29,6 +30,10 @@ public class Bridge extends ContentProvider {
                 if (mode >= 0) Settings.System.putInt(settings, "performance_mode", mode);
                 if (fan >= 0) Settings.System.putInt(settings, "fan_mode", fan);
                 if (hz >= 0) rate(settings, hz);
+            } else if ("free".equals(method) && in != null) {
+                String apps = in.getString("apps", "");
+                if (!apps.matches("[0-9]+( [A-Za-z0-9._]+){0,200}")) throw new IllegalArgumentException("apps");
+                Settings.System.putString(settings, "valhalla_liberar", apps);
             } else if (!"get".equals(method)) {
                 throw new IllegalArgumentException(method);
             }

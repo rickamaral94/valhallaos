@@ -39,8 +39,12 @@ import kotlinx.coroutines.launch
 import org.valhallaos.launcher.R
 import org.valhallaos.launcher.model.GameTuning
 import org.valhallaos.launcher.model.HudMode
+import org.valhallaos.launcher.model.PowerChoice
+import org.valhallaos.launcher.model.PowerProfile
 import org.valhallaos.launcher.supervisor.ConsoleTools
+import org.valhallaos.launcher.supervisor.Power
 import org.valhallaos.launcher.supervisor.consoleToolsFor
+import org.valhallaos.launcher.supervisor.supervisorFor
 import kotlin.math.abs
 
 /**
@@ -52,6 +56,7 @@ class GameSessionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val tools: ConsoleTools by lazy { consoleToolsFor(this) }
     private val prefs by lazy { GamePrefs.of(this) }
+    private val power by lazy { Power(supervisorFor(applicationContext)) }
     private val displays by lazy { getSystemService(DisplayManager::class.java) }
 
     private var gameId = ""
@@ -197,6 +202,7 @@ class GameSessionService : Service() {
         if (panel != null || editor != null) return
         handle?.let { windows?.removeView(it) }
         handle = null
+        scope.launch { power.refresh() }
         val place = window(LayoutParams.MATCH_PARENT, LayoutParams.FLAG_NOT_FOCUSABLE)
         place.width = (320 * resources.displayMetrics.density).toInt()
         place.gravity = Gravity.END or Gravity.TOP
@@ -206,8 +212,16 @@ class GameSessionService : Service() {
             hud = { prefs.tuning(gameId).hud },
             nextHud = ::nextHud,
             placeTouches = if (tools.available) ::openEditor else null,
+            freeMemory = if (power.isVendor) ({ freeMemory(this) }) else null,
+            modes = if (power.isSimulated) null else GameModes({ power.state?.active?.mode }, ::setMode),
             close = ::closePanel,
         ).also { windows?.addView(it.view, place) }
+    }
+
+    /** Only for this game: back in the launcher the console's own mode returns. */
+    private suspend fun setMode(mode: PowerProfile): String {
+        val hz = mode.refreshOrDefault((power.state?.global ?: PowerChoice(mode, mode.defaultRefreshHz)).refreshHz)
+        return power.startGame(gameId, PowerChoice(mode, hz)) ?: "${mode.label} até sair do jogo."
     }
 
     private fun closePanel() {
