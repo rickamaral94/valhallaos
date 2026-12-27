@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""EXPERIMENTO: em que ponto entre 692 e 719 MHz a GPU do Odin 2 Portal desaba?
+"""EXPERIMENTO FEITO (27/12/2026: 700, 706 e 719 desabam; 692 funciona): em que ponto entre 692 e 719 MHz a GPU do Odin 2 Portal desaba?
 
   gpu-fronteira.py vendor_boot-original.img vendor_boot-fronteira.img
 
