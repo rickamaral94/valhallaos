@@ -56,6 +56,10 @@ class GamepadRouter {
     var onPanel: () -> Unit = {}
     var onSearch: () -> Unit = {}
 
+    /** Leaves touch mode, where nothing is selected; true if it was in it. */
+    var onWake: () -> Boolean = { false }
+    private var swallowed = false
+
     /** The Home button arrives as an Intent, not as a key. */
     var onHome: () -> Unit = {}
 
@@ -73,6 +77,12 @@ class GamepadRouter {
             }
             return event.keyCode != KeyEvent.KEYCODE_VOLUME_UP && event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN
         }
+        val a = event.keyCode == KeyEvent.KEYCODE_BUTTON_A
+        if (firstDown && (a || event.keyCode == KeyEvent.KEYCODE_BUTTON_L1 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R1)) {
+            // After touch, the first A only shows what is selected.
+            swallowed = onWake() && a
+        }
+        if (a && swallowed) return true
         when (event.keyCode) {
             KeyEvent.KEYCODE_BUTTON_L1 -> if (firstDown) onPreviousSection()
             KeyEvent.KEYCODE_BUTTON_R1 -> if (firstDown) onNextSection()

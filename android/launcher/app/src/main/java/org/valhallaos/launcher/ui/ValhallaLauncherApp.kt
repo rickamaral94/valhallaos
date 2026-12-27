@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.selected
@@ -129,6 +130,7 @@ fun ValhallaLauncherApp(
     var message by remember { mutableStateOf<String?>(null) }
     var replacing by remember { mutableStateOf<String?>(null) } // asked before closing the open game
     var homePresses by remember { mutableIntStateOf(0) }
+    var wakes by remember { mutableIntStateOf(0) }
     val detail = detailId?.let(library::find)
 
     LaunchedEffect(message) {
@@ -318,14 +320,25 @@ fun ValhallaLauncherApp(
 
     // Each page change removes the focused card: without this the controller
     // would have nothing selected.
-    LaunchedEffect(section, detail?.id, query != null, library.loaded, library.games.isEmpty(), homePresses) {
+    LaunchedEffect(section, detail?.id, query != null, library.loaded, library.games.isEmpty(), homePresses, wakes) {
         focusPage()
     }
 
     // From touch back to the controller. Never steal a focus the D-pad press
     // itself has just placed.
     var hasFocus by remember { mutableStateOf(false) }
-    val inputMode = LocalInputModeManager.current.inputMode
+    val inputModes = LocalInputModeManager.current
+    val inputMode = inputModes.inputMode
+    SideEffect {
+        gamepad.onWake = {
+            val touching = inputModes.inputMode == InputMode.Touch
+            if (touching) {
+                inputModes.requestInputMode(InputMode.Keyboard)
+                wakes++
+            }
+            touching
+        }
+    }
     LaunchedEffect(inputMode) { if (!hasFocus) focusPage() }
 
     // Live numbers, only while someone is looking at them.
@@ -574,17 +587,21 @@ private fun DeviceStatus() {
         fun tick() {
             clock = DateFormat.getTimeFormat(context).format(Date())
         }
+        fun read(intent: Intent) {
+            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+            charging = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+            battery = if (level < 0) null else level * 100 / scale
+        }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, intent: Intent) {
                 tick()
-                if (intent.action != Intent.ACTION_BATTERY_CHANGED) return
-                val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-                val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
-                charging = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
-                battery = if (level < 0) null else level * 100 / scale
+                if (intent.action == Intent.ACTION_BATTERY_CHANGED) read(intent)
             }
         }
         tick()
+        // The last known level, now: the first broadcast can take minutes.
+        context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let(::read)
         val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED).apply {
             addAction(Intent.ACTION_TIME_TICK)
             addAction(Intent.ACTION_TIME_CHANGED)
