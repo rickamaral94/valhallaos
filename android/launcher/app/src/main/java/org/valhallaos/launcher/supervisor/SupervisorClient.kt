@@ -9,6 +9,9 @@ interface SupervisorClient {
     /** AYN's original firmware, through the Ponte: its modes, not our ceilings. */
     val isVendor: Boolean get() = false
 
+    /** On AYN's firmware, whether stock/scripts/teto.sh is giving each mode its own ceiling. */
+    val hasCeilings: Boolean get() = !isVendor
+
     /** Reads without applying anything. */
     suspend fun observe(): SupervisorResult = request(SupervisorRequest.Status)
 

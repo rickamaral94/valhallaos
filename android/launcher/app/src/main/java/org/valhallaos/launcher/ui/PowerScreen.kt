@@ -75,6 +75,7 @@ fun PowerScreen(
             choice = state?.global ?: PowerChoice(PowerProfile.BALANCED, PowerProfile.BALANCED.defaultRefreshHz),
             modes = if (power.isVendor) PowerProfile.entries else PowerProfile.entries - PowerProfile.ULTRA,
             vendor = power.isVendor,
+            ceilings = power.hasCeilings,
             onChoice = onChoice,
             pageFocus = pageFocus,
         )
@@ -170,6 +171,7 @@ fun PowerPicker(
     onChoice: (PowerChoice) -> Unit,
     pageFocus: FocusRequester? = null,
     vendor: Boolean = false,
+    ceilings: Boolean = true,
 ) {
     val rates = screenRates()
     fun offered(mode: PowerProfile) =
@@ -206,8 +208,8 @@ fun PowerPicker(
                 )
                 Text(if (vendor) mode.vendorDescription else mode.description, color = ValhallaColors.Muted, fontSize = 13.sp, lineHeight = 17.sp)
                 Spacer(Modifier.weight(1f).heightIn(min = 6.dp))
-                if (!vendor) Meter("CPU", mode.cpuPrimeMaxKhz / 1000, PowerProfile.ULTRA.cpuPrimeMaxKhz / 1000, colorOf(mode))
-                if (!vendor) Meter("GPU", mode.gpuMaxMhz, PowerProfile.ULTRA.gpuMaxMhz, colorOf(mode))
+                if (ceilings) Meter("CPU", mode.cpuPrimeMaxKhz / 1000, PowerProfile.ULTRA.cpuPrimeMaxKhz / 1000, colorOf(mode))
+                if (ceilings) Meter("GPU", if (vendor) minOf(mode.gpuMaxMhz, 680) else mode.gpuMaxMhz, if (vendor) 680 else PowerProfile.ULTRA.gpuMaxMhz, colorOf(mode))
             }
         }
     }

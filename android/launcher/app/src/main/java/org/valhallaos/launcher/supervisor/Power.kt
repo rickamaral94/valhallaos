@@ -13,6 +13,7 @@ class Power(private val client: SupervisorClient) {
     private val lock = Mutex()
     val isSimulated = client.isSimulated
     val isVendor = client.isVendor
+    val hasCeilings get() = client.hasCeilings
 
     /** Last state confirmed by the daemon. Null: it has not answered. */
     var state by mutableStateOf<SupervisorState?>(null)

@@ -55,10 +55,10 @@ enum class VendorFan(val value: Int, val label: String) {
 /** What each mode really does on AYN's firmware, where no ceiling is ours to set. */
 val PowerProfile.vendorDescription: String
     get() = when (this) {
-        PowerProfile.ECO -> "Modo Normal da AYN, ventoinha silenciosa e 60 Hz"
-        PowerProfile.BALANCED -> "Modo Normal da AYN, ventoinha inteligente"
-        PowerProfile.PERFORMANCE -> "Modo Performance da AYN: CPU e GPU não descem tanto"
-        PowerProfile.ULTRA -> "High Performance da AYN: CPU sempre no topo, ventoinha esporte. Gasta e esquenta mais"
+        PowerProfile.ECO -> "Para jogos leves: ventoinha silenciosa e 60 Hz"
+        PowerProfile.BALANCED -> "Para o dia a dia: ventoinha inteligente"
+        PowerProfile.PERFORMANCE -> "Para jogos pesados: toda a velocidade do chip, quando precisar"
+        PowerProfile.ULTRA -> "Como o Performance, com a ventoinha no Esporte"
     }
 
 /** A mode and a screen refresh rate, for the console or for one game. */

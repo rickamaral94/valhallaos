@@ -31,6 +31,7 @@ data class AynSettings(val mode: Int, val fan: Int, val hz: Int) {
  * only truth, so what the person changes in AYN's menu shows up here too.
  *
  * @param exchange writes when given something, and always reads back.
+ * @param ceiling the mode whose ceilings teto.sh has set, null when it is not running.
  * @param gpuFloor kgsl's min_pwrlevel, the kernel's proof that a mode took effect.
  */
 class AynSupervisorClient(
@@ -38,10 +39,12 @@ class AynSupervisorClient(
     private val prefs: SharedPreferences,
     private val gpuFloor: () -> Int?,
     private val meters: () -> Meters?,
+    private val ceiling: () -> String? = { null },
 ) : SupervisorClient {
 
     override val isSimulated = false
     override val isVendor = true
+    override val hasCeilings get() = ceiling() != null
 
     override suspend fun observe() = request(SupervisorRequest.Status)
 
@@ -97,6 +100,7 @@ class AynSupervisorClient(
             val floor = gpuFloor()
             when {
                 floor != null && floor != FLOORS[got.mode] -> settled = 0
+                !ceilingFollows(got) -> settled = 0
                 got == wanted -> if (++settled == SETTLED) break
                 got.mode == wanted.mode -> {
                     settled = 0
@@ -116,6 +120,7 @@ class AynSupervisorClient(
             now != wanted -> "o Android não guardou o pedido."
             floor == null -> "o kernel não informa o modo da GPU."
             floor != FLOORS[now.mode] -> "o serviço da AYN ainda não aplicou o modo."
+            !ceilingFollows(now) -> "o teto de velocidade ainda não mudou."
             else -> ""
         }
         val m = meters()
@@ -134,12 +139,22 @@ class AynSupervisorClient(
         )
     }
 
+    /** True as well when teto.sh is not running: then there is no ceiling to follow. */
+    private fun ceilingFollows(now: AynSettings): Boolean {
+        val set = ceiling() ?: return true
+        return set == when (choiceFor(now).mode) {
+            PowerProfile.ECO -> "eco"
+            PowerProfile.BALANCED -> "balanceado"
+            else -> "performance"
+        }
+    }
+
     private fun before() = AynSettings.parse(prefs.getString(BEFORE, null))
 
     companion object {
         private const val BEFORE = "before"
         private const val DURING = "during"
-        private const val WAITS = 20
+        private const val WAITS = 35
         private const val SETTLED = 5
         private const val WAIT_MS = 100L
         private const val CPU_MAX_MHZ = 3_187
@@ -171,6 +186,7 @@ class AynSupervisorClient(
             val bridge = Uri.parse("content://org.valhallaos.ponte")
             context.packageManager.resolveContentProvider("org.valhallaos.ponte", 0) ?: return null
             val floor = File("/sys/class/kgsl/kgsl-3d0/min_pwrlevel")
+            val ceiling = File("/dev/valhalla/modo")
             return AynSupervisorClient(
                 exchange = { wanted ->
                     val out = try {
@@ -186,6 +202,7 @@ class AynSupervisorClient(
                 prefs = context.getSharedPreferences("ayn", Context.MODE_PRIVATE),
                 gpuFloor = { runCatching { floor.readText().trim().toInt() }.getOrNull() },
                 meters = DeviceMeters()::read,
+                ceiling = { runCatching { ceiling.readText().trim() }.getOrNull() },
             )
         }
     }
