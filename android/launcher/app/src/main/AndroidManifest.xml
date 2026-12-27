@@ -17,6 +17,8 @@
     <!-- Granted by adb; only to know that an emulator has ended (Library.forgetDeadGame). -->
     <uses-permission android:name="android.permission.DUMP" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <!-- Only for the lock screen, right after the device starts (lock/BootLock). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -70,12 +72,23 @@
         <activity
             android:name=".lock.LockActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:directBootAware="true"
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleInstance"
             android:screenOrientation="sensorLandscape"
             android:showWhenLocked="true"
             android:taskAffinity="org.valhallaos.launcher.lock" />
+
+        <!-- Before the first PIN, while the rest of the launcher cannot run yet. -->
+        <receiver
+            android:name=".lock.BootLock"
+            android:directBootAware="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".game.GameSessionService"

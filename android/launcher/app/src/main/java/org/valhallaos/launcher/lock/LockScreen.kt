@@ -6,6 +6,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.os.UserManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 
@@ -13,9 +15,19 @@ import androidx.core.content.edit
  * Valhalla's own screen in front of Android's lock. It only covers the lock:
  * the PIN is still asked, checked and kept by Android, and this app never sees
  * it. If the launcher is not running, Android's lock screen shows as always.
+ *
+ * It also runs before the first PIN after a restart, when the app's normal
+ * storage is still encrypted: only device-protected storage is read here.
  */
 object LockScreen {
-    private fun prefs(context: Context) = context.getSharedPreferences("lock", Context.MODE_PRIVATE)
+    private fun prefs(context: Context): SharedPreferences {
+        val open = context.createDeviceProtectedStorageContext()
+        if (unlockedOnce(context)) open.moveSharedPreferencesFrom(context, "lock") // where 0.14.0 kept it
+        return open.getSharedPreferences("lock", Context.MODE_PRIVATE)
+    }
+
+    /** False from a restart until the first PIN. */
+    fun unlockedOnce(context: Context) = context.getSystemService(UserManager::class.java)?.isUserUnlocked != false
 
     fun enabled(context: Context) = prefs(context).getBoolean("on", true)
 
@@ -24,20 +36,29 @@ object LockScreen {
     /** Placed when the screen turns off, so it is what lights up first. */
     fun watch(app: Application) {
         val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                val keyguard = context.getSystemService(KeyguardManager::class.java) ?: return
-                if (!enabled(context) || !keyguard.isDeviceSecure) return
-                val screen = Intent(context, LockActivity::class.java).addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_NO_USER_ACTION,
-                )
-                try {
-                    context.startActivity(screen)
-                } catch (e: RuntimeException) {
-                    // Android's own lock screen is still there.
-                }
-            }
+            override fun onReceive(context: Context, intent: Intent) = show(context)
         }
         ContextCompat.registerReceiver(app, receiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_EXPORTED)
+    }
+
+    fun show(context: Context) {
+        val keyguard = context.getSystemService(KeyguardManager::class.java) ?: return
+        if (!enabled(context) || !keyguard.isDeviceSecure) return
+        val screen = Intent(context, LockActivity::class.java).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_NO_USER_ACTION,
+        )
+        try {
+            context.startActivity(screen)
+        } catch (e: RuntimeException) {
+            // Android's own lock screen is still there.
+        }
+    }
+}
+
+/** The device has just started and nobody has typed the PIN yet. */
+class BootLock : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_LOCKED_BOOT_COMPLETED && !LockScreen.unlockedOnce(context)) LockScreen.show(context)
     }
 }
 

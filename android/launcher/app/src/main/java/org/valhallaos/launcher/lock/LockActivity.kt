@@ -50,7 +50,7 @@ class LockActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
         enableEdgeToEdge()
-        val open = getSharedPreferences("library", Context.MODE_PRIVATE)
+        val open = if (!LockScreen.unlockedOnce(this)) null else getSharedPreferences("library", Context.MODE_PRIVATE)
             .run { getString("launchedTitle", null).takeIf { contains("launched") } }
         setContent {
             ValhallaLauncherTheme { LockPage(open, onUnlock = ::unlock) }
@@ -66,7 +66,8 @@ class LockActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) return
-        if (!keyguard.isKeyguardLocked) return leave()
+        // Just after a restart the lock may take a moment to exist: stay.
+        if (!keyguard.isKeyguardLocked && LockScreen.unlockedOnce(this)) return leave()
         WindowCompat.getInsetsController(window, window.decorView).run {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.systemBars())
