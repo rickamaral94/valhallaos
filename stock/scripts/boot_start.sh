@@ -1,6 +1,19 @@
 #!/system/bin/sh
-# Valhalla: o pservice da AYN roda /data/boot_start.sh ao ligar, se existir.
-# Com a tabela do Ultra instalada, segura a GPU em 680 MHz ate alguem pedir
-# 719. Sem ela, nao muda nada.
-G=/sys/class/kgsl/kgsl-3d0
-grep -qw 719 $G/freq_table_mhz && echo 680 > $G/max_clock_mhz
+# Valhalla: o pservice da AYN roda "sh /data/boot_start.sh &" ao ligar.
+# Espera o Android e liga o teto (teto.sh) para os modos do launcher valerem.
+# Desligar sem root, pelo PC:  adb shell settings put global valhalla_teto 0
+# Trava: apos 3 partidas seguidas com menos de 3 min no ar, nao liga mais
+# (zera sozinho numa partida que passe de 3 min).
+umask 077
+D=/data/valhalla; L=$D/boot.log; N=$D/partidas
+n=$(cat $N 2>/dev/null); n=$((${n:-0}+1)); echo $n > $N
+i=0; while [ "$(getprop sys.boot_completed)" != 1 ]; do
+  i=$((i+1)); [ $i -gt 90 ] && { echo "Android nao terminou de ligar" > $L; exit; }; sleep 2
+done
+sleep 5
+if [ $n -gt 3 ]; then r="NAO ligou: $n partidas curtas seguidas"
+elif [ "$(settings get global valhalla_teto)" = 0 ]; then r="NAO ligou: desligado em settings"
+else sh $D/teto.sh liga > $D/saida 2>&1; r=$(cat $D/saida) # com $(...) direto o teto segura o pipe e isto trava
+fi
+echo "$(date '+%d/%m %H:%M:%S') partida $n: $r" > $L
+sleep 180; echo 0 > $N
