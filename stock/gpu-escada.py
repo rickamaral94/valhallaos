@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""EXPERIMENTO, só no PC: por que o Odin 2 Portal desaba em 719 MHz?
+"""EXPERIMENTO ENCERRADO: por que o Odin 2 Portal desaba em 719 MHz?
+
+Testado em 27/12/2026: 719 na tensão 256 desaba igual (1 FPS); 692 na 224 funciona,
+mas rende só 0,3 FPS em 49. O original foi regravado. Fica só como registro.
 
   gpu-escada.py vendor_boot-original.img vendor_boot-escada.img
 
