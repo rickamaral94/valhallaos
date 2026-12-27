@@ -6,6 +6,7 @@
 # arquivos comuns: a AYN continua escrevendo neles, sem efeito no chip.
 #   teto.sh liga | desliga | estado        (como root; nada sobrevive a reiniciar)
 # Nao toca nos limites de calor (cooling devices, thermal_pwrlevel, trips).
+umask 022 # o servico da AYN chama com 077 e o launcher precisa ler o modo
 W=/dev/valhalla; S=$W/sys
 CPU=devices/system/cpu/cpufreq; GPU=class/kgsl/kgsl-3d0
 RAM=devices/system/cpu/bus_dcvs/DDR/soc:qcom,memlat:ddr:gold/min_freq

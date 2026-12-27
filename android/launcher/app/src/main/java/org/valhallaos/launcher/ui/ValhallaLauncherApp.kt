@@ -193,6 +193,7 @@ fun ValhallaLauncherApp(
 
     fun play(item: LibraryItem, card: String, restart: Boolean = false, editTouches: Boolean = false) {
         returnTo = card
+        library.forgetDeadGame()
         val choice = library.power(item)
         val losing = closedBy(item) ?: item.takeIf { restart }
         when {

@@ -14,6 +14,8 @@
       narrowly through <queries> below (Android 11+), which is all a home
       screen needs to list/launch other apps.
     -->
+    <!-- Granted by adb; only to know that an emulator has ended (Library.forgetDeadGame). -->
+    <uses-permission android:name="android.permission.DUMP" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />

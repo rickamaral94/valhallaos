@@ -1,5 +1,6 @@
 package org.valhallaos.launcher.data
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -290,7 +291,8 @@ class Library(private val context: Context) {
     fun markOpened(item: LibraryItem, packageName: String) {
         launched = OpenGame(item.id, packageName)
         openGame = null
-        prefs.edit().putString("launched", "${bootCount()}\n$packageName\n${item.id}").apply()
+        prefs.edit().putString("launched", "${bootCount()}\n$packageName\n${item.id}")
+            .putLong("launchedAt", System.currentTimeMillis()).apply()
     }
 
     /** Home was pressed: whatever was opened last is still there. */
@@ -304,6 +306,29 @@ class Library(private val context: Context) {
         if (launched != null) openGame = null
         launched = null
         if (openGame == null) prefs.edit().remove("launched").apply()
+        forgetDeadGame()
+    }
+
+    /**
+     * An app that was closed, updated or killed no longer holds the game: going
+     * back to it would only show the emulator's own list. Android tells when an
+     * app last ended to whoever holds DUMP (granted once, by adb); without it
+     * the game is taken as still open, as before.
+     */
+    fun forgetDeadGame() {
+        val open = openGame ?: return
+        val since = prefs.getLong("launchedAt", 0L).takeIf { it > 0 } ?: return
+        val ended = try {
+            context.getSystemService(ActivityManager::class.java)
+                .getHistoricalProcessExitReasons(open.packageName, 0, MAX_EXITS)
+                .any { it.processName == open.packageName && it.timestamp > since }
+        } catch (e: SecurityException) {
+            false
+        }
+        if (ended) {
+            openGame = null
+            prefs.edit().remove("launched").remove("launchedAt").apply()
+        }
     }
 
     private fun readLaunched(): OpenGame? {
@@ -377,6 +402,7 @@ class Library(private val context: Context) {
 
     private companion object {
         const val MAX_RECENT = 10
+        const val MAX_EXITS = 8
         const val AT_ONCE = 4
         const val RETRY_MS = 14L * 24 * 60 * 60 * 1000
     }
