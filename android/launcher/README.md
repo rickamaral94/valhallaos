@@ -33,7 +33,7 @@ de energia são aplicados pelo serviço `valhallad`; em qualquer outra são pré
   jogo, num serviço que só existe enquanto um jogo que os usa está aberto. O menu
   abre por toque na borda direita e nunca toma o foco, senão o jogo pausaria; por
   isso o R3 não o abre. Fora da ROM os números vêm direto do kernel, só leitura
-  (`DeviceMeters`). Testado no Odin na 0.10.1, sobre a tela inicial do BOTW.
+  (`DeviceMeters`). Testado no Odin na 0.10.1, sobre o BOTW: o controle segue no jogo e o FPS não mudou.
 - Visual (`ui/Cover.kt`, `ui/GamepadFocus.kt`, `ui/theme`): o fundo toma a cor do
   jogo selecionado, a partir de uma miniatura de 32 px já borrada, sem desfoque
   por quadro. Jogo sem capa ganha arte abstrata própria, desenhada pelo título.
