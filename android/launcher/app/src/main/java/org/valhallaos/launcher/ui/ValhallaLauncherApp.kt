@@ -291,6 +291,18 @@ fun ValhallaLauncherApp(
         message = "Este aparelho não tem essa tela de configuração."
     }
 
+    /** AYN's own page on its stock firmware, Android's display page elsewhere. */
+    fun openVendorSettings() = try {
+        context.startActivity(
+            Intent().setClassName("com.odin.settings", "com.ro.settings.activity.MainSettingsActivity")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    } catch (e: ActivityNotFoundException) {
+        openSettings(Intent(Settings.ACTION_DISPLAY_SETTINGS))
+    } catch (e: SecurityException) {
+        openSettings(Intent(Settings.ACTION_DISPLAY_SETTINGS))
+    }
+
     // Lazy grids create their cards during layout, a frame or more later;
     // requestFocus() throws until the card exists.
     suspend fun focusPage() {
@@ -391,6 +403,7 @@ fun ValhallaLauncherApp(
                             power, pageFocus,
                             onChoice = { choice -> scope.launch { message = power.setGlobal(choice) } },
                             onFanCurve = { curve -> scope.launch { message = power.setFanCurve(curve) } },
+                            onVendorSettings = ::openVendorSettings,
                         )
                         else -> SettingsScreen(
                             library, launcher, pageFocus,

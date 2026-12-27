@@ -140,7 +140,7 @@ class GalleryTest {
         press(KeyEvent.KEYCODE_BUTTON_X)
         frame("10-opcoes-app")
         press(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_R1)
-        assertFocused("✓ Balanceado")
+        assertFocused("Abrir ajustes do aparelho")
         frame("11-energia")
         press(KeyEvent.KEYCODE_BUTTON_R1)
         assertFocused("Adicionar pasta")

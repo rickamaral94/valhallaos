@@ -78,7 +78,7 @@ class FakeDevice(private val withGames: Boolean = true) : ExternalResource() {
         ).map { "primary:ROMs/$it" }
         install("com.android.settings", "Configurações")
         install("org.mozilla.firefox", "Firefox")
-        install("xyz.aethersx2.android", "NetherSX2", "xyz.aethersx2.android.EmulationActivity")
+        install("xyz.aethersx2.android", "NetherSX2", "xyz.aethersx2.android.EmulationActivity", game = true)
         install("com.retroarch.aarch64", "RetroArch", "com.retroarch.browser.retroactivity.RetroActivityFuture")
         if (withGames) install("com.exemplo.corrida", "Ágil Corrida", game = true)
     }

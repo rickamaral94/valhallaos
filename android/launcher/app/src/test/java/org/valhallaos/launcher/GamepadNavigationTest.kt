@@ -138,7 +138,7 @@ class GamepadNavigationTest {
         press(KeyEvent.KEYCODE_BUTTON_R1)
         assertFocused("Configurações")
         press(KeyEvent.KEYCODE_BUTTON_R1)
-        assertFocused("✓ Balanceado")
+        assertFocused("Abrir ajustes do aparelho")
         press(KeyEvent.KEYCODE_BUTTON_R1)
         assertFocused("Adicionar pasta")
         repeat(3) { press(KeyEvent.KEYCODE_BUTTON_L1) }
@@ -190,7 +190,7 @@ class GamepadNavigationTest {
         press(KeyEvent.KEYCODE_BUTTON_R1)
         assertFocused("Configurações")
         press(KeyEvent.KEYCODE_BUTTON_R1)
-        assertFocused("✓ Balanceado")
+        assertFocused("Abrir ajustes do aparelho")
         press(KeyEvent.KEYCODE_BUTTON_R1)
         assertFocused("Adicionar pasta")
         press(KeyEvent.KEYCODE_BUTTON_X) // nothing here has options

@@ -24,11 +24,24 @@ class InstalledAppsRepository(private val context: Context) {
                 LibraryItem(
                     id = "app:${app.packageName}",
                     title = it.loadLabel(packageManager).toString(),
-                    isGame = app.category == ApplicationInfo.CATEGORY_GAME ||
-                        app.flags and ApplicationInfo.FLAG_IS_GAME != 0 ||
-                        app.packageName in KnownPresets.byPackage,
+                    // Emulators call themselves games; the user can still move them.
+                    isGame = app.packageName !in PLAYERS && (
+                        app.category == ApplicationInfo.CATEGORY_GAME ||
+                            app.flags and ApplicationInfo.FLAG_IS_GAME != 0 ||
+                            app.packageName in KnownPresets.byPackage
+                        ),
                     packageName = app.packageName,
                 )
             }
+    }
+
+    private companion object {
+        /** Apps that run or stream games but are not one. */
+        val PLAYERS: Set<String> =
+            RomSystems.all.flatMap { it.emulators }.flatMap { it.components }.map { it.substringBefore('/') }.toSet() + setOf(
+                "com.armsx2", "com.nanodata.armsx", "com.github.stenzek.duckstation", "info.cemu.cemu",
+                "dev.eden.eden_emulator.nightly", "org.ppsspp.ppsspp", "org.ppsspp.ppssppgold",
+                "com.xiaoji.egggame", "com.limelight", "psplay.grill.com", "com.scee.psxandroid",
+            )
     }
 }

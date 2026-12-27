@@ -45,6 +45,7 @@ fun PowerScreen(
     pageFocus: FocusRequester,
     onChoice: (PowerChoice) -> Unit,
     onFanCurve: (String) -> Unit,
+    onVendorSettings: () -> Unit,
 ) {
     val state = power.state
     Column(
@@ -53,8 +54,18 @@ fun PowerScreen(
     ) {
         Text("Energia do console", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = ValhallaColors.OnSurface)
         when {
-            power.isSimulated ->
-                Text("Prévia: os modos só mudam o aparelho na ROM Valhalla.", color = ValhallaColors.Accent)
+            power.isSimulated -> {
+                // Nothing here would take effect, so nothing here can be chosen.
+                val hz = LocalView.current.display?.refreshRate?.roundToInt()
+                Text(
+                    "Neste sistema quem controla CPU, GPU e ventoinha é o próprio aparelho. " +
+                        "Os modos do Valhalla ainda não funcionam aqui.",
+                    color = ValhallaColors.OnSurface,
+                )
+                if (hz != null) Text("Tela agora: $hz Hz", color = ValhallaColors.Muted)
+                PadButton("Abrir ajustes do aparelho", onVendorSettings, Modifier.focusRequester(pageFocus), play = true)
+                return@Column
+            }
             state == null -> Text(power.problem ?: "Consultando o sistema…", color = ValhallaColors.Warning)
             else -> NowRunning(state)
         }
