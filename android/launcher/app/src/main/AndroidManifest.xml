@@ -33,6 +33,7 @@
     </queries>
 
     <application
+        android:name=".lock.ValhallaApplication"
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
@@ -64,6 +65,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Drawn over Android's lock, which still asks for the PIN (lock/LockScreen.kt). -->
+        <activity
+            android:name=".lock.LockActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:screenOrientation="sensorLandscape"
+            android:showWhenLocked="true"
+            android:taskAffinity="org.valhallaos.launcher.lock" />
 
         <service
             android:name=".game.GameSessionService"

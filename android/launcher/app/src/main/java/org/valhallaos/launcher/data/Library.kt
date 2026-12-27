@@ -292,6 +292,7 @@ class Library(private val context: Context) {
         launched = OpenGame(item.id, packageName)
         openGame = null
         prefs.edit().putString("launched", "${bootCount()}\n$packageName\n${item.id}")
+            .putString("launchedTitle", item.title)
             .putLong("launchedAt", System.currentTimeMillis()).apply()
     }
 

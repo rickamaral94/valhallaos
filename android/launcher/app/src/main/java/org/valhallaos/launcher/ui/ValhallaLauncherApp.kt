@@ -78,6 +78,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.coroutineScope
 import androidx.lifecycle.repeatOnLifecycle
 import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.valhallaos.launcher.data.GameLauncher
@@ -583,14 +584,48 @@ private fun Key(name: String, color: Color = ValhallaColors.OnSurface) {
 
 /** Real battery and clock, updated by the system's own broadcasts. */
 @Composable
-private fun DeviceStatus() {
+private fun DeviceStatus() = DeviceStatus { level, charging, now ->
+    if (level != null) {
+        Text("$level%", color = ValhallaColors.OnSurface, fontSize = 14.sp, modifier = Modifier.padding(start = 18.dp, end = 6.dp))
+        BatteryIcon(level, charging)
+    }
+    Text(
+        DateFormat.getTimeFormat(LocalContext.current).format(now),
+        color = ValhallaColors.OnSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 18.dp),
+    )
+}
+
+/** The same, large, for the lock screen. */
+@Composable
+internal fun LockClock() = DeviceStatus { level, charging, now ->
+    val context = LocalContext.current
+    Text(
+        DateFormat.getTimeFormat(context).format(now),
+        color = Color.White, fontSize = 92.sp, lineHeight = 96.sp, fontWeight = FontWeight.Bold,
+    )
+    Text(
+        DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), now).toString()
+            .replaceFirstChar { it.uppercase() },
+        color = ValhallaColors.OnSurface, fontSize = 20.sp, lineHeight = 26.sp,
+    )
+    if (level != null) {
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BatteryIcon(level, charging)
+            Text("$level%" + if (charging) " · carregando" else "", color = ValhallaColors.Muted, fontSize = 15.sp)
+        }
+    }
+}
+
+@Composable
+private fun DeviceStatus(content: @Composable (level: Int?, charging: Boolean, now: Date) -> Unit) {
     val context = LocalContext.current
     var battery by remember { mutableStateOf<Int?>(null) }
     var charging by remember { mutableStateOf(false) }
-    var clock by remember { mutableStateOf("") }
+    var now by remember { mutableStateOf(Date()) }
     DisposableEffect(context) {
         fun tick() {
-            clock = DateFormat.getTimeFormat(context).format(Date())
+            now = Date()
         }
         fun read(intent: Intent) {
             val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
@@ -615,14 +650,7 @@ private fun DeviceStatus() {
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         onDispose { context.unregisterReceiver(receiver) }
     }
-    battery?.let { level ->
-        Text("$level%", color = ValhallaColors.OnSurface, fontSize = 14.sp, modifier = Modifier.padding(start = 18.dp, end = 6.dp))
-        BatteryIcon(level, charging)
-    }
-    Text(
-        clock, color = ValhallaColors.OnSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(start = 18.dp),
-    )
+    content(battery, charging, now)
 }
 
 @Composable
@@ -661,7 +689,7 @@ private fun FooterHints(confirm: String, hasOptions: Boolean, openPanel: () -> U
 }
 
 @Composable
-private fun Hint(button: String, color: Color, action: String) {
+internal fun Hint(button: String, color: Color, action: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Key(button, color)
         Text(action, color = ValhallaColors.OnSurface, fontSize = 13.sp)

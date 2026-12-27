@@ -1,5 +1,6 @@
 package org.valhallaos.launcher.ui
 
+import org.valhallaos.launcher.lock.LockScreen
 import android.Manifest
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
@@ -621,13 +622,18 @@ fun SettingsScreen(
                 Group("06", "Menu no jogo", "Uma barrinha na borda direita abre FPS, temperatura e bateria sem sair do jogo. Toque nela ou puxe.") {
                     PadButton("Menu lateral no jogo: " + if (tools.sideMenu) "ligado" else "desligado", tools::toggleSideMenu, compact = true)
                 }
+                Group("07", "Tela de bloqueio", "A tela do Valhalla aparece antes; a senha continua sendo a do Android.") {
+                    val lockContext = LocalContext.current
+                    var lockOn by remember { mutableStateOf(LockScreen.enabled(lockContext)) }
+                    PadButton("Tela do Valhalla: " + if (lockOn) "ligada" else "desligada", { lockOn = LockScreen.toggle(lockContext) }, compact = true)
+                }
             }
             if (Build.VERSION.SDK_INT >= 33) {
                 var asked by remember { mutableStateOf(false) }
                 val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { asked = true }
                 val granted = LocalContext.current.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
                 if (!granted && !asked) {
-                    Group("07", "Atalhos no jogo", "Um aviso na barra do Android troca o painel e posiciona toques sem sair do jogo.") {
+                    Group("08", "Atalhos no jogo", "Um aviso na barra do Android troca o painel e posiciona toques sem sair do jogo.") {
                         PadButton("Permitir aviso", { ask.launch(Manifest.permission.POST_NOTIFICATIONS) })
                     }
                 }
