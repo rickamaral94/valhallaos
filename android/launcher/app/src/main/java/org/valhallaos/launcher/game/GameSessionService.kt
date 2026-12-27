@@ -184,6 +184,8 @@ class GameSessionService : Service() {
         place.width = (22 * dp).toInt()
         place.height = (96 * dp).toInt()
         place.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        // AYN's own Game Assistant has its bar in the middle, on top of ours.
+        place.y = (130 * dp).toInt()
         handle = PanelHandle(this, ::openPanel).also { windows?.addView(it, place) }
     }
 
