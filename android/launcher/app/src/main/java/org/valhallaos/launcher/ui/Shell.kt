@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.valhallaos.launcher.model.LibraryItem
+import org.valhallaos.launcher.ui.theme.LocalAccent
 import org.valhallaos.launcher.ui.theme.ValhallaColors
 
 /** The launcher's own icons, lines on a 24 by 24 grid. */
@@ -69,6 +70,7 @@ enum class Glyph(internal val path: String, internal val filled: Boolean = false
     BOLT("M13 2 L5 14 H11 L10 22 L19 9 H13 Z"),
     SLIDERS("M4 7 H14 M18 7 H20 M4 17 H6 M10 17 H20 M18 7 A2 2 0 1 1 14 7 A2 2 0 1 1 18 7 M10 17 A2 2 0 1 1 6 17 A2 2 0 1 1 10 17"),
     SEARCH("M17 10.5 A6.5 6.5 0 1 1 4 10.5 A6.5 6.5 0 1 1 17 10.5 M15.3 15.3 L21 21"),
+    BULB("M8.5 18 V15 A6.5 6.5 0 1 1 15.5 15 V18 Z M10 21 H14"),
     GAUGE("M4.5 18 A9 9 0 1 1 19.5 18 M12 14 L16 9"),
     PAD(
         "M7 7 H17 A5 5 0 0 1 22 12 L21 17 A2.5 2.5 0 0 1 16.5 17.5 L15 15.5 H9 L7.5 17.5 " +
@@ -184,6 +186,7 @@ internal fun Hint(button: String, action: String, modifier: Modifier = Modifier)
 /** Tabs changed with LB and RB, or by touch; the D-pad never stops on them. */
 @Composable
 internal fun TabStrip(labels: List<String>, current: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val accent = LocalAccent.current
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         Key("LB")
         labels.forEachIndexed { index, label ->
@@ -193,7 +196,7 @@ internal fun TabStrip(labels: List<String>, current: Int, onSelect: (Int) -> Uni
                 fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                 color = if (on) Color.White else ValhallaColors.Muted,
                 modifier = Modifier.tap(label) { onSelect(index) }.semantics { selected = on }.drawBehind {
-                    if (on) drawRect(ValhallaColors.Accent, Offset(-4.dp.toPx(), size.height - 3.dp.toPx()), Size(size.width + 8.dp.toPx(), 3.dp.toPx()))
+                    if (on) drawRect(accent, Offset(-4.dp.toPx(), size.height - 3.dp.toPx()), Size(size.width + 8.dp.toPx(), 3.dp.toPx()))
                 }.padding(top = 5.dp, bottom = 6.dp),
             )
         }
@@ -259,7 +262,7 @@ internal fun QuestionBox(question: Question?, cursor: Int, onPick: (Int) -> Unit
             Modifier.width(500.dp).background(Color(0xFF14293D)).tap(question.title) {}
                 .semantics { paneTitle = question.title },
         ) {
-            Box(Modifier.fillMaxWidth().height(2.dp).background(ValhallaColors.Accent))
+            Box(Modifier.fillMaxWidth().height(2.dp).background(LocalAccent.current))
             Column(Modifier.padding(horizontal = 26.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(question.title, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 question.text?.let { Text(it, color = Color(0xFFD5E4EF), fontSize = 14.sp, lineHeight = 20.sp) }

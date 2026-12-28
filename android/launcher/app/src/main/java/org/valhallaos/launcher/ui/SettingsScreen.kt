@@ -48,11 +48,16 @@ import org.valhallaos.launcher.game.GamePrefs
 import org.valhallaos.launcher.game.describe
 import org.valhallaos.launcher.game.tvOf
 import org.valhallaos.launcher.lock.LockScreen
+import org.valhallaos.launcher.supervisor.LightMode
+import org.valhallaos.launcher.supervisor.StickLights
 
 enum class SettingsTab(val label: String, val glyph: Glyph) {
     LIBRARY("Biblioteca", Glyph.FOLDER), COVERS("Capas", Glyph.IMAGE), EMULATORS("Emuladores", Glyph.PAD),
-    IN_GAME("No jogo", Glyph.GAUGE), TV("TV", Glyph.TV), LOCK("Bloqueio", Glyph.LOCK), SYSTEM("Sistema", Glyph.SLIDERS),
+    IN_GAME("No jogo", Glyph.GAUGE), LIGHTS("Luzes", Glyph.BULB), TV("TV", Glyph.TV), LOCK("Bloqueio", Glyph.LOCK), SYSTEM("Sistema", Glyph.SLIDERS),
 }
+
+/** Without lights to change, their page does not show. */
+fun settingsTabs(lights: StickLights?) = SettingsTab.entries.filter { it != SettingsTab.LIGHTS || lights?.state != null }
 
 /** Subjects on the left (LB and RB change them), what each one has on the right. */
 @Composable
@@ -60,6 +65,8 @@ fun SettingsScreen(
     library: Library,
     launcher: GameLauncher,
     tools: GamePrefs,
+    lights: StickLights?,
+    onLights: (suspend StickLights.() -> Unit) -> Unit,
     tab: SettingsTab,
     onTab: (SettingsTab) -> Unit,
     pageFocus: FocusRequester,
@@ -76,7 +83,7 @@ fun SettingsScreen(
     PageTitle("Configurações", modifier = Modifier.padding(horizontal = PAGE_MARGIN).padding(bottom = 6.dp))
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(210.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = PAGE_MARGIN, end = 4.dp, top = 3.dp)) {
-            SettingsTab.entries.forEach { entry -> Subject(entry, entry == tab) { onTab(entry) } }
+            settingsTabs(lights).forEach { entry -> Subject(entry, entry == tab) { onTab(entry) } }
         }
         key(tab) {
             Column(
@@ -127,6 +134,15 @@ fun SettingsScreen(
                         }
                     }
                     SettingsTab.IN_GAME -> InGame(tools, pageFocus, onOverlayPermission)
+                    SettingsTab.LIGHTS -> {
+                        Help("Os analógicos e os detalhes do launcher usam a mesma cor. O brilho se ajusta no menu da AYN.")
+                        val lit = lights?.state?.lit == true
+                        OptionRow("Luz dos analógicos", { onLights { toggle() } }, if (lit) "Ligada" else "Desligada", focus = pageFocus)
+                        LightMode.entries.forEach { mode ->
+                            OptionRow(mode.label, { onLights { choose(mode) } }, if (lit && mode == lights?.mode) "✓ Em uso" else "", mode.detail)
+                        }
+                        OptionRow("Brilho e cor no menu da AYN", onVendorSettings, opens = true)
+                    }
                     SettingsTab.TV -> {
                         Help(rememberTv()?.let { "Ligada: $it" } ?: "Nenhuma TV conectada. Ligue pelo USB-C ou transmita sem fio.")
                         OptionRow(

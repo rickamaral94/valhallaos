@@ -12,8 +12,9 @@ import android.os.Process;
 import android.provider.Settings;
 
 /**
- * Between the Valhalla launcher and AYN's firmware: a closed list of three
- * settings that AYN's own service obeys, and the list of idle apps that
+ * Between the Valhalla launcher and AYN's firmware: a closed list of settings
+ * that AYN's own service obeys (three of energy, two of the sticks' lights),
+ * and the list of idle apps that
  * stock/scripts/teto.sh may end. Answers only apps signed with the same
  * key. No free key, path, command or root.
  */
@@ -34,6 +35,8 @@ public class Bridge extends ContentProvider {
                 String apps = in.getString("apps", "");
                 if (!apps.matches("[0-9]+( [A-Za-z0-9._]+){0,200}")) throw new IllegalArgumentException("apps");
                 Settings.System.putString(settings, "valhalla_liberar", apps);
+            } else if ("light".equals(method)) {
+                return light(settings, in);
             } else if (!"get".equals(method)) {
                 throw new IllegalArgumentException(method);
             }
@@ -45,6 +48,29 @@ public class Bridge extends ContentProvider {
         } finally {
             Binder.restoreCallingIdentity(caller);
         }
+    }
+
+    /** Left and right stick. Unchanged values are not written: each write makes AYN's app set the lights again. */
+    private static Bundle light(ContentResolver settings, Bundle in) {
+        String[] keys = {"joystick_light_enabled", "joystick_led_light_picker_color"};
+        String[] names = {"on", "colors"}, usual = {"0,0", "#2BE0D8,#2BE0D8"};
+        String[] shapes = {"[01],[01]", "#([0-9A-Fa-f]{2}){3,4},#([0-9A-Fa-f]{2}){3,4}"};
+        String[] wanted = new String[2];
+        for (int i = 0; in != null && i < 2; i++) {
+            wanted[i] = in.getString(names[i]);
+            if (wanted[i] != null && !wanted[i].matches(shapes[i])) throw new IllegalArgumentException(names[i]);
+        }
+        Bundle out = new Bundle();
+        for (int i = 1; i >= 0; i--) { // the colour first, so the lights never come on in the old one
+            String now = Settings.System.getString(settings, keys[i]);
+            if (now == null) now = usual[i];
+            if (wanted[i] != null && !wanted[i].equals(now)) {
+                Settings.System.putString(settings, keys[i], wanted[i]);
+                now = Settings.System.getString(settings, keys[i]);
+            }
+            out.putString(names[i], now);
+        }
+        return out;
     }
 
     /** Minimum and maximum together, as AYN's own button does; the minimum never passes the maximum. */

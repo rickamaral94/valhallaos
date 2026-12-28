@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -31,6 +32,9 @@ object ValhallaColors {
     val FocusBorder = Color(0xFFFFFFFF)
     val Warning = Color(0xFFFFC857)
 }
+
+/** The details in colour: the same as the sticks' lights, when they are on. */
+val LocalAccent = compositionLocalOf { ValhallaColors.Accent }
 
 @OptIn(ExperimentalTextApi::class)
 private fun figtree(weight: FontWeight) = Font(

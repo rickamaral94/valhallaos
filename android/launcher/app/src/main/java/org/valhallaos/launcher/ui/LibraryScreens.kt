@@ -74,6 +74,7 @@ import org.valhallaos.launcher.data.Library
 import org.valhallaos.launcher.data.RomFiles
 import org.valhallaos.launcher.data.RomSystems
 import org.valhallaos.launcher.model.LibraryItem
+import org.valhallaos.launcher.ui.theme.LocalAccent
 import org.valhallaos.launcher.ui.theme.ValhallaColors
 
 /** What a library page can do with an item. [card] says where focus returns. */
@@ -433,7 +434,7 @@ private fun Tile(
         Cover(item, art, Modifier.fillMaxSize().clip(RoundedCornerShape(CORNER)))
         if (favorite) {
             GlyphIcon(
-                Glyph.STAR, 14.dp, ValhallaColors.Accent,
+                Glyph.STAR, 14.dp, LocalAccent.current,
                 Modifier.align(Alignment.TopEnd).padding(5.dp).background(Color(0xB3040D18), RoundedCornerShape(CORNER)).padding(3.dp),
             )
         }

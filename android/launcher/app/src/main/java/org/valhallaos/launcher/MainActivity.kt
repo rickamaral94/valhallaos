@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import org.valhallaos.launcher.data.Library
 import org.valhallaos.launcher.game.GameSessionService
 import org.valhallaos.launcher.supervisor.Power
+import org.valhallaos.launcher.supervisor.StickLights
 import org.valhallaos.launcher.supervisor.supervisorFor
 import org.valhallaos.launcher.ui.ArtLoader
 import org.valhallaos.launcher.ui.GamepadRouter
@@ -35,12 +36,18 @@ import org.valhallaos.launcher.ui.theme.ValhallaLauncherTheme
 class MainActivity : ComponentActivity() {
 
     private val power by lazy { Power(supervisorFor(applicationContext)) }
+    private val lights by lazy { StickLights.of(applicationContext) }
     private val gamepad = GamepadRouter()
     private val library by lazy { Library(applicationContext) }
     private var covers: Job? = null
     private val vendorChanges = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
             lifecycleScope.launch { power.refresh() }
+        }
+    }
+    private val lightChanges = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            lifecycleScope.launch { lights?.refresh() }
         }
     }
 
@@ -51,7 +58,7 @@ class MainActivity : ComponentActivity() {
         library.homePressed()
         setContent {
             ValhallaLauncherTheme {
-                ValhallaLauncherApp(power = power, library = library, gamepad = gamepad)
+                ValhallaLauncherApp(power = power, library = library, gamepad = gamepad, lights = lights)
             }
         }
     }
@@ -70,6 +77,12 @@ class MainActivity : ComponentActivity() {
                 contentResolver.registerContentObserver(Settings.System.getUriFor(it), false, vendorChanges)
             }
         }
+        lights?.let { sticks ->
+            StickLights.SETTINGS.forEach {
+                contentResolver.registerContentObserver(Settings.System.getUriFor(it), false, lightChanges)
+            }
+            lifecycleScope.launch { sticks.refresh() }
+        }
         covers = lifecycleScope.launch {
             library.refreshApps()
             library.findCovers()
@@ -79,6 +92,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         contentResolver.unregisterContentObserver(vendorChanges)
+        contentResolver.unregisterContentObserver(lightChanges)
         covers?.cancel() // nothing is fetched behind a game
         ArtLoader.background()
     }

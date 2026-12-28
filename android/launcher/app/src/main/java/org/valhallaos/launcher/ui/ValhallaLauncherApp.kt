@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -24,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -61,8 +63,11 @@ import org.valhallaos.launcher.game.tvOf
 import org.valhallaos.launcher.model.LibraryItem
 import org.valhallaos.launcher.model.PowerChoice
 import org.valhallaos.launcher.model.PowerProfile
+import org.valhallaos.launcher.supervisor.LightMode
 import org.valhallaos.launcher.supervisor.Power
+import org.valhallaos.launcher.supervisor.StickLights
 import org.valhallaos.launcher.supervisor.UltraGate
+import org.valhallaos.launcher.ui.theme.LocalAccent
 import org.valhallaos.launcher.ui.theme.ValhallaColors
 
 enum class Section { HOME, LIBRARY, APPS, POWER, SETTINGS }
@@ -78,6 +83,7 @@ fun ValhallaLauncherApp(
     power: Power,
     library: Library,
     gamepad: GamepadRouter = remember { GamepadRouter() },
+    lights: StickLights? = null,
 ) {
     val context = LocalContext.current
     val launcher = remember { GameLauncher(context) }
@@ -183,7 +189,7 @@ fun ValhallaLauncherApp(
                 platform = null
                 libraryTab = LibraryTab.entries.beside(libraryTab)
             }
-            Section.SETTINGS -> settingsTab = SettingsTab.entries.beside(settingsTab)
+            Section.SETTINGS -> settingsTab = settingsTabs(lights).beside(settingsTab)
             Section.APPS, Section.POWER -> Unit
         }
     }
@@ -212,6 +218,13 @@ fun ValhallaLauncherApp(
         if (problem == null) {
             if (app != null) library.markOpened(item, app)
             if (item.isGame) library.markPlayed(item)
+            // The game keeps this colour: nothing is written while it runs.
+            val color = when (lights?.mode) {
+                LightMode.GAME -> tintFor(item, ArtLoader.cached(item)).main
+                LightMode.POWER -> power.state?.active?.mode?.let(::colorOf)
+                else -> null
+            }
+            if (color != null) scope.launch { lights?.paint(ledOf(color)) }
         }
         return problem == null
     }
@@ -416,6 +429,23 @@ fun ValhallaLauncherApp(
         if (wanted != null) lit = wanted else if (section == Section.POWER || section == Section.SETTINGS) lit = null
     }
 
+    // One colour for the sticks and for the launcher's details.
+    val sticks = lights?.state?.takeIf { it.lit }
+    var gameColor by remember { mutableStateOf<Int?>(null) }
+    val shared = when (lights?.mode.takeIf { sticks != null }) {
+        LightMode.GAME -> lit?.let { ledOf(tintFor(it, rememberArtwork(it)).main) } ?: gameColor
+        LightMode.POWER -> power.state?.active?.mode?.let { ledOf(colorOf(it)) }
+        LightMode.DEVICE -> sticks?.rgb
+        null -> null
+    }
+    LaunchedEffect(shared, lights?.mode) {
+        if (shared == null || lights == null || lights.mode == LightMode.DEVICE) return@LaunchedEffect
+        delay(STICKS_DELAY_MS) // the cover may still be loading, and each write reaches the disk
+        if (lights.mode == LightMode.GAME) gameColor = shared
+        lights.paint(shared)
+    }
+    val accent by animateColorAsState(shared?.let(::accentOf) ?: ValhallaColors.Accent, tween(400), label = "accent")
+
     fun emulatorOf(item: LibraryItem): String? = RomSystems.byId(item.system)?.let { system ->
         val installed = launcher.installedEmulators(system)
         (installed.firstOrNull { it.label == library.preferredEmulator(system.id) } ?: installed.firstOrNull())?.label
@@ -474,7 +504,7 @@ fun ValhallaLauncherApp(
         )
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = ValhallaColors.Background) {
+    CompositionLocalProvider(LocalAccent provides accent) { Surface(modifier = Modifier.fillMaxSize(), color = ValhallaColors.Background) {
         Backdrop(lit, hero = detail != null)
         Column(
             modifier = Modifier
@@ -538,7 +568,7 @@ fun ValhallaLauncherApp(
                             ask = ::ask,
                         )
                         else -> SettingsScreen(
-                            library, launcher, tools, settingsTab, { settingsTab = it }, pageFocus,
+                            library, launcher, tools, lights, { change -> scope.launch { lights?.change() } }, settingsTab, { settingsTab = it }, pageFocus,
                             onAddFolder = { pick(pickRoms, null) },
                             onArtFolder = { pick(pickArt, null) },
                             onRescan = ::rescan,
@@ -564,7 +594,7 @@ fun ValhallaLauncherApp(
                             .align(Alignment.BottomCenter)
                             .padding(horizontal = PAGE_MARGIN, vertical = 10.dp)
                             .background(Color(0xFF14293D), RoundedCornerShape(CORNER))
-                            .border(1.dp, ValhallaColors.Accent, RoundedCornerShape(CORNER))
+                            .border(1.dp, accent, RoundedCornerShape(CORNER))
                             .padding(horizontal = 20.dp, vertical = 12.dp),
                     )
                 }
@@ -584,12 +614,13 @@ fun ValhallaLauncherApp(
         SideMenu(menu, cursor, { goTo(MenuEntry.entries[it]) }) { menu = false }
         QuestionBox(question, cursor, ::answer) { question = null }
         PerformanceDrawer(panel, power, ::setPanel)
-    }
+    } }
 }
 
 private const val MESSAGE_MS = 6_000L
 private const val STATUS_MS = 2_000L
 private const val LIGHT_DELAY_MS = 150L
+private const val STICKS_DELAY_MS = 400L
 
 /** A new page slides in a few pixels. */
 @Composable

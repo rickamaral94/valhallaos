@@ -15,8 +15,8 @@ android {
         applicationId = "org.valhallaos.launcher"
         minSdk = 29
         targetSdk = 35
-        versionCode = 23
-        versionName = "0.16.0"
+        versionCode = 24
+        versionName = "0.17.0"
     }
 
     buildTypes {
@@ -40,6 +40,8 @@ android {
     buildFeatures {
         compose = true
     }
+    // LightsGalleryTest talks to the real Ponte.
+    sourceSets["test"].java.srcDir("../../ponte/src")
     testOptions {
         unitTests.isIncludeAndroidResources = true // Robolectric (GamepadNavigationTest)
     }

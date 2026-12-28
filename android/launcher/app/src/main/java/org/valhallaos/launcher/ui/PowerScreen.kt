@@ -33,6 +33,7 @@ import org.valhallaos.launcher.model.VendorFan
 import org.valhallaos.launcher.model.vendorDescription
 import org.valhallaos.launcher.supervisor.Power
 import org.valhallaos.launcher.supervisor.SupervisorState
+import org.valhallaos.launcher.ui.theme.LocalAccent
 import org.valhallaos.launcher.ui.theme.ValhallaColors
 
 /** Energy of the whole console: A on a mode puts it into effect at once. */
@@ -150,7 +151,7 @@ private fun FanPanel(curve: String, onFanCurve: (String) -> Unit) {
                 Text("A partir de ${FanCurves.TEMPS[index]} °C", color = ValhallaColors.Muted, fontSize = 12.sp)
                 Text("$percent%", color = ValhallaColors.OnSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Box(Modifier.fillMaxWidth().height(4.dp).background(ValhallaColors.Panel, CircleShape)) {
-                    Box(Modifier.fillMaxWidth(percent / 100f).fillMaxHeight().background(ValhallaColors.Accent, CircleShape))
+                    Box(Modifier.fillMaxWidth(percent / 100f).fillMaxHeight().background(LocalAccent.current, CircleShape))
                 }
             }
         }

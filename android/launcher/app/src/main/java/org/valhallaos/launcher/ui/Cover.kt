@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -250,6 +251,20 @@ fun rememberPanorama(uri: String?): ImageBitmap? {
         }
         picture
     }
+}
+
+/** For an LED: full light, and vivid, or it looks white. Greys do become white. */
+internal fun ledOf(color: Color): Int = vivid(color, 0.9f, 1f)
+
+/** The same colour, light enough to read as a thin line on navy. */
+internal fun accentOf(rgb: Int): Color = Color(vivid(Color(rgb), 0f, 0.55f))
+
+private fun vivid(color: Color, least: Float, most: Float): Int {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    hsv[1] = if (hsv[1] < 0.12f) 0f else hsv[1].coerceIn(least, most)
+    hsv[2] = 1f
+    return android.graphics.Color.HSVToColor(hsv)
 }
 
 fun tintFor(item: LibraryItem, art: Artwork?): Tint = art?.tint ?: paletteOf(item)

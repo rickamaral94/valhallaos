@@ -5,7 +5,7 @@ estilo SteamOS, controlada por gamepad, com biblioteca de jogos, seção
 Aplicativos e detalhe por jogo/app com modo de energia pedido ao
 supervisor.
 
-**Estado:** a 0.16.0 (visual novo, menu lateral no Start) compila e passa nos testes
+**Estado:** a 0.17.0 (visual novo, menu lateral no Start, cor junto com os analógicos) compila e passa nos testes
 JVM/Robolectric, incluindo a navegação só com o controle. Ainda não foi instalada no
 Odin; a última testada nele é a 0.15.0. No Windows, 2 testes de `LibraryTest` falham
 porque lá `renameTo` não substitui um arquivo existente; no Android substitui.
@@ -41,6 +41,11 @@ porque lá `renameTo` não substitui um arquivo existente; no Android substitui.
   jogo selecionado, a partir de uma miniatura de 32 px já borrada, sem desfoque
   por quadro. Jogo sem capa ganha arte abstrata própria, desenhada pelo título.
   Fonte Figtree (SIL OFL 1.1, licença em `assets/`).
+- Luz dos analógicos (`supervisor/StickLights.kt`): cor do jogo, do modo de energia ou a do menu
+  da AYN, igual nos analógicos e nos detalhes do launcher (`LocalAccent`). Pede à Ponte 1.2, que grava
+  `joystick_light_enabled` e `joystick_led_light_picker_color`; o `com.odin.settings` da AYN vigia essas
+  chaves e acende as luzes (lido no APK dele, falta confirmar no Odin). A cor da pessoa volta ao escolher
+  "Cor escolhida no Odin", e o que ela mudar no menu da AYN vence. Com um jogo aberto nada é gravado.
 - Capas: `covers`/`images` dentro do console, `downloaded_media` do ES-DE, ou
   escolhida por jogo. Sem nenhuma dessas, busca pelo nome (`data/CoverMatch.kt`)
   no libretro-thumbnails (GitHub) e, para Switch e PS3, no GameTDB.com, cuja lista
