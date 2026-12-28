@@ -14,6 +14,7 @@ import android.provider.Settings;
 /**
  * Between the Valhalla launcher and AYN's firmware: a closed list of settings
  * that AYN's own service obeys (three of energy, two of the sticks' lights),
+ * the screen's brightness,
  * and three requests that stock/scripts/teto.sh carries out: the idle apps it
  * may end, the processor plan of the game in front, and whether it asked
  * for sound without the equalizer.
@@ -43,6 +44,8 @@ public class Bridge extends ContentProvider {
                 Settings.System.putInt(settings, "valhalla_som_direto", in.getBoolean("direct") ? 1 : 0);
             } else if ("light".equals(method)) {
                 return light(settings, in);
+            } else if ("screen".equals(method)) {
+                return screen(settings, in);
             } else if (!"get".equals(method)) {
                 throw new IllegalArgumentException(method);
             }
@@ -55,6 +58,17 @@ public class Bridge extends ContentProvider {
         } finally {
             Binder.restoreCallingIdentity(caller);
         }
+    }
+
+    /** The screen's brightness, 1 to 255. With Android's automatic one on, it answers 0 and writes nothing. */
+    private static Bundle screen(ContentResolver settings, Bundle in) {
+        int wanted = in == null ? -1 : in.getInt("brightness", -1);
+        if (in != null && (wanted < 1 || wanted > 255)) throw new IllegalArgumentException("brightness=" + wanted);
+        boolean automatic = Settings.System.getInt(settings, Settings.System.SCREEN_BRIGHTNESS_MODE, 0) != 0;
+        if (in != null && !automatic) Settings.System.putInt(settings, Settings.System.SCREEN_BRIGHTNESS, wanted);
+        Bundle out = new Bundle();
+        out.putInt("brightness", automatic ? 0 : Settings.System.getInt(settings, Settings.System.SCREEN_BRIGHTNESS, 0));
+        return out;
     }
 
     /** Left and right stick. Unchanged values are not written: each write makes AYN's app set the lights again. */

@@ -10,6 +10,7 @@ import android.content.SharedPreferences
 import android.os.UserManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import org.valhallaos.launcher.supervisor.ScreenLight
 
 /**
  * Valhalla's own screen in front of Android's lock. It only covers the lock:
@@ -63,6 +64,9 @@ class BootLock : BroadcastReceiver() {
 }
 
 class ValhallaApplication : Application() {
+    /** Lives with the process, so that it also works behind a game. Null without the Ponte. */
+    val screen by lazy { ScreenLight.of(this)?.also { it.watch(this) } }
+
     override fun onCreate() {
         super.onCreate()
         LockScreen.watch(this)

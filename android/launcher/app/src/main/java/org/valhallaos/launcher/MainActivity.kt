@@ -24,7 +24,9 @@ import org.valhallaos.launcher.data.Library
 import org.valhallaos.launcher.game.GamePrefs
 import org.valhallaos.launcher.game.GameSessionService
 import org.valhallaos.launcher.game.tvOf
+import org.valhallaos.launcher.lock.ValhallaApplication
 import org.valhallaos.launcher.supervisor.Power
+import org.valhallaos.launcher.supervisor.ScreenLight
 import org.valhallaos.launcher.supervisor.StickLights
 import org.valhallaos.launcher.supervisor.supervisorFor
 import org.valhallaos.launcher.ui.ArtLoader
@@ -88,6 +90,7 @@ class MainActivity : ComponentActivity() {
             }
             lifecycleScope.launch { sticks.refresh() }
         }
+        (application as? ValhallaApplication)?.screen?.let { lifecycleScope.launch { it.sync(ScreenLight.plugged(this@MainActivity)) } }
         covers = lifecycleScope.launch {
             library.refreshApps()
             library.findCovers()

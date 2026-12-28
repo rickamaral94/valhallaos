@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.launch
 import org.valhallaos.launcher.data.GameLauncher
 import org.valhallaos.launcher.data.Library
 import org.valhallaos.launcher.data.RomSystem
@@ -48,7 +50,9 @@ import org.valhallaos.launcher.game.GamePrefs
 import org.valhallaos.launcher.game.describe
 import org.valhallaos.launcher.game.tvOf
 import org.valhallaos.launcher.lock.LockScreen
+import org.valhallaos.launcher.lock.ValhallaApplication
 import org.valhallaos.launcher.supervisor.LightMode
+import org.valhallaos.launcher.supervisor.ScreenLight
 import org.valhallaos.launcher.supervisor.StickLights
 
 enum class SettingsTab(val label: String, val glyph: Glyph) {
@@ -166,9 +170,10 @@ fun SettingsScreen(
                         }
                     }
                     SettingsTab.SYSTEM -> {
+                        val dims = brightnessRow(pageFocus)
                         Help("Páginas do próprio Android e da AYN.")
                         SYSTEM_PAGES.forEachIndexed { index, (label, action) ->
-                            OptionRow(label, { onSystem(action) }, focus = pageFocus.takeIf { index == 0 }, opens = true)
+                            OptionRow(label, { onSystem(action) }, focus = pageFocus.takeIf { index == 0 && !dims }, opens = true)
                         }
                         OptionRow("Ajustes do Odin", onVendorSettings, opens = true)
                     }
@@ -176,6 +181,22 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+/** False when this console has no way to do it, and then nothing shows. */
+@Composable
+private fun brightnessRow(pageFocus: FocusRequester): Boolean {
+    val context = LocalContext.current
+    val screen = (context.applicationContext as? ValhallaApplication)?.screen?.takeIf { it.available } ?: return false
+    val scope = rememberCoroutineScope()
+    val (battery, charger) = screen.levels
+    OptionRow(
+        "Menos brilho na bateria", { scope.launch { screen.toggle(ScreenLight.plugged(context)) } }, onOff(screen.on),
+        if (screen.on) "Bateria: $battery%. Carregador: $charger%. Mude na barra do Android e ele lembra de cada um."
+        else "Baixa a tela para $battery% ao tirar do carregador e volta ao ligar.",
+        focus = pageFocus,
+    )
+    return true
 }
 
 private fun onOff(on: Boolean) = if (on) "Ligado" else "Desligado"
