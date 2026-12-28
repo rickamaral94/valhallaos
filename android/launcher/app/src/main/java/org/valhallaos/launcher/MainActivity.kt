@@ -18,9 +18,12 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.valhallaos.launcher.data.Library
+import org.valhallaos.launcher.game.GamePrefs
 import org.valhallaos.launcher.game.GameSessionService
+import org.valhallaos.launcher.game.tvOf
 import org.valhallaos.launcher.supervisor.Power
 import org.valhallaos.launcher.supervisor.StickLights
 import org.valhallaos.launcher.supervisor.supervisorFor
@@ -40,6 +43,8 @@ class MainActivity : ComponentActivity() {
     private val gamepad = GamepadRouter()
     private val library by lazy { Library(applicationContext) }
     private var covers: Job? = null
+    private var covered = false // by another page, without having stopped
+    private var returning: Job? = null
     private val vendorChanges = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
             lifecycleScope.launch { power.refresh() }
@@ -91,6 +96,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        covered = false
         contentResolver.unregisterContentObserver(vendorChanges)
         contentResolver.unregisterContentObserver(lightChanges)
         covers?.cancel() // nothing is fetched behind a game
@@ -128,6 +134,31 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         library.shown()
+        if (covered) quickReturn()
+        covered = false
+    }
+
+    override fun onPause() {
+        super.onPause()
+        covered = true
+        returning?.cancel()
+    }
+
+    /**
+     * Home pressed in the first second of a game: this page never stopped, so
+     * [onStart] does not come and the console stayed in Ultra (Odin, 28/12/2026).
+     * Waits a little, because an emulator may show it for a moment between two
+     * pages of its own. A game on the TV goes on.
+     */
+    private fun quickReturn() {
+        val launches = power.launches
+        returning = lifecycleScope.launch {
+            delay(QUICK_RETURN_MS)
+            val onTv = GamePrefs.of(this@MainActivity).directToTv && tvOf(this@MainActivity) != null
+            if (launches != power.launches || onTv) return@launch
+            GameSessionService.stop(this@MainActivity)
+            power.endGame()
+        }
     }
 
     @SuppressLint("RestrictedApi") // false positive on ComponentActivity.dispatchKeyEvent
@@ -137,4 +168,8 @@ class MainActivity : ComponentActivity() {
             onBack = { onBackPressedDispatcher.onBackPressed() },
             dispatch = { super.dispatchKeyEvent(it) },
         ) || super.dispatchKeyEvent(event)
+
+    private companion object {
+        const val QUICK_RETURN_MS = 700L
+    }
 }

@@ -203,7 +203,8 @@ fun ValhallaLauncherApp(
         detailId = item.id
     }
 
-    fun open(item: LibraryItem, restart: Boolean, editTouches: Boolean): Boolean {
+    fun open(item: LibraryItem, restart: Boolean, editTouches: Boolean, mode: PowerProfile? = power.state?.active?.mode): Boolean {
+        power.launches++
         val emulator = library.preferredEmulator(item.system)
         val still = library.openGame?.takeIf { it.id == item.id && !restart }
         val app = still?.packageName ?: launcher.packageFor(item, emulator)
@@ -226,7 +227,7 @@ fun ValhallaLauncherApp(
             // The game keeps this colour: nothing is written while it runs.
             val color = when (lights?.mode) {
                 LightMode.GAME -> tintFor(item, ArtLoader.cached(item)).main
-                LightMode.POWER -> power.state?.active?.mode?.let(::colorOf)
+                LightMode.POWER -> mode?.let(::colorOf)
                 else -> null
             }
             if (color != null) scope.launch { lights?.paint(ledOf(color)) }
@@ -267,26 +268,21 @@ fun ValhallaLauncherApp(
             choice == null || power.isSimulated -> open(item, restart, editTouches)
             else -> scope.launch {
                 opening = true
-                try {
-                    // Not when going back to a game that is already open.
-                    val room = if (power.isVendor && HeavyGames.isHeavy(item) && (restart || library.openGame?.id != item.id)) {
-                        message = "Preparando ${item.title}…"
-                        val app = launcher.packageFor(item, library.preferredEmulator(item.system))
-                        launch { timed("limpeza de memória") { makeRoom(context, setOfNotNull(app, library.openGame?.packageName)) } }
-                    } else {
-                        null
-                    }
-                    val warning = timed("modo de energia") { power.startGame(item.id, choice) }
-                    timed("espera restante da limpeza") { room?.join() }
-                    if (!open(item, restart, editTouches)) {
-                        power.endGame()
-                    } else if (warning != null) {
-                        // The game is already covering the launcher.
-                        Toast.makeText(context, warning, Toast.LENGTH_LONG).show()
-                    }
-                } finally {
-                    opening = false
+                // Not when going back to a game that is already open.
+                val room = if (power.isVendor && HeavyGames.isHeavy(item) && (restart || library.openGame?.id != item.id)) {
+                    message = "Preparando ${item.title}…"
+                    val app = launcher.packageFor(item, library.preferredEmulator(item.system))
+                    launch { timed("limpeza de memória") { makeRoom(context, setOfNotNull(app, library.openGame?.packageName)) } }
+                } else {
+                    null
                 }
+                val warning = power.openWith(item.id, choice, room) {
+                    // From here on another game may be asked for; its mode waits for this one's.
+                    opening = false
+                    open(item, restart, editTouches, choice.mode)
+                }
+                // The game is already covering the launcher.
+                if (warning != null) Toast.makeText(context, warning, Toast.LENGTH_LONG).show()
             }
         }
     }

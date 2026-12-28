@@ -3,8 +3,13 @@ package org.valhallaos.launcher.supervisor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.valhallaos.launcher.data.timed
 import org.valhallaos.launcher.model.PowerChoice
 
 /** The console's energy state for the UI. Call from the main thread. */
@@ -16,6 +21,9 @@ class Power(private val client: SupervisorClient) {
     val hasCeilings get() = client.hasCeilings
     val gpuTopMhz = client.gpuTopMhz
     fun cooling() = client.cooling()
+
+    /** Counts the games asked for, so that a late "the game ended" never hits the next one. */
+    var launches = 0
 
     /** Last state confirmed by the daemon. Null: it has not answered. */
     var state by mutableStateOf<SupervisorState?>(null)
@@ -57,6 +65,26 @@ class Power(private val client: SupervisorClient) {
             !now.verified -> "Modo do jogo não confirmado: ${now.note}"
             else -> null
         }
+    }
+
+    /**
+     * Opens a game while its mode is still being set: AYN's service takes 1.6 s
+     * for that (Odin, 28/12/2026). Another refresh rate is waited for, so that the
+     * game does not start in the middle of the change. [room]: also waited for.
+     * Returns a warning, as [startGame] does, with the game already open.
+     */
+    suspend fun openWith(id: String, choice: PowerChoice, room: Job?, open: () -> Boolean): String? = coroutineScope {
+        launches++
+        val sameScreen = state?.active?.refreshHz == choice.refreshHz
+        // Undispatched: it holds the lock before the game opens, so a quick
+        // return to the launcher still ends the game after this.
+        val mode = async(start = CoroutineStart.UNDISPATCHED) { timed("modo de energia") { startGame(id, choice) } }
+        if (!sameScreen) mode.await()
+        room?.join()
+        if (open()) return@coroutineScope mode.await()
+        mode.await()
+        endGame()
+        null
     }
 
     /** Empty [curve]: back to the energy mode's own. Returns what to tell, null when all is well. */
