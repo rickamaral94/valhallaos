@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # Curva de volume regular: cada toque muda o som na mesma medida.
 # Nada do firmware e gravado: a tabela nova so cobre a da AYN enquanto o Odin esta ligado.
-# Fixo: inst-volume.sh faz o boot_start.sh ligar isto a cada partida. O volume maximo nao muda.
+# Fixo: inst-som.sh volume faz o boot_start.sh ligar isto a cada partida. O volume maximo nao muda.
 # Nao ligar mais, pelo PC:  adb shell settings put global valhalla_volume 0
 #   sh volume.sh liga|desliga|estado      (como root, com jogos e videos fechados)
 AF=-3600   # alto-falante: ponto mais baixo, em centesimos de dB (AYN: -5800)

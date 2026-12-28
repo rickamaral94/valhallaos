@@ -2,7 +2,8 @@
 # Valhalla: o pservice da AYN roda "sh /data/boot_start.sh &" ao ligar.
 # Espera o Android e liga o teto (teto.sh) para os modos do launcher valerem.
 # Desligar sem root, pelo PC:  adb shell settings put global valhalla_teto 0
-# Tambem liga a curva de volume (volume.sh), se instalada; desligar: valhalla_volume 0
+# Tambem liga a curva de volume (volume.sh), se e o equalizador (som.sh), se instalados;
+# desligar: valhalla_volume 0 e valhalla_som 0
 # Trava: apos 3 partidas seguidas com menos de 3 min no ar, nao liga mais
 # (zera sozinho numa partida que passe de 3 min).
 umask 077
@@ -21,5 +22,10 @@ if [ -f $D/volume.sh ]; then
   if [ $n -gt 3 ] || [ "$(settings get global valhalla_volume)" = 0 ]; then v="nao ligado"
   else v=$(sh $D/volume.sh liga 2>&1); fi
 fi
-echo "$(date '+%d/%m %H:%M:%S') partida $n: $r | volume: $v" > $L
+e="sem som.sh" # depois do volume, que reinicia o servico de som
+if [ -f $D/som.sh ]; then
+  if [ $n -gt 3 ] || [ "$(settings get global valhalla_som)" = 0 ]; then e="nao ligado"
+  else sh $D/som.sh liga > $D/saida 2>&1; e=$(cat $D/saida); fi
+fi
+echo "$(date '+%d/%m %H:%M:%S') partida $n: $r | volume: $v | equalizador: $e" > $L
 sleep 180; echo 0 > $N
