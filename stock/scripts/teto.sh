@@ -118,6 +118,13 @@ libera() { # "numero app app ...", do launcher: encerra so o que esta parado no 
 # de novo (e a cada 30 s, por garantia). A comparacao e em segundos inteiros:
 # na duvida ela le uma vez a mais, nunca a menos.
 AJ=/data/system/users/0/settings_system.xml; LIDO=-99
+# Jogo pesado: avisa o equalizador (android/som) para soltar o som. Com ele ligado
+# o Android nega o caminho rapido e o som chega de 46 a 90 ms depois.
+SD=0; DS=/data/valhalla/som.direto
+direto() { # so mexe no arquivo quando muda
+  [ "$1" = 1 ] && d=1 || d=0; [ $d = $SD ] && return
+  SD=$d; if [ $d = 1 ]; then : > $DS; else rm -f $DS; fi
+}
 mudou() {
   [ -e $AJ ] && [ $W/lido -nt $AJ ] && [ $((SECONDS-LIDO)) -lt 30 ] && return 1
   : > $W/lido; LIDO=$SECONDS
@@ -146,7 +153,7 @@ case "$1" in
     mkdir -p $S && mount -t sysfs sysfs $S || { echo "sem acesso ao sysfs"; exit 1; }
     for n in $NOS; do f=$W/$(nome $n); cat /sys/$n > $f; chmod 644 $f; mount --bind $f /sys/$n || { echo "nao cobriu $n"; desmonta; exit 1; }; done
     (
-      trap '' HUP; sensores
+      trap '' HUP; sensores; rm -f $DS
       ESP=; mkfifo $W/espera && exec 9<>$W/espera && { i=$SECONDS; read -t 2 -u9 x; [ $((SECONDS-i)) -ge 1 ] && ESP=1; }
       m=; feito=$(settings get system valhalla_liberar)
       while [ ! -e $W/parar ]; do
@@ -154,12 +161,13 @@ case "$1" in
         if mudou; then
           q=$(qual); [ "$q" = "$m" ] || { m=$q; teto $m; echo $m > $W/modo; chmod 644 $W/modo; }
           IM=$(settings get system valhalla_impulso)
+          direto "$(settings get system valhalla_som_direto)"
           l=$(settings get system valhalla_liberar); [ "$l" = "$feito" ] || { feito=$l; libera "$l"; }
         fi
         ram
         espera
       done
-      [ $IA = 1 ] && echo 0 > $BO
+      [ $IA = 1 ] && echo 0 > $BO; direto 0
       desmonta
     ) </dev/null >/dev/null 2>&1 &
     sleep 1; echo "ligado";;

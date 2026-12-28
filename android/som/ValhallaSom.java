@@ -9,6 +9,8 @@ import java.util.*;
  * tudo que o Android mistura (sessao 0). So diminui faixas (nenhum ganho passa de 0 dB), entao
  * nao distorce por excesso de volume.
  *   roda som.cfg | toca arquivo.wav | atraso | teste
+ * Enquanto existir som.direto ao lado do som.cfg (jogo pesado, criado pelo teto.sh), solta o
+ * efeito: com qualquer efeito global o Android nega o caminho rapido e o som atrasa.
  * som.cfg:  motor fino|simples      alto 100:-3 1000:0 ...      fone ...      (Hz:dB)
  */
 public class ValhallaSom {
@@ -77,12 +79,18 @@ public class ValhallaSom {
             @Override public void onAudioDevicesAdded(AudioDeviceInfo[] a) { synchronized (ACORDA) { ACORDA.notifyAll(); } }
             @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] a) { synchronized (ACORDA) { ACORDA.notifyAll(); } }
         }, new android.os.Handler(h.getLooper()));
+        File direto = new File(arq.getParentFile(), "som.direto");
+        android.os.FileObserver olho = new android.os.FileObserver(arq.getParent(),
+                android.os.FileObserver.CREATE | android.os.FileObserver.DELETE) {
+            @Override public void onEvent(int e, String nome) { if ("som.direto".equals(nome)) synchronized (ACORDA) { ACORDA.notifyAll(); } }
+        };
+        olho.startWatching();
         AudioEffect fx = null; String atual = ""; long lido = -1; Cfg c = null; int falhas = 0;
         while (true) {
             String nova = atual;
             try {
                 if (arq.lastModified() != lido) { lido = arq.lastModified(); try { c = le(Files.readAllLines(arq.toPath())); atual = ""; } catch (Exception e) { diz("som.cfg com erro, mantido o anterior: " + e.getMessage()); } }
-                nova = saida(am);
+                nova = direto.exists() ? "direto" : saida(am);
                 boolean ok = true;
                 if (fx != null) try { ok = fx.getEnabled() && fx.hasControl(); } catch (RuntimeException e) { ok = false; } // o servico de som reiniciou
                 if (c != null && (!nova.equals(atual) || !ok)) {

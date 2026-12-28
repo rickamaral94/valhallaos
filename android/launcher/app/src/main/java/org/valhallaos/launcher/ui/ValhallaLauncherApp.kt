@@ -207,7 +207,9 @@ fun ValhallaLauncherApp(
         val still = library.openGame?.takeIf { it.id == item.id && !restart }
         val app = still?.packageName ?: launcher.packageFor(item, emulator)
         // Before the game covers the launcher: Android only lets a visible app start it.
-        if (item.isGame) GameSessionService.start(context, item.id, item.title, tools.tuning(item.id), editTouches)
+        if (item.isGame) GameSessionService.start(
+            context, item.id, item.title, tools.tuning(item.id), editTouches, heavy = power.isVendor && HeavyGames.isHeavy(item),
+        )
         val tv = if (item.isGame && tools.directToTv) tvOf(context)?.displayId else null
         val problem = when {
             still == null -> launcher.launch(item, emulator, tv)

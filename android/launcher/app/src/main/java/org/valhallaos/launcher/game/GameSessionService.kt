@@ -109,7 +109,7 @@ class GameSessionService : Service() {
         displays.unregisterDisplayListener(turned)
         displays.registerDisplayListener(turned, Handler(Looper.getMainLooper()))
         applyInput()
-        applyBoost(prefs.tuning(gameId).boost)
+        askForGame(prefs.tuning(gameId).boost, intent.getBooleanExtra(HEAVY, false))
         showHud()
         showHandle()
         if (intent.getBooleanExtra(EDIT, false)) showChip()
@@ -143,9 +143,9 @@ class GameSessionService : Service() {
         }
     }
 
-    private fun applyBoost(on: Boolean) {
+    private fun askForGame(boost: Boolean, heavy: Boolean) {
         if (!power.isVendor) return
-        scope.launch { if (!askBoost(this@GameSessionService, on) && on) tell("Impulso não aplicado: atualize a Ponte.") }
+        scope.launch { if (!askForGame(this@GameSessionService, boost, heavy) && boost) tell("Impulso não aplicado: atualize a Ponte.") }
     }
 
     private fun showHud() {
@@ -361,7 +361,7 @@ class GameSessionService : Service() {
         clearWindows()
         scope.cancel()
         val context = applicationContext
-        if (power.isVendor) CoroutineScope(Dispatchers.Main.immediate).launch { askBoost(context, false) }
+        if (power.isVendor) CoroutineScope(Dispatchers.Main.immediate).launch { askForGame(context, boost = false, directSound = false) }
         if (tools.available) {
             CoroutineScope(Dispatchers.Main.immediate).launch { // outlives this service by two short requests
                 tools.stopInput()
@@ -378,15 +378,16 @@ class GameSessionService : Service() {
         private const val GAME = "game"
         private const val TITLE = "title"
         private const val EDIT = "edit"
+        private const val HEAVY = "heavy"
         private const val ACTION_EDIT = "org.valhallaos.launcher.EDIT_TOUCHES"
         private const val ACTION_HUD = "org.valhallaos.launcher.NEXT_PANEL"
 
-        /** Call while the launcher is still on screen. [edit]: offer to place touches. */
-        fun start(context: Context, id: String, title: String, tuning: GameTuning, edit: Boolean) {
+        /** Call while the launcher is still on screen. [edit]: offer to place touches. [heavy]: sound without the equalizer. */
+        fun start(context: Context, id: String, title: String, tuning: GameTuning, edit: Boolean, heavy: Boolean) {
             val prefs = GamePrefs.of(context)
             val tv = tvOf(context) != null && (prefs.panelOffOnTv || prefs.directToTv)
             val menu = prefs.sideMenu && Settings.canDrawOverlays(context)
-            if (tuning.isDefault && !edit && !tv && !menu) return stop(context)
+            if (tuning.isDefault && !edit && !tv && !menu && !heavy) return stop(context)
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL, context.getString(R.string.game_tools), NotificationManager.IMPORTANCE_LOW),
             )
@@ -394,7 +395,8 @@ class GameSessionService : Service() {
             cancelled = false
             ContextCompat.startForegroundService(
                 context,
-                Intent(context, GameSessionService::class.java).putExtra(GAME, id).putExtra(TITLE, title).putExtra(EDIT, edit),
+                Intent(context, GameSessionService::class.java).putExtra(GAME, id).putExtra(TITLE, title).putExtra(EDIT, edit)
+                    .putExtra(HEAVY, heavy),
             )
         }
 

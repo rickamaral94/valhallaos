@@ -14,8 +14,9 @@ import android.provider.Settings;
 /**
  * Between the Valhalla launcher and AYN's firmware: a closed list of settings
  * that AYN's own service obeys (three of energy, two of the sticks' lights),
- * and two requests that stock/scripts/teto.sh carries out: the idle apps it
- * may end, and whether the game in front asked for the processor's boost.
+ * and three requests that stock/scripts/teto.sh carries out: the idle apps it
+ * may end, and whether the game in front asked for the processor's boost and
+ * for sound without the equalizer.
  * Answers only apps signed with the same key. No free key, path, command or root.
  */
 public class Bridge extends ContentProvider {
@@ -37,6 +38,7 @@ public class Bridge extends ContentProvider {
                 Settings.System.putString(settings, "valhalla_liberar", apps);
             } else if ("boost".equals(method) && in != null) {
                 Settings.System.putInt(settings, "valhalla_impulso", in.getBoolean("on") ? 1 : 0);
+                Settings.System.putInt(settings, "valhalla_som_direto", in.getBoolean("direct") ? 1 : 0);
             } else if ("light".equals(method)) {
                 return light(settings, in);
             } else if (!"get".equals(method)) {

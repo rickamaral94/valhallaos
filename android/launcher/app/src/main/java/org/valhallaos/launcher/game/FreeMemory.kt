@@ -57,9 +57,12 @@ private suspend fun clean(context: Context, keep: Set<String>, waits: Int): Bool
     return false
 }
 
-/** Tells teto.sh what the game in front asked for. An older Ponte does not know the word: then nothing changes. */
-suspend fun askBoost(context: Context, on: Boolean): Boolean = withContext(Dispatchers.IO) {
-    runCatching { context.contentResolver.call(PONTE, "boost", null, Bundle().apply { putBoolean("on", on) }) }.getOrNull() != null
+/**
+ * Tells teto.sh what the game in front needs: the processor's [boost], and sound without the equalizer.
+ * With it on, sound arrives 46 to 90 ms later (Odin, 28/12/2026). An older Ponte leaves things as they are.
+ */
+suspend fun askForGame(context: Context, boost: Boolean, directSound: Boolean): Boolean = withContext(Dispatchers.IO) {
+    runCatching { context.contentResolver.call(PONTE, "boost", null, Bundle().apply { putBoolean("on", boost); putBoolean("direct", directSound) }) }.getOrNull() != null
 }
 
 internal fun idleApps(context: Context): List<String> = InstalledAppsRepository(context).launchableApps()
