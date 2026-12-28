@@ -62,12 +62,12 @@ class AynSupervisorClient(
     private fun held(mode: PowerProfile): Pair<Int, Int> {
         val steps = heat().orEmpty().split(' ').map { it.toIntOrNull() ?: 0 }
         val cpu = when (steps[0]) {
-            0 -> mode
-            1 -> PowerProfile.BALANCED
-            else -> PowerProfile.ECO
+            0 -> mode.cpuPrimeMaxKhz
+            1 -> if (mode.cpuPrimeMaxKhz > PowerProfile.BALANCED.cpuPrimeMaxKhz) PowerProfile.BALANCED.cpuPrimeMaxKhz else HALF_STEP_KHZ
+            else -> PowerProfile.ECO.cpuPrimeMaxKhz
         }
         val gpu = if (steps.getOrElse(1) { 0 } == 0) mode else PowerProfile.BALANCED
-        return minOf(mode.cpuPrimeMaxKhz, cpu.cpuPrimeMaxKhz) to minOf(mode.gpuMaxMhz, gpu.gpuMaxMhz)
+        return minOf(mode.cpuPrimeMaxKhz, cpu) to minOf(mode.gpuMaxMhz, gpu.gpuMaxMhz)
     }
 
     override suspend fun observe() = request(SupervisorRequest.Status)
@@ -107,8 +107,11 @@ class AynSupervisorClient(
                 val before = before()
                 val during = AynSettings.parse(prefs.getString(DURING, null))
                 prefs.edit().remove(BEFORE).remove(DURING).commit()
-                // Changed in AYN's menu during the game: that is the newer choice.
-                if (before == null || now != during) state(now) else apply(before)
+                // The mode changed in AYN's menu during the game is the newer choice.
+                // Only the fan or the screen: that was for the game, and must not
+                // leave the console in Ultra (Odin, 28/12/2026).
+                val chosen = now != during && (now.mode != during?.mode || now.mode == before?.mode)
+                if (before == null || chosen) state(now) else apply(before)
             }
         }
     }
@@ -182,6 +185,8 @@ class AynSupervisorClient(
         private const val SETTLED = 5
         private const val WAIT_MS = 100L
         private const val CPU_MAX_MHZ = 3_187
+        /** teto.sh, first heat step of a mode that already has Balanceado's ceiling. */
+        private const val HALF_STEP_KHZ = 2_342_400
         private const val GPU_STOCK_MHZ = 680
 
         /** min_pwrlevel in each AYN mode, read on the Odin 2 Portal, firmware V1.0.0.338. */

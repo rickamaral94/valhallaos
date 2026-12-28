@@ -23,6 +23,8 @@ import org.valhallaos.launcher.model.LibraryItem
 import org.valhallaos.launcher.model.PowerChoice
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 /** An item opened from here and the app (emulator or game) showing it. */
@@ -103,9 +105,13 @@ class Library(private val context: Context) {
 
     /** Apps may be installed or removed at any time; ROMs come from the cache. */
     suspend fun refreshApps() {
-        val apps = withContext(Dispatchers.IO) { installed.launchableApps() }
+        val changes = withContext(Dispatchers.IO) { installed.changes() }
+        val apps = withContext(Dispatchers.IO) {
+            timed("lista de programas") { if (changes == null && loaded) androidApps else installed.launchableApps() }
+        }
         if (!loaded) roms = withContext(Dispatchers.IO) { readCache() }
         androidApps = apps
+        installed.seen(changes) // only now: a cancelled read must be made again
         loaded = true
     }
 
@@ -398,7 +404,7 @@ class Library(private val context: Context) {
         }
         val temp = File(cache.path + ".tmp")
         temp.writeText(array.toString())
-        temp.renameTo(cache)
+        Files.move(temp.toPath(), cache.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
 
     private companion object {

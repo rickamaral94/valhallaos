@@ -63,6 +63,13 @@ class AynSupervisorTest {
         assertEquals(AynSettings(1, 5, 120), odin)
     }
 
+    @Test fun `a fan changed during the game does not leave the console in Ultra`() {
+        ask(game(PowerProfile.ULTRA))
+        odin = odin.copy(fan = 4)
+        assertEquals(PowerProfile.BALANCED, ask(SupervisorRequest.EndGame).global.mode)
+        assertEquals(AynSettings(0, 4, 120), odin)
+    }
+
     @Test fun `only Ultra gets the top GPU step`() {
         ceiling = "ultra"
         val ultra = ask(SupervisorRequest.SetGlobal(PowerChoice(PowerProfile.ULTRA, 120)))
@@ -71,6 +78,16 @@ class AynSupervisorTest {
         val performance = ask(SupervisorRequest.SetGlobal(PowerChoice(PowerProfile.PERFORMANCE, 120)))
         assertFalse(performance.verified) // the ceiling is still Ultra's
         assertEquals(680, performance.gpuMhz)
+    }
+
+    @Test fun `the first heat step is told in Balanceado too, not in Eco`() {
+        ceiling = "balanceado"
+        heat = "1 0"
+        val hot = ask(SupervisorRequest.SetGlobal(PowerChoice(PowerProfile.BALANCED, 120)))
+        assertEquals("processador", hot.cooling)
+        assertEquals(2342, hot.cpuMhz)
+        ceiling = "eco"
+        assertEquals("", ask(SupervisorRequest.SetGlobal(PowerChoice(PowerProfile.ECO, 60))).cooling)
     }
 
     @Test fun `heat is told only when it slows the mode down`() {
@@ -88,9 +105,9 @@ class AynSupervisorTest {
         val hotter = ask(SupervisorRequest.Status)
         assertEquals("processador e GPU", hotter.cooling)
         assertEquals(1977 to 550, hotter.cpuMhz to hotter.gpuMhz)
-        heat = "1 1" // Balanced is already that slow
+        heat = "1 1" // Balanced: half a step for the processor; its GPU is already that slow
         ceiling = "balanceado"
-        assertEquals("", client.cooling())
+        assertEquals("processador", client.cooling())
         heat = "0 0"
         ceiling = "ultra"
         assertFalse(ask(SupervisorRequest.Status).limited)

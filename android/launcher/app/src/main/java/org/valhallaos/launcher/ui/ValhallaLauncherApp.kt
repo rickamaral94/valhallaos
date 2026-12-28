@@ -54,6 +54,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.valhallaos.launcher.data.GameLauncher
 import org.valhallaos.launcher.data.HeavyGames
+import org.valhallaos.launcher.data.timed
 import org.valhallaos.launcher.data.KnownPresets
 import org.valhallaos.launcher.data.Library
 import org.valhallaos.launcher.data.RomSystem
@@ -271,12 +272,12 @@ fun ValhallaLauncherApp(
                     val room = if (power.isVendor && HeavyGames.isHeavy(item) && (restart || library.openGame?.id != item.id)) {
                         message = "Preparando ${item.title}…"
                         val app = launcher.packageFor(item, library.preferredEmulator(item.system))
-                        launch { makeRoom(context, setOfNotNull(app, library.openGame?.packageName)) }
+                        launch { timed("limpeza de memória") { makeRoom(context, setOfNotNull(app, library.openGame?.packageName)) } }
                     } else {
                         null
                     }
-                    val warning = power.startGame(item.id, choice)
-                    room?.join()
+                    val warning = timed("modo de energia") { power.startGame(item.id, choice) }
+                    timed("espera restante da limpeza") { room?.join() }
                     if (!open(item, restart, editTouches)) {
                         power.endGame()
                     } else if (warning != null) {

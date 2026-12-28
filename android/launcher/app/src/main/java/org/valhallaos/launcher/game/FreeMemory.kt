@@ -71,8 +71,7 @@ suspend fun askForGame(context: Context, cpu: CpuPlan, directSound: Boolean): Bo
     runCatching { context.contentResolver.call(PONTE, "boost", null, asked) }.getOrNull()?.getInt("cpu", -1) == cpu.code
 }
 
-internal fun idleApps(context: Context): List<String> = InstalledAppsRepository(context).launchableApps()
-    .filter { !it.isGame }.mapNotNull { it.packageName }
+internal fun idleApps(context: Context): List<String> = InstalledAppsRepository(context).otherPackages()
     .filter { it !in InstalledAppsRepository.PLAYERS && !HeavyGames.isPort(it) }
 
 /** Small changes happen by themselves all the time: they are not a result. */

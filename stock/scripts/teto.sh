@@ -10,7 +10,8 @@
 # Nao toca nos limites de calor (cooling devices, thermal_pwrlevel, trips): a
 # protecao abaixo so baixa o nosso proprio teto, antes de o chip chegar neles.
 # Processador a 90 C usa o teto do Balanceado; se ainda assim passar de 94, o do
-# Eco. A GPU a 84 C cai para 550 MHz. Volta ao modo pedido apos 8 leituras frias.
+# Eco. Quem ja usa o teto do Balanceado desce a 90 C para um meio-termo (2054 MHz).
+# A GPU a 84 C cai para 550 MHz. Volta ao modo pedido apos 8 leituras frias.
 # No Ultra, com um jogo na frente, a RAM nao desacelera (4224 MHz). Com ela solta
 # o Mario Odyssey oscilava: 58-59 FPS e 17% dos quadros fora do ritmo; assim, 60 e
 # 7%. No launcher, com a tela apagada ou quente demais (94 C / GPU 84), ela solta.
@@ -36,7 +37,8 @@ real() { for n in $NOS; do echo "$n=$(cat $S/$n)"; done; }
 # no firmware original o nivel 0 e 680 e o Ultra fica igual ao Performance.
 BO=/proc/sys/walt/sched_boost; IM=0; IA=0
 teto() {
-  P=0; case "$(cat $S/$GPU/freq_table_mhz)" in 6[89][1-9]" 680 "*|7[0-9][0-9]" 680 "*) P=1;; esac
+  P=0; tab="$(cat $S/$GPU/freq_table_mhz 2>/dev/null) "
+  case $tab in 6[89][1-9]" 680 "*|7[0-9][0-9]" 680 "*) P=1;; esac
   case $1 in
     eco) set -- 1344000 1651200 1977600 4 8;;
     balanceado) set -- 1785600 2323200 2726400 2 8;;
@@ -51,9 +53,12 @@ teto() {
     4) [ $QC = 2 ] || p3=1996800;;
   esac
   case $QC in # teto do processador quando esquenta
-    1) set -- $(menor $1 1785600) $(menor $2 2323200) $(menor $3 2726400) $4 $5;;
+    1) if [ $2 -gt 2323200 ]; then set -- $(menor $1 1785600) $(menor $2 2323200) $(menor $3 2726400) $4 $5
+       else set -- $(menor $1 1555200) $(menor $2 2054400) $(menor $3 2342400) $4 $5; fi;; # ja estava nele: desce meio degrau
     2) set -- $(menor $1 1344000) $(menor $2 1651200) $(menor $3 1977600) $4 $5;;
   esac
+  # Tabela ausente ou outra: sem saber que velocidade e cada nivel, nada acima do 2.
+  case $tab in "680 "*|??[1-9]" 680 "*) ;; *) [ $4 -lt 2 ] && set -- $1 $2 $3 2 8;; esac
   [ $QG = 1 ] && [ $4 -lt 2 ] && set -- $1 $2 $3 2 $5 # nivel maior = GPU mais lenta
   echo 307200 > $S/$CPU/policy0/scaling_min_freq; echo $1 > $S/$CPU/policy0/scaling_max_freq
   echo 499200 > $S/$CPU/policy3/scaling_min_freq; echo $2 > $S/$CPU/policy3/scaling_max_freq
@@ -95,20 +100,27 @@ sensores() {
     case "$(cat $z/type 2>/dev/null)" in cpu-[0-9]*) ZC="$ZC $z/temp";; gpuss-*) ZG="$ZG $z/temp";; esac
   done
 }
-quente() { # maior temperatura da lista, em graus, em $T; sem abrir processos
-  T=0; for z; do read t < $z 2>/dev/null && [ "$t" -gt $T ] && T=$t; done; T=$((T/1000))
+SC=0; SG=0; SV=0
+quente() { # maior temperatura da lista, em graus, em $T; sem abrir processos. 0 = nenhum sensor respondeu
+  T=0; for z; do t=; { read t < $z; } 2>/dev/null && [ "$t" -gt $T ] && T=$t; done; T=$((T/1000))
 }
 calor() { # 0 = mudou algum degrau e o teto precisa ser refeito
   a=$QC$QG
+  # Sem leitura nao e frio: segura o degrau e, na 5a seguida, usa o mais baixo.
   quente $ZC; tc=$T
-  if [ $tc -ge $LX ] && [ $QC != 0 ]; then QC=2; FC=0
+  if [ $tc -le 0 ]; then FC=0; SC=$((SC+1)); [ $SC -ge 5 ] && QC=2
+  elif SC=0; [ $tc -ge $LX ] && [ $QC != 0 ]; then QC=2; FC=0
   elif [ $tc -ge $LC ]; then [ $QC = 0 ] && QC=1; FC=0
   elif [ $QC != 0 ] && [ $tc -le $((LC-10)) ]; then FC=$((FC+1)); [ $FC -ge 8 ] && { QC=$((QC-1)); FC=0; }
   else FC=0; fi
   quente $ZG; tg=$T
-  if [ $tg -ge $LG ]; then QG=1; FG=0
+  if [ $tg -le 0 ]; then FG=0; SG=$((SG+1)); [ $SG -ge 5 ] && QG=1
+  elif SG=0; [ $tg -ge $LG ]; then QG=1; FG=0
   elif [ $QG = 1 ] && [ $tg -le $((LG-10)) ]; then FG=$((FG+1)); [ $FG -ge 8 ] && { QG=0; FG=0; }
   else FG=0; fi
+  if [ $SC -ge 5 ] || [ $SG -ge 5 ]; then # procura os sensores de novo, a cada 30 leituras
+    SV=$((SV+1)); [ $SV -ge 30 ] && { SV=0; ZC=; ZG=; sensores; }
+  else SV=0; fi
   [ $a = $QC$QG ] && return 1
   echo "$QC $QG" > $W/calor
   echo "$(date +%T) processador=$tc gpu=$tg degraus=$QC/$QG" >> $W/calor.log

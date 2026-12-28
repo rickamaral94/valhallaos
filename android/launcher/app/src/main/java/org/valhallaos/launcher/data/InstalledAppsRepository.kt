@@ -3,6 +3,10 @@ package org.valhallaos.launcher.data
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.ChangedPackages
+import android.content.pm.ResolveInfo
+import android.os.SystemClock
+import android.util.Log
 import org.valhallaos.launcher.model.LibraryItem
 
 /**
@@ -13,27 +17,43 @@ class InstalledAppsRepository(private val context: Context) {
 
     private val packageManager = context.packageManager
 
-    @Suppress("DEPRECATION") // FLAG_IS_GAME: still the only mark in older games
+    private var sequence = 0
+
+    /** What was installed, updated, removed or turned off since [seen]; null when nothing. Cheap: reads no app. */
+    fun changes(): ChangedPackages? = packageManager.getChangedPackages(sequence)
+
+    fun seen(changes: ChangedPackages?) {
+        changes?.let { sequence = it.sequenceNumber }
+    }
+
     fun launchableApps(): List<LibraryItem> {
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        return packageManager.queryIntentActivities(intent, 0)
+        return entries().map {
+            val app = it.activityInfo.applicationInfo
+            LibraryItem(
+                id = "app:${app.packageName}",
+                title = it.loadLabel(packageManager).toString(),
+                isGame = isGame(app),
+                packageName = app.packageName,
+            )
+        }
+    }
+
+    /** Packages that are not games, without reading each app's name (slow: it opens the app's file). */
+    fun otherPackages(): List<String> =
+        entries().map { it.activityInfo.applicationInfo }.filter { !isGame(it) }.map { it.packageName }
+
+    private fun entries(): List<ResolveInfo> =
+        packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
             .distinctBy { it.activityInfo.packageName }
             .filter { it.activityInfo.packageName != context.packageName }
-            .map {
-                val app = it.activityInfo.applicationInfo
-                LibraryItem(
-                    id = "app:${app.packageName}",
-                    title = it.loadLabel(packageManager).toString(),
-                    // Emulators call themselves games; the user can still move them.
-                    isGame = app.packageName !in PLAYERS && (
-                        app.category == ApplicationInfo.CATEGORY_GAME ||
-                            app.flags and ApplicationInfo.FLAG_IS_GAME != 0 ||
-                            app.packageName in KnownPresets.byPackage
-                        ),
-                    packageName = app.packageName,
-                )
-            }
-    }
+
+    /** Emulators call themselves games; the user can still move them. */
+    @Suppress("DEPRECATION") // FLAG_IS_GAME: still the only mark in older games
+    private fun isGame(app: ApplicationInfo) = app.packageName !in PLAYERS && (
+        app.category == ApplicationInfo.CATEGORY_GAME ||
+            app.flags and ApplicationInfo.FLAG_IS_GAME != 0 ||
+            app.packageName in KnownPresets.byPackage
+        )
 
     companion object {
         /** Apps that run or stream games but are not one. */
@@ -43,5 +63,13 @@ class InstalledAppsRepository(private val context: Context) {
                 "dev.eden.eden_emulator.nightly", "org.ppsspp.ppsspp", "org.ppsspp.ppssppgold",
                 "com.xiaoji.egggame", "com.limelight", "psplay.grill.com", "com.scee.psxandroid",
             )
+    }
+}
+
+/** Tells how long [work] took, only after `setprop log.tag.Valhalla DEBUG`. */
+internal inline fun <T> timed(what: String, work: () -> T): T {
+    val start = SystemClock.elapsedRealtime()
+    return work().also {
+        if (Log.isLoggable("Valhalla", Log.DEBUG)) Log.d("Valhalla", "$what: ${SystemClock.elapsedRealtime() - start} ms")
     }
 }
