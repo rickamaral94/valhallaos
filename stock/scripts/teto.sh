@@ -7,7 +7,12 @@
 # dela regrava os pisos a cada ~8 s. Aqui esses controles sao cobertos por
 # arquivos comuns: a AYN continua escrevendo neles, sem efeito no chip.
 #   teto.sh liga | desliga | estado        (como root; nada sobrevive a reiniciar)
-# Nao toca nos limites de calor (cooling devices, thermal_pwrlevel, trips).
+# Nao toca nos limites de calor (cooling devices, thermal_pwrlevel, trips): a
+# protecao abaixo so baixa o nosso proprio teto, antes de o chip chegar neles.
+# Processador a 90 C usa o teto do Balanceado; se ainda assim passar de 94, o do
+# Eco. A GPU a 84 C cai para 550 MHz. Volta ao modo pedido apos 8 leituras frias.
+# LC, LX e LG trocam esses limites, para testar sem esquentar.
+LC=${LC:-90}; LX=${LX:-94}; LG=${LG:-84}
 umask 022 # o servico da AYN chama com 077 e o launcher precisa ler o modo
 W=/dev/valhalla; S=$W/sys
 CPU=devices/system/cpu/cpufreq; GPU=class/kgsl/kgsl-3d0
@@ -26,11 +31,42 @@ teto() {
     ultra) set -- 2016000 2803200 3187200 0 $((P+2));;
     *) set -- 2016000 2803200 3187200 $P $((P+2));;
   esac
+  case $QC in # teto do processador quando esquenta
+    1) set -- $(menor $1 1785600) $(menor $2 2323200) $(menor $3 2726400) $4 $5;;
+    2) set -- $(menor $1 1344000) $(menor $2 1651200) $(menor $3 1977600) $4 $5;;
+  esac
+  [ $QG = 1 ] && [ $4 -lt 2 ] && set -- $1 $2 $3 2 $5 # nivel maior = GPU mais lenta
   echo 307200 > $S/$CPU/policy0/scaling_min_freq; echo $1 > $S/$CPU/policy0/scaling_max_freq
   echo 499200 > $S/$CPU/policy3/scaling_min_freq; echo $2 > $S/$CPU/policy3/scaling_max_freq
   echo 595200 > $S/$CPU/policy7/scaling_min_freq; echo $3 > $S/$CPU/policy7/scaling_max_freq
   echo $4 > $S/$GPU/max_pwrlevel; echo $5 > $S/$GPU/min_pwrlevel
   echo 547000 > $S/$RAM
+}
+QC=0; QG=0; FC=0; FG=0; ZC=; ZG=
+menor() { [ $1 -lt $2 ] && echo $1 || echo $2; }
+sensores() {
+  for z in /sys/class/thermal/thermal_zone*; do
+    case "$(cat $z/type 2>/dev/null)" in cpu-[0-9]*) ZC="$ZC $z/temp";; gpuss-*) ZG="$ZG $z/temp";; esac
+  done
+}
+quente() { # maior temperatura da lista, em graus, em $T; sem abrir processos
+  T=0; for z; do read t < $z 2>/dev/null && [ "$t" -gt $T ] && T=$t; done; T=$((T/1000))
+}
+calor() { # 0 = mudou algum degrau e o teto precisa ser refeito
+  a=$QC$QG
+  quente $ZC; tc=$T
+  if [ $tc -ge $LX ] && [ $QC != 0 ]; then QC=2; FC=0
+  elif [ $tc -ge $LC ]; then [ $QC = 0 ] && QC=1; FC=0
+  elif [ $QC != 0 ] && [ $tc -le $((LC-10)) ]; then FC=$((FC+1)); [ $FC -ge 8 ] && { QC=$((QC-1)); FC=0; }
+  else FC=0; fi
+  quente $ZG; tg=$T
+  if [ $tg -ge $LG ]; then QG=1; FG=0
+  elif [ $QG = 1 ] && [ $tg -le $((LG-10)) ]; then FG=$((FG+1)); [ $FG -ge 8 ] && { QG=0; FG=0; }
+  else FG=0; fi
+  [ $a = $QC$QG ] && return 1
+  echo "$QC $QG" > $W/calor
+  echo "$(date +%T) processador=$tc gpu=$tg degraus=$QC/$QG" >> $W/calor.log
+  chmod 644 $W/calor $W/calor.log
 }
 qual() { # le o que o launcher ou o menu da AYN pediu
   case "$(settings get system performance_mode)" in
@@ -68,8 +104,9 @@ case "$1" in
     mkdir -p $S && mount -t sysfs sysfs $S || { echo "sem acesso ao sysfs"; exit 1; }
     for n in $NOS; do f=$W/$(nome $n); cat /sys/$n > $f; chmod 644 $f; mount --bind $f /sys/$n || { echo "nao cobriu $n"; desmonta; exit 1; }; done
     (
-      trap '' HUP; m=; feito=$(settings get system valhalla_liberar)
+      trap '' HUP; sensores; m=; feito=$(settings get system valhalla_liberar)
       while [ ! -e $W/parar ]; do
+        calor && [ "$m" ] && teto $m
         q=$(qual); [ "$q" = "$m" ] || { m=$q; teto $m; echo $m > $W/modo; chmod 644 $W/modo; }
         l=$(settings get system valhalla_liberar); [ "$l" = "$feito" ] || { feito=$l; libera "$l"; }
         sleep 1
