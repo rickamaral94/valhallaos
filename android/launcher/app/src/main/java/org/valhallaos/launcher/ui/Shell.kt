@@ -130,7 +130,7 @@ private val TEAL_LIGHT = Brush.horizontalGradient(
 )
 
 @Composable
-internal fun TopBar(mode: String?, onSearch: () -> Unit) {
+internal fun TopBar(mode: String?, hot: Boolean, onSearch: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(38.dp).padding(horizontal = PAGE_MARGIN),
         verticalAlignment = Alignment.CenterVertically,
@@ -138,7 +138,7 @@ internal fun TopBar(mode: String?, onSearch: () -> Unit) {
         GlyphIcon(Glyph.LOGO, 25.dp, Color.White)
         Text("VALHALLA OS", Modifier.padding(start = 18.dp), color = ValhallaColors.OnSurface, fontSize = 12.sp, letterSpacing = 4.5.sp)
         Spacer(Modifier.weight(1f))
-        if (mode != null) Text(mode, Modifier.padding(end = 16.dp), color = ValhallaColors.Muted, fontSize = 13.sp)
+        if (mode != null) Text(mode, Modifier.padding(end = 16.dp), color = if (hot) ValhallaColors.Warning else ValhallaColors.Muted, fontSize = 13.sp)
         GlyphIcon(Glyph.SEARCH, 17.dp, modifier = Modifier.tap("Buscar", onSearch))
         DeviceStatus()
     }

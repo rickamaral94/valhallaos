@@ -16,6 +16,9 @@ interface SupervisorClient {
     /** The GPU's fastest step in this kernel, which only Ultra reaches. */
     val gpuTopMhz: Int get() = PowerProfile.ULTRA.gpuMaxMhz
 
+    /** See [SupervisorState.cooling]; cheap enough to ask every second. */
+    fun cooling(): String = ""
+
     /** Reads without applying anything. */
     suspend fun observe(): SupervisorResult = request(SupervisorRequest.Status)
 

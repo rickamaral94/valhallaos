@@ -65,7 +65,12 @@ data class SupervisorState(
     val ultraAvailable: Boolean = true,
     val cpuNowMhz: Int? = null,
     val gpuNowMhz: Int? = null,
-)
+    /** What teto.sh is slowing down until it cools: "processador", "GPU" or both; empty for none. */
+    val cooling: String = "",
+) {
+    /** "Ultra Performance · esfriando" while heat holds it back, so a drop in FPS has a reason. */
+    val modeLabel get() = active.mode.label + if (limited) " · esfriando" else ""
+}
 
 /** Entry gates for Ultra, mirroring config/profiles.json. */
 object UltraGate {

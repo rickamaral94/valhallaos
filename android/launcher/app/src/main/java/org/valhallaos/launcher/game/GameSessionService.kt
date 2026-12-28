@@ -208,7 +208,7 @@ class GameSessionService : Service() {
         place.gravity = Gravity.END or Gravity.TOP
         panel = GamePanelView(
             this,
-            read = { GameReading(tools.meters(), battery(), ram()) },
+            read = { GameReading(tools.meters(), battery(), ram(), power.cooling()) },
             hud = { prefs.tuning(gameId).hud },
             nextHud = ::nextHud,
             placeTouches = if (tools.available) ::openEditor else null,

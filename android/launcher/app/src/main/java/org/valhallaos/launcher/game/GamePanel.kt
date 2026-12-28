@@ -60,7 +60,8 @@ import kotlin.math.roundToInt
 /** Memory in bytes. */
 data class Ram(val used: Long, val total: Long)
 
-class GameReading(val meters: Meters?, val battery: Battery?, val ram: Ram?)
+/** [cooling]: what heat is slowing down now, empty for nothing. */
+class GameReading(val meters: Meters?, val battery: Battery?, val ram: Ram?, val cooling: String = "")
 
 /** The small bar at the right edge of the game: a tap or a pull opens the panel. */
 class PanelHandle(context: Context, private val open: () -> Unit) : View(context) {
@@ -236,6 +237,12 @@ internal fun GamePanel(
             )
         }
         modes?.let { ModeRow(it.now()) { mode -> run("Mudando para ${mode.label}…") { it.set(mode) } } }
+        now?.cooling?.takeIf { it.isNotEmpty() }?.let {
+            Text(
+                "Esfriando: $it mais lento por enquanto. Volta sozinho.",
+                Modifier.fillMaxWidth(), color = ValhallaColors.Warning, fontSize = 13.sp, textAlign = TextAlign.Center,
+            )
+        }
         freeMemory?.let { Action("Liberar memória") { run("Liberando…", it) } }
         told?.let { Text(it, Modifier.fillMaxWidth(), color = Ice, fontSize = 13.sp, textAlign = TextAlign.Center) }
         val shown = when (hud) {

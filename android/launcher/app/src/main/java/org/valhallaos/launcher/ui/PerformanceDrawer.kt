@@ -154,9 +154,9 @@ internal fun PanelBody(history: List<Sample>, preview: Boolean, close: () -> Uni
             preview -> "Android · sem serviço Valhalla"
             state == null -> "Aguardando dados do Valhalla"
             !state.verified -> "Perfil não confirmado"
-            else -> state.active.mode.label + if (state.limited) " · limitado" else " · ativo"
+            else -> state.modeLabel + if (state.limited) "" else " · ativo"
         }
-        Text(mode, color = Ice, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Text(mode, color = if (state?.limited == true) ValhallaColors.Warning else Ice, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         Rule()
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             ClockMeter("CPU principal", state?.cpuNowMhz, state?.cpuMhz, Ice)

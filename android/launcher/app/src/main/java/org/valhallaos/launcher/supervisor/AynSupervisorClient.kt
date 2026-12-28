@@ -32,6 +32,7 @@ data class AynSettings(val mode: Int, val fan: Int, val hz: Int) {
  *
  * @param exchange writes when given something, and always reads back.
  * @param ceiling the mode whose ceilings teto.sh has set, null when it is not running.
+ * @param heat how many steps teto.sh took down, "processor GPU" ("1 0"); null or "0 0" when cool.
  * @param gpuTopMhz 680 on the original firmware, 692 with stock/gpu692.py.
  * @param gpuFloor kgsl's min_pwrlevel, the kernel's proof that a mode took effect.
  */
@@ -41,12 +42,33 @@ class AynSupervisorClient(
     private val gpuFloor: () -> Int?,
     private val meters: () -> Meters?,
     private val ceiling: () -> String? = { null },
+    private val heat: () -> String? = { null },
     override val gpuTopMhz: Int = GPU_STOCK_MHZ,
 ) : SupervisorClient {
 
     override val isSimulated = false
     override val isVendor = true
     override val hasCeilings get() = ceiling() != null
+
+    override fun cooling(): String {
+        val mode = CEILINGS.entries.firstOrNull { it.value == ceiling() }?.key ?: return ""
+        val (cpu, gpu) = held(mode)
+        return listOfNotNull(
+            "processador".takeIf { cpu < mode.cpuPrimeMaxKhz }, "GPU".takeIf { gpu < mode.gpuMaxMhz },
+        ).joinToString(" e ")
+    }
+
+    /** The mode's ceilings with the heat steps of teto.sh: processor in kHz, GPU in MHz. */
+    private fun held(mode: PowerProfile): Pair<Int, Int> {
+        val steps = heat().orEmpty().split(' ').map { it.toIntOrNull() ?: 0 }
+        val cpu = when (steps[0]) {
+            0 -> mode
+            1 -> PowerProfile.BALANCED
+            else -> PowerProfile.ECO
+        }
+        val gpu = if (steps.getOrElse(1) { 0 } == 0) mode else PowerProfile.BALANCED
+        return minOf(mode.cpuPrimeMaxKhz, cpu.cpuPrimeMaxKhz) to minOf(mode.gpuMaxMhz, gpu.gpuMaxMhz)
+    }
 
     override suspend fun observe() = request(SupervisorRequest.Status)
 
@@ -126,30 +148,29 @@ class AynSupervisorClient(
             else -> ""
         }
         val m = meters()
+        val slowed = cooling()
+        val (cpuKhz, gpuMhz) = held(active.mode)
         return SupervisorState(
             global = before()?.let(::choiceFor) ?: active,
             inGame = inGame,
             active = active,
             verified = problem.isEmpty(),
+            limited = slowed.isNotEmpty(),
+            cooling = slowed,
             note = problem,
             fanCurve = now.fan.toString(),
             temperatureC = m?.cpuC,
             cpuNowMhz = m?.cpuMhz,
             gpuNowMhz = m?.gpuMhz,
-            cpuMhz = if (hasCeilings) active.mode.cpuPrimeMaxKhz / 1000 else CPU_MAX_MHZ,
-            gpuMhz = if (hasCeilings) minOf(active.mode.gpuMaxMhz, gpuTopMhz) else gpuTopMhz,
+            cpuMhz = if (hasCeilings) cpuKhz / 1000 else CPU_MAX_MHZ,
+            gpuMhz = if (hasCeilings) minOf(gpuMhz, gpuTopMhz) else gpuTopMhz,
         )
     }
 
     /** True as well when teto.sh is not running: then there is no ceiling to follow. */
     private fun ceilingFollows(now: AynSettings): Boolean {
         val set = ceiling() ?: return true
-        return set == when (choiceFor(now).mode) {
-            PowerProfile.ECO -> "eco"
-            PowerProfile.BALANCED -> "balanceado"
-            PowerProfile.PERFORMANCE -> "performance"
-            PowerProfile.ULTRA -> "ultra"
-        }
+        return set == CEILINGS[choiceFor(now).mode]
     }
 
     private fun before() = AynSettings.parse(prefs.getString(BEFORE, null))
@@ -165,6 +186,12 @@ class AynSupervisorClient(
 
         /** min_pwrlevel in each AYN mode, read on the Odin 2 Portal, firmware V1.0.0.338. */
         private val FLOORS = mapOf(0 to 4, 1 to 2, 2 to 1)
+
+        /** What teto.sh calls each mode. */
+        private val CEILINGS = mapOf(
+            PowerProfile.ECO to "eco", PowerProfile.BALANCED to "balanceado",
+            PowerProfile.PERFORMANCE to "performance", PowerProfile.ULTRA to "ultra",
+        )
 
         fun settingsFor(choice: PowerChoice) = when (choice.mode) {
             PowerProfile.ECO -> AynSettings(0, VendorFan.QUIET.value, choice.refreshHz)
@@ -190,6 +217,7 @@ class AynSupervisorClient(
             context.packageManager.resolveContentProvider("org.valhallaos.ponte", 0) ?: return null
             val floor = File("/sys/class/kgsl/kgsl-3d0/min_pwrlevel")
             val ceiling = File("/dev/valhalla/modo")
+            val heat = File("/dev/valhalla/calor")
             val clocks = File("/sys/class/kgsl/kgsl-3d0/freq_table_mhz")
             return AynSupervisorClient(
                 exchange = { wanted ->
@@ -207,6 +235,7 @@ class AynSupervisorClient(
                 gpuFloor = { runCatching { floor.readText().trim().toInt() }.getOrNull() },
                 meters = DeviceMeters()::read,
                 ceiling = { runCatching { ceiling.readText().trim() }.getOrNull() },
+                heat = { runCatching { heat.readText().trim() }.getOrNull() },
                 gpuTopMhz = runCatching { clocks.readText().trim().substringBefore(' ').toInt() }.getOrDefault(GPU_STOCK_MHZ),
             )
         }

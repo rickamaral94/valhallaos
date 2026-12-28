@@ -22,6 +22,7 @@ class AynSupervisorTest {
     private var odin = AynSettings(0, 4, 120)
     private var stuck: Int? = null // a kernel that does not follow
     private var ceiling: String? = null // teto.sh is not running
+    private var heat: String? = null
     private val client = AynSupervisorClient(
         exchange = { wanted ->
             val linked = wanted != null && wanted.mode != odin.mode
@@ -32,6 +33,7 @@ class AynSupervisorTest {
         gpuFloor = { stuck ?: mapOf(0 to 4, 1 to 2, 2 to 1)[odin.mode] },
         meters = { null },
         ceiling = { ceiling },
+        heat = { heat },
         gpuTopMhz = 692,
     )
 
@@ -69,6 +71,29 @@ class AynSupervisorTest {
         val performance = ask(SupervisorRequest.SetGlobal(PowerChoice(PowerProfile.PERFORMANCE, 120)))
         assertFalse(performance.verified) // the ceiling is still Ultra's
         assertEquals(680, performance.gpuMhz)
+    }
+
+    @Test fun `heat is told only when it slows the mode down`() {
+        ceiling = "ultra"
+        val cool = ask(SupervisorRequest.SetGlobal(PowerChoice(PowerProfile.ULTRA, 120)))
+        assertFalse(cool.limited)
+        assertEquals("Ultra Performance", cool.modeLabel)
+        heat = "1 0"
+        val hot = ask(SupervisorRequest.Status)
+        assertTrue(hot.verified && hot.limited)
+        assertEquals("processador", hot.cooling)
+        assertEquals("Ultra Performance · esfriando", hot.modeLabel)
+        assertEquals(2726 to 692, hot.cpuMhz to hot.gpuMhz)
+        heat = "2 1"
+        val hotter = ask(SupervisorRequest.Status)
+        assertEquals("processador e GPU", hotter.cooling)
+        assertEquals(1977 to 550, hotter.cpuMhz to hotter.gpuMhz)
+        heat = "1 1" // Balanced is already that slow
+        ceiling = "balanceado"
+        assertEquals("", client.cooling())
+        heat = "0 0"
+        ceiling = "ultra"
+        assertFalse(ask(SupervisorRequest.Status).limited)
     }
 
     @Test fun `without the kernel's proof it is not confirmed`() {

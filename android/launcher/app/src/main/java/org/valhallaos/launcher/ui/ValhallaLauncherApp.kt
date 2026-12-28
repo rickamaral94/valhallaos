@@ -425,9 +425,11 @@ fun ValhallaLauncherApp(
     LaunchedEffect(inputMode, hasFocus) { if (!hasFocus) focusPage() }
 
     // Live numbers, only while someone is looking at them.
-    LaunchedEffect(section, detail != null, panel) {
+    // "Esfriando" in the top bar is followed too, until it goes away.
+    val cooling = power.state?.limited == true
+    LaunchedEffect(section, detail != null, panel, cooling) {
         if (panel) return@LaunchedEffect
-        if (section != Section.POWER && detail == null) return@LaunchedEffect
+        if (section != Section.POWER && detail == null && !cooling) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 power.refresh()
@@ -535,7 +537,8 @@ fun ValhallaLauncherApp(
                 .safeDrawingPadding()
                 .onFocusChanged { hasFocus = it.hasFocus },
         ) {
-            TopBar(power.state?.takeUnless { power.isSimulated }?.active?.mode?.label) { gamepad.onSearch() }
+            val running = power.state?.takeUnless { power.isSimulated }
+            TopBar(running?.modeLabel, running?.limited == true) { gamepad.onSearch() }
             val page = detail?.id ?: if (query != null) "search" else section.name
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 Box(Modifier.fillMaxSize().pageEntrance(page)) {
