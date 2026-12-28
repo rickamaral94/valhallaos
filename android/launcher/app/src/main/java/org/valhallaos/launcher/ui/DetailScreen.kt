@@ -43,6 +43,7 @@ fun DetailScreen(
     favorite: Boolean,
     pageFocus: FocusRequester,
     saved: PowerChoice?,
+    automatic: PowerChoice?,
     power: Power,
     emulator: String?,
     isOpen: Boolean,
@@ -103,7 +104,7 @@ fun DetailScreen(
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             OptionRow(
                 "Modo de energia", onPower,
-                saved?.mode?.label ?: ("Segue o console" + power.state?.let { " (${it.global.mode.label})" }.orEmpty()),
+                saved?.mode?.label ?: automatic?.let { "Automático (${it.mode.label})" } ?: ("Segue o console" + power.state?.let { " (${it.global.mode.label})" }.orEmpty()),
                 detail = "Prévia: só muda o aparelho na ROM Valhalla.".takeIf { power.isSimulated },
                 glyph = Glyph.BOLT, opens = true,
             )

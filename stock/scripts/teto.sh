@@ -40,9 +40,12 @@ qual() { # le o que o launcher ou o menu da AYN pediu
     *) echo performance;;
   esac
 }
-libera() { # "numero app app ...", do menu do jogo: encerra so o que esta parado no fundo
+libera() { # "numero app app ...", do launcher: encerra so o que esta parado no fundo
   set -f; set -- $1; id=$1; shift
   for a; do case $a in *[!A-Za-z0-9._]*) ;; *) pidof "$a" >/dev/null && am kill "$a" >/dev/null 2>&1;; esac; done
+  # O driver de video guarda a memoria do ultimo jogo (4 GB apos o Ocarina).
+  # 2 = so reservas do kernel: devolve isso e mantem os arquivos ja lidos.
+  echo 2 > /proc/sys/vm/drop_caches 2>/dev/null
   set +f; echo "$id" > $W/liberou; chmod 644 $W/liberou
 }
 desmonta() { # o que a AYN pediu por ultimo volta para o chip

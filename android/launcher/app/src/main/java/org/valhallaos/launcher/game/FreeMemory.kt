@@ -7,6 +7,7 @@ import android.os.Bundle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import org.valhallaos.launcher.data.HeavyGames
 import org.valhallaos.launcher.data.InstalledAppsRepository
 import java.io.File
 import kotlin.math.roundToInt
@@ -16,31 +17,49 @@ import kotlin.math.roundToInt
  * request from any app, so the Ponte hands the list to stock/scripts/teto.sh,
  * whose "am kill" never touches what is on screen, playing sound or in use.
  * Games and emulators are left alone here: one may hold unsaved progress.
+ * teto.sh then gives back the memory that the video driver kept from the last
+ * game: 4 GB after Ocarina of Time (relatorio of 28/12/2026).
  * Returns what to tell the person, from the memory measured before and after.
  */
 suspend fun freeMemory(context: Context): String = withContext(Dispatchers.IO) {
     val system = context.getSystemService(ActivityManager::class.java)
     fun available() = ActivityManager.MemoryInfo().also(system::getMemoryInfo).availMem
     val before = available()
-    val id = System.currentTimeMillis().toString()
-    try {
-        val list = (listOf(id) + idleApps(context)).joinToString(" ")
-        context.contentResolver.call(PONTE, "free", null, Bundle().apply { putString("apps", list) })
-    } catch (e: RuntimeException) { // an older Ponte, or it died
-        return@withContext "A Ponte não conseguiu liberar."
-    }
-    repeat(WAITS) {
-        delay(WAIT_MS)
-        if (runCatching { DONE.readText().trim() }.getOrNull() == id) {
+    when (clean(context, emptySet(), WAITS)) {
+        null -> "A Ponte não conseguiu liberar."
+        false -> "Não liberou: o serviço de velocidade do Valhalla está desligado."
+        true -> {
             delay(SETTLE_MS)
-            return@withContext freedText(available() - before)
+            freedText(available() - before)
         }
     }
-    "Não liberou: o serviço de velocidade do Valhalla está desligado."
+}
+
+/** The same before a heavy game opens. Gives up soon: it never keeps the game from opening. [keep]: apps not to end. */
+suspend fun makeRoom(context: Context, keep: Set<String>) {
+    withContext(Dispatchers.IO) { clean(context, keep, ROOM_WAITS) }
+}
+
+/** True when teto.sh finished, false when it did not answer in time, null when it could not be asked. */
+private suspend fun clean(context: Context, keep: Set<String>, waits: Int): Boolean? {
+    if (!DONE.parentFile!!.isDirectory) return false // teto.sh is not running
+    val id = System.currentTimeMillis().toString()
+    try {
+        val list = (listOf(id) + idleApps(context).filter { it !in keep }).joinToString(" ")
+        context.contentResolver.call(PONTE, "free", null, Bundle().apply { putString("apps", list) })
+    } catch (e: RuntimeException) { // an older Ponte, or it died
+        return null
+    }
+    repeat(waits) {
+        delay(WAIT_MS)
+        if (runCatching { DONE.readText().trim() }.getOrNull() == id) return true
+    }
+    return false
 }
 
 internal fun idleApps(context: Context): List<String> = InstalledAppsRepository(context).launchableApps()
-    .filter { !it.isGame }.mapNotNull { it.packageName }.filter { it !in InstalledAppsRepository.PLAYERS }
+    .filter { !it.isGame }.mapNotNull { it.packageName }
+    .filter { it !in InstalledAppsRepository.PLAYERS && !HeavyGames.isPort(it) }
 
 /** Small changes happen by themselves all the time: they are not a result. */
 internal fun freedText(bytes: Long): String {
@@ -51,5 +70,6 @@ internal fun freedText(bytes: Long): String {
 private val PONTE = Uri.parse("content://org.valhallaos.ponte")
 private val DONE = File("/dev/valhalla/liberou")
 private const val WAITS = 40
+private const val ROOM_WAITS = 20
 private const val WAIT_MS = 250L
 private const val SETTLE_MS = 1_000L

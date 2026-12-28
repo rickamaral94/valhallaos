@@ -53,12 +53,14 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.valhallaos.launcher.data.GameLauncher
+import org.valhallaos.launcher.data.HeavyGames
 import org.valhallaos.launcher.data.KnownPresets
 import org.valhallaos.launcher.data.Library
 import org.valhallaos.launcher.data.RomSystem
 import org.valhallaos.launcher.data.RomSystems
 import org.valhallaos.launcher.game.GamePrefs
 import org.valhallaos.launcher.game.GameSessionService
+import org.valhallaos.launcher.game.makeRoom
 import org.valhallaos.launcher.game.tvOf
 import org.valhallaos.launcher.model.LibraryItem
 import org.valhallaos.launcher.model.PowerChoice
@@ -229,6 +231,10 @@ fun ValhallaLauncherApp(
         return problem == null
     }
 
+    /** For a heavy game without a mode of its own. Only on AYN's firmware: the ROM asks before Ultra. */
+    fun automatic(item: LibraryItem): PowerChoice? =
+        if (power.isVendor) HeavyGames.modeFor(item, power.state?.global?.refreshHz) else null
+
     /** The open game that opening [item] would close, if any. */
     fun closedBy(item: LibraryItem): LibraryItem? = library.openGame
         ?.takeIf { it.id != item.id && item.packageName == null }
@@ -239,7 +245,7 @@ fun ValhallaLauncherApp(
     fun play(item: LibraryItem, card: String, restart: Boolean = false, editTouches: Boolean = false, sure: Boolean = false) {
         returnTo = card
         library.forgetDeadGame()
-        val choice = library.power(item)
+        val choice = library.power(item) ?: automatic(item)
         val losing = closedBy(item) ?: item.takeIf { restart }
         when {
             losing != null && !sure -> ask(
@@ -259,7 +265,16 @@ fun ValhallaLauncherApp(
             else -> scope.launch {
                 opening = true
                 try {
+                    // Not when going back to a game that is already open.
+                    val room = if (power.isVendor && HeavyGames.isHeavy(item) && (restart || library.openGame?.id != item.id)) {
+                        message = "Preparando ${item.title}…"
+                        val app = launcher.packageFor(item, library.preferredEmulator(item.system))
+                        launch { makeRoom(context, setOfNotNull(app, library.openGame?.packageName)) }
+                    } else {
+                        null
+                    }
                     val warning = power.startGame(item.id, choice)
+                    room?.join()
                     if (!open(item, restart, editTouches)) {
                         power.endGame()
                     } else if (warning != null) {
@@ -469,14 +484,17 @@ fun ValhallaLauncherApp(
 
     fun savePower(item: LibraryItem, choice: PowerChoice?) {
         library.setPower(item, choice)
-        val what = choice?.let { "Salvo: ${it.label} em ${item.title}." } ?: "${item.title} segue o modo do console."
+        val what = choice?.let { "Salvo: ${it.label} em ${item.title}." }
+            ?: automatic(item)?.let { "${item.title} abre em ${it.mode.label}." }
+            ?: "${item.title} segue o modo do console."
         message = if (power.isSimulated) "$what Só tem efeito na ROM Valhalla." else what
     }
 
     fun askPower(item: LibraryItem) {
         val saved = library.power(item)
         val advised = KnownPresets.byPackage[item.packageName]
-        val base = saved ?: advised?.let { PowerChoice(it.profile, it.profile.refreshOrDefault(it.refreshHz)) }
+        val auto = automatic(item)
+        val base = saved ?: auto ?: advised?.let { PowerChoice(it.profile, it.profile.refreshOrDefault(it.refreshHz)) }
             ?: power.state?.global ?: PowerChoice(PowerProfile.BALANCED, PowerProfile.BALANCED.defaultRefreshHz)
         fun choose(mode: PowerProfile) {
             val choice = base.to(mode, rates)
@@ -494,9 +512,14 @@ fun ValhallaLauncherApp(
         ask(
             Question(
                 "Modo de energia", "Vale sempre que ${item.title} abrir. Ao sair, volta o modo do console.",
-                listOf(Choice("Seguir o console", if (saved == null) "✓ Ativo" else "", power.state?.global?.mode?.label) { savePower(item, null) }) +
+                listOf(
+                    Choice(
+                        if (auto == null) "Seguir o console" else "Automático", if (saved == null) "✓ Ativo" else "",
+                        auto?.let { "Jogo pesado: ${it.mode.label} e memória limpa ao abrir" } ?: power.state?.global?.mode?.label,
+                    ) { savePower(item, null) },
+                ) +
                     PowerProfile.entries.map { mode ->
-                        val mark = "✓ Ativo".takeIf { mode == saved?.mode } ?: "Sugerido".takeIf { mode == advised?.profile }
+                        val mark = "✓ Ativo".takeIf { mode == saved?.mode } ?: "Sugerido".takeIf { mode == (auto?.mode ?: advised?.profile) }
                         Choice(mode.label, listOfNotNull(power.ceiling(mode), mark).joinToString("  ·  "), power.describe(mode), colorOf(mode)) { choose(mode) }
                     },
                 if (saved == null) 0 else saved.mode.ordinal + 1,
@@ -523,6 +546,7 @@ fun ValhallaLauncherApp(
                             favorite = detail.id in library.favorites,
                             pageFocus = pageFocus,
                             saved = library.power(detail),
+                            automatic = automatic(detail),
                             power = power,
                             emulator = emulatorOf(detail),
                             isOpen = library.openGame?.id == detail.id,
