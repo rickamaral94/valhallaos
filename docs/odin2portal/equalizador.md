@@ -16,3 +16,8 @@ Ordem: medir sem equalizador, ouvir com e sem, `atraso` com e sem, testar um jog
 
 ## Queixa do usuario (28/12/2026): falta grave e som de lata, no alto-falante
 Pontos de partida para ouvir: `som-suave.cfg` e `som-forte.cfg` (cortam 2 a 4 kHz, preservam 160 a 315 Hz). A medida decide os numeros finais. Abaixo do que o alto-falante alcanca, nao forcar: so distorce.
+
+## No Odin (28/12/2026, de longe)
+- A curva de volume foi aceita, e o usuario aprovou a subida no alto-falante. Ligada so ate reiniciar.
+- O firmware so aceita o `DynamicsProcessing` na variante de resolucao de frequencia. A outra, usada antes, falhava. `som.sh` travava ao conferir processo ja encerrado. Os dois corrigidos.
+- Com o equalizador fino, o sistema tira o caminho rapido: atraso medido de 104 ms para 140 a 150 ms (trilha de teste, buffer de 3844 quadros). Falta ouvir, testar em jogo e decidir se fica fixo.

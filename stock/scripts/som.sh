@@ -4,7 +4,7 @@
 # Nao ligar mais ao iniciar, pelo PC:  adb shell settings put global valhalla_som 0
 D=/data/valhalla; J=$D/som.dex; C=$D/som.cfg; P=$D/som.pid; L=$D/som.log
 diz() { echo "$*"; }
-vivo() { p=$(cat $P 2>/dev/null); [ "$p" ] && tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null | grep -q "ValhallaSom roda"; }
+vivo() { p=$(cat $P 2>/dev/null); [ "$p" ] && grep -qa ValhallaSom /proc/$p/cmdline 2>/dev/null; }
 para() { vivo || return 0; kill $p; i=0; while vivo; do i=$((i+1)); [ $i -gt 10 ] && kill -9 $p; [ $i -gt 15 ] && return 1; sleep 0.3; done; rm -f $P; }
 case $1 in
   liga)

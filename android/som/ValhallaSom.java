@@ -53,7 +53,7 @@ public class ValhallaSom {
             e.setEnabled(true); return e;
         }
         DynamicsProcessing.Config cfg = new DynamicsProcessing.Config.Builder(
-                DynamicsProcessing.VARIANT_FAVOR_TIME_RESOLUTION, 2, true, FAIXAS, false, 0, false, 0, false).setPreferredFrameDuration(5f).build();
+                DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2, true, FAIXAS, false, 0, false, 0, false).setPreferredFrameDuration(5f).build();
         DynamicsProcessing.Eq eq = new DynamicsProcessing.Eq(true, true, FAIXAS);
         for (int i = 0; i < FAIXAS; i++)
             eq.setBand(i, new DynamicsProcessing.EqBand(true, (float) corte(i + 1), (float) ganho(m, Math.sqrt(corte(i) * corte(i + 1)))));
