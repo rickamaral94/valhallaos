@@ -103,6 +103,19 @@ libera() { # "numero app app ...", do launcher: encerra so o que esta parado no 
   echo 2 > /proc/sys/vm/drop_caches 2>/dev/null
   set +f; echo "$id" > $W/liberou; chmod 644 $W/liberou
 }
+# Perguntar os ajustes abre 4 programas; a cada segundo isso gastava 16% de um
+# nucleo. O Android regrava este arquivo quando algum ajuste muda: so entao le
+# de novo (e a cada 30 s, por garantia). A comparacao e em segundos inteiros:
+# na duvida ela le uma vez a mais, nunca a menos.
+AJ=/data/system/users/0/settings_system.xml; LIDO=-99
+mudou() {
+  [ -e $AJ ] && [ $W/lido -nt $AJ ] && [ $((SECONDS-LIDO)) -lt 30 ] && return 1
+  : > $W/lido; LIDO=$SECONDS
+}
+espera() { # 1 s sem abrir programa; se nao esperar de verdade, usa o sleep
+  [ "$ESP" ] || { sleep 1; return; }
+  read -t 1 -u9 x
+}
 desmonta() { # o que a AYN pediu por ultimo volta para o chip
   for n in $NOS; do
     grep -q " /sys/$(readlink -f /sys/$n | cut -c6-) " /proc/mounts && umount /sys/$n
@@ -123,13 +136,17 @@ case "$1" in
     mkdir -p $S && mount -t sysfs sysfs $S || { echo "sem acesso ao sysfs"; exit 1; }
     for n in $NOS; do f=$W/$(nome $n); cat /sys/$n > $f; chmod 644 $f; mount --bind $f /sys/$n || { echo "nao cobriu $n"; desmonta; exit 1; }; done
     (
-      trap '' HUP; sensores; m=; feito=$(settings get system valhalla_liberar)
+      trap '' HUP; sensores
+      ESP=; mkfifo $W/espera && exec 9<>$W/espera && { i=$SECONDS; read -t 2 -u9 x; [ $((SECONDS-i)) -ge 1 ] && ESP=1; }
+      m=; feito=$(settings get system valhalla_liberar)
       while [ ! -e $W/parar ]; do
         calor && [ "$m" ] && teto $m
-        q=$(qual); [ "$q" = "$m" ] || { m=$q; teto $m; echo $m > $W/modo; chmod 644 $W/modo; }
+        if mudou; then
+          q=$(qual); [ "$q" = "$m" ] || { m=$q; teto $m; echo $m > $W/modo; chmod 644 $W/modo; }
+          l=$(settings get system valhalla_liberar); [ "$l" = "$feito" ] || { feito=$l; libera "$l"; }
+        fi
         ram
-        l=$(settings get system valhalla_liberar); [ "$l" = "$feito" ] || { feito=$l; libera "$l"; }
-        sleep 1
+        espera
       done
       desmonta
     ) </dev/null >/dev/null 2>&1 &
