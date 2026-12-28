@@ -28,8 +28,9 @@ data class GameTuning(
     val look: Spot? = null,
     /**
      * Work goes to the fast cores at once, in Ultra (stock/scripts/teto.sh). For
-     * games that miss their speed: Red Dead 23.6 to 25.1 FPS. In one that
-     * already runs at 60 it only spends more: Mario Odyssey, 28/12/2026.
+     * games that miss their speed: Red Dead keeps its 23.5 FPS with 7% less
+     * power. In one that already runs at 60 it only spends more: Mario
+     * Odyssey, 28/12/2026.
      */
     val boost: Boolean = false,
 ) {

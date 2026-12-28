@@ -14,8 +14,9 @@
 # No Ultra, com um jogo na frente, a RAM nao desacelera (4224 MHz). Com ela solta
 # o Mario Odyssey oscilava: 58-59 FPS e 17% dos quadros fora do ritmo; assim, 60 e
 # 7%. No launcher, com a tela apagada ou quente demais (94 C / GPU 84), ela solta.
-# Impulso: so no jogo em que a pessoa ligou, no Ultra e com o processador frio. O
-# Red Dead foi de 23,6 para 25,1 FPS; no Odyssey, que ja da 60, so gastou mais.
+# Impulso (o kernel usa logo os nucleos rapidos): so no jogo em que a pessoa ligou
+# e no Ultra. Com o teto cheio ele passa de 90 C em segundos e a media nao melhora;
+# por isso, junto dele o teto e 2842 MHz. No Odyssey, que ja da 60, so gastou mais.
 # LC, LX e LG trocam esses limites, para testar sem esquentar.
 LC=${LC:-90}; LX=${LX:-94}; LG=${LG:-84}
 umask 022 # o servico da AYN chama com 077 e o launcher precisa ler o modo
@@ -28,6 +29,7 @@ real() { for n in $NOS; do echo "$n=$(cat $S/$n)"; done; }
 # teto: cpu pequeno, medio, grande (kHz), nivel da GPU (2=550 4=401 MHz), piso dela.
 # Com a imagem do gpu692.py o nivel 0 e 692 MHz, so para o Ultra, e 680 e o 1;
 # no firmware original o nivel 0 e 680 e o Ultra fica igual ao Performance.
+BO=/proc/sys/walt/sched_boost; IM=0; IA=0
 teto() {
   P=0; case "$(cat $S/$GPU/freq_table_mhz)" in 6[89][1-9]" 680 "*|7[0-9][0-9]" 680 "*) P=1;; esac
   case $1 in
@@ -36,6 +38,7 @@ teto() {
     ultra) set -- 2016000 2803200 3187200 0 $((P+2));;
     *) set -- 2016000 2803200 3187200 $P $((P+2));;
   esac
+  [ $IA = 1 ] && set -- $1 $(menor $2 2457600) $(menor $3 2841600) $4 $5
   case $QC in # teto do processador quando esquenta
     1) set -- $(menor $1 1785600) $(menor $2 2323200) $(menor $3 2726400) $4 $5;;
     2) set -- $(menor $1 1344000) $(menor $2 1651200) $(menor $3 1977600) $4 $5;;
@@ -46,7 +49,6 @@ teto() {
   echo 595200 > $S/$CPU/policy7/scaling_min_freq; echo $3 > $S/$CPU/policy7/scaling_max_freq
   echo $4 > $S/$GPU/max_pwrlevel; echo $5 > $S/$GPU/min_pwrlevel
 }
-BO=/proc/sys/walt/sched_boost; IM=0; IA=0
 RA=; JG=0
 jogo() { # JG=1 se ha um app na frente que nao e o launcher nem do sistema
   JG=0
@@ -61,11 +63,11 @@ jogo() { # JG=1 se ha um app na frente que nao e o launcher nem do sistema
 ram() { # piso da RAM e impulso; so escreve quando muda
   r=547000
   if [ "$m" = ultra ] && [ $QC != 2 ] && [ $QG = 0 ]; then jogo; [ $JG = 1 ] && r=4224000; fi
-  i=0; [ "$IM" = 1 ] && [ $r = 4224000 ] && [ $QC = 0 ] && i=1
+  i=0; [ "$IM" = 1 ] && [ $r = 4224000 ] && i=1
   if [ $i = 1 ]; then # o Android zera isto depois dos impulsos dele: repoe
     read b < $BO; [ "$b" = 0 ] && echo 1 > $BO
   elif [ $IA = 1 ]; then echo 0 > $BO; fi
-  [ $i = $IA ] || { IA=$i; echo $i > $W/impulso; chmod 644 $W/impulso; }
+  [ $i = $IA ] || { IA=$i; teto $m; echo $i > $W/impulso; chmod 644 $W/impulso; }
   [ "$r" = "$RA" ] && return
   RA=$r; echo $r > $S/$RAM; echo $r > $W/ram; chmod 644 $W/ram
 }
