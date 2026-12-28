@@ -11,6 +11,9 @@
 # protecao abaixo so baixa o nosso proprio teto, antes de o chip chegar neles.
 # Processador a 90 C usa o teto do Balanceado; se ainda assim passar de 94, o do
 # Eco. A GPU a 84 C cai para 550 MHz. Volta ao modo pedido apos 8 leituras frias.
+# No Ultra, com um jogo na frente, a RAM nao desacelera (4224 MHz). Com ela solta
+# o Mario Odyssey oscilava: 58-59 FPS e 17% dos quadros fora do ritmo; assim, 60 e
+# 7%. No launcher, com a tela apagada ou quente demais (94 C / GPU 84), ela solta.
 # LC, LX e LG trocam esses limites, para testar sem esquentar.
 LC=${LC:-90}; LX=${LX:-94}; LG=${LG:-84}
 umask 022 # o servico da AYN chama com 077 e o launcher precisa ler o modo
@@ -40,7 +43,23 @@ teto() {
   echo 499200 > $S/$CPU/policy3/scaling_min_freq; echo $2 > $S/$CPU/policy3/scaling_max_freq
   echo 595200 > $S/$CPU/policy7/scaling_min_freq; echo $3 > $S/$CPU/policy7/scaling_max_freq
   echo $4 > $S/$GPU/max_pwrlevel; echo $5 > $S/$GPU/min_pwrlevel
-  echo 547000 > $S/$RAM
+}
+RA=; JG=0
+jogo() { # JG=1 se ha um app na frente que nao e o launcher nem do sistema
+  JG=0
+  while read p; do
+    c=; read -r c < /proc/$p/cmdline
+    case $c in
+      ''|/*|system_server*|org.valhallaos.*|com.odin.*|com.ayn.*|com.android.*|com.google.*) ;;
+      *.*) JG=1; return;;
+    esac
+  done < /dev/cpuset/top-app/cgroup.procs
+}
+ram() { # piso da RAM; so escreve quando muda
+  r=547000
+  if [ "$m" = ultra ] && [ $QC != 2 ] && [ $QG = 0 ]; then jogo; [ $JG = 1 ] && r=4224000; fi
+  [ "$r" = "$RA" ] && return
+  RA=$r; echo $r > $S/$RAM; echo $r > $W/ram; chmod 644 $W/ram
 }
 QC=0; QG=0; FC=0; FG=0; ZC=; ZG=
 menor() { [ $1 -lt $2 ] && echo $1 || echo $2; }
@@ -108,6 +127,7 @@ case "$1" in
       while [ ! -e $W/parar ]; do
         calor && [ "$m" ] && teto $m
         q=$(qual); [ "$q" = "$m" ] || { m=$q; teto $m; echo $m > $W/modo; chmod 644 $W/modo; }
+        ram
         l=$(settings get system valhalla_liberar); [ "$l" = "$feito" ] || { feito=$l; libera "$l"; }
         sleep 1
       done
