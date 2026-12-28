@@ -26,10 +26,16 @@ data class GameTuning(
     val move: Spot? = null,
     /** Right stick as a finger that drags the camera. */
     val look: Spot? = null,
+    /**
+     * Work goes to the fast cores at once, in Ultra (stock/scripts/teto.sh). For
+     * games that miss their speed: Red Dead 23.6 to 25.1 FPS. In one that
+     * already runs at 60 it only spends more: Mario Odyssey, 28/12/2026.
+     */
+    val boost: Boolean = false,
 ) {
     val touches: Int get() = touch.size + listOfNotNull(move, look).size
     val usesInput: Boolean get() = turbo.isNotEmpty() || touches > 0
-    val isDefault: Boolean get() = hud == HudMode.OFF && !usesInput
+    val isDefault: Boolean get() = hud == HudMode.OFF && !usesInput && !boost
 
     /** The request for `valhalla-input`; null when there is nothing to ask. */
     fun plan(rotation: Int): String? {
@@ -50,6 +56,7 @@ data class GameTuning(
         .put("touch", JSONObject().also { o -> touch.forEach { (b, s) -> o.put(b, s.text()) } })
         .putOpt("move", move?.text())
         .putOpt("look", look?.text())
+        .put("boost", boost)
         .toString()
 
     companion object {
@@ -70,6 +77,7 @@ data class GameTuning(
                 touch = BUTTONS.mapNotNull { b -> spot(touch?.optString(b))?.let { b to it } }.toMap(),
                 move = spot(o.optString("move")),
                 look = spot(o.optString("look")),
+                boost = o.optBoolean("boost"),
             )
         } catch (e: JSONException) {
             GameTuning()

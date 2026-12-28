@@ -14,6 +14,8 @@
 # No Ultra, com um jogo na frente, a RAM nao desacelera (4224 MHz). Com ela solta
 # o Mario Odyssey oscilava: 58-59 FPS e 17% dos quadros fora do ritmo; assim, 60 e
 # 7%. No launcher, com a tela apagada ou quente demais (94 C / GPU 84), ela solta.
+# Impulso: so no jogo em que a pessoa ligou, no Ultra e com o processador frio. O
+# Red Dead foi de 23,6 para 25,1 FPS; no Odyssey, que ja da 60, so gastou mais.
 # LC, LX e LG trocam esses limites, para testar sem esquentar.
 LC=${LC:-90}; LX=${LX:-94}; LG=${LG:-84}
 umask 022 # o servico da AYN chama com 077 e o launcher precisa ler o modo
@@ -44,6 +46,7 @@ teto() {
   echo 595200 > $S/$CPU/policy7/scaling_min_freq; echo $3 > $S/$CPU/policy7/scaling_max_freq
   echo $4 > $S/$GPU/max_pwrlevel; echo $5 > $S/$GPU/min_pwrlevel
 }
+BO=/proc/sys/walt/sched_boost; IM=0; IA=0
 RA=; JG=0
 jogo() { # JG=1 se ha um app na frente que nao e o launcher nem do sistema
   JG=0
@@ -55,9 +58,14 @@ jogo() { # JG=1 se ha um app na frente que nao e o launcher nem do sistema
     esac
   done < /dev/cpuset/top-app/cgroup.procs
 }
-ram() { # piso da RAM; so escreve quando muda
+ram() { # piso da RAM e impulso; so escreve quando muda
   r=547000
   if [ "$m" = ultra ] && [ $QC != 2 ] && [ $QG = 0 ]; then jogo; [ $JG = 1 ] && r=4224000; fi
+  i=0; [ "$IM" = 1 ] && [ $r = 4224000 ] && [ $QC = 0 ] && i=1
+  if [ $i = 1 ]; then # o Android zera isto depois dos impulsos dele: repoe
+    read b < $BO; [ "$b" = 0 ] && echo 1 > $BO
+  elif [ $IA = 1 ]; then echo 0 > $BO; fi
+  [ $i = $IA ] || { IA=$i; echo $i > $W/impulso; chmod 644 $W/impulso; }
   [ "$r" = "$RA" ] && return
   RA=$r; echo $r > $S/$RAM; echo $r > $W/ram; chmod 644 $W/ram
 }
@@ -143,11 +151,13 @@ case "$1" in
         calor && [ "$m" ] && teto $m
         if mudou; then
           q=$(qual); [ "$q" = "$m" ] || { m=$q; teto $m; echo $m > $W/modo; chmod 644 $W/modo; }
+          IM=$(settings get system valhalla_impulso)
           l=$(settings get system valhalla_liberar); [ "$l" = "$feito" ] || { feito=$l; libera "$l"; }
         fi
         ram
         espera
       done
+      [ $IA = 1 ] && echo 0 > $BO
       desmonta
     ) </dev/null >/dev/null 2>&1 &
     sleep 1; echo "ligado";;

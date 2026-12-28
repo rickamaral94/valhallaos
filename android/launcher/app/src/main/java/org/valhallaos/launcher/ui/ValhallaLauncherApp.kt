@@ -233,7 +233,7 @@ fun ValhallaLauncherApp(
 
     /** For a heavy game without a mode of its own. Only on AYN's firmware: the ROM asks before Ultra. */
     fun automatic(item: LibraryItem): PowerChoice? =
-        if (power.isVendor) HeavyGames.modeFor(item, power.state?.global?.refreshHz) else null
+        if (power.isVendor) HeavyGames.modeFor(item) else null
 
     /** The open game that opening [item] would close, if any. */
     fun closedBy(item: LibraryItem): LibraryItem? = library.openGame

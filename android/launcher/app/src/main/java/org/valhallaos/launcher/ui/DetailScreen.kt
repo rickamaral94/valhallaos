@@ -116,20 +116,25 @@ fun DetailScreen(
                 OptionRow("Desinstalar", onAppInfo, glyph = Glyph.SLIDERS, opens = true)
             }
         }
-        if (item.isGame) GameTools(tuning, power.isSimulated || power.isVendor, onTuning, onEditTouches)
+        if (item.isGame) GameTools(tuning, power.hasCeilings, power.isSimulated || power.isVendor, onTuning, onEditTouches)
     }
 }
 
 /** What stays on top of the game, and what the controller does in it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GameTools(tuning: GameTuning, limited: Boolean, onTuning: (GameTuning) -> Unit, onEditTouches: () -> Unit) {
+private fun GameTools(tuning: GameTuning, canBoost: Boolean, limited: Boolean, onTuning: (GameTuning) -> Unit, onEditTouches: () -> Unit) {
     Text("Durante o jogo", Modifier.padding(top = 16.dp, bottom = 4.dp), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White)
     if (limited) Note("No firmware da AYN os números na tela funcionam; turbo e toques mapeados ainda não.", Modifier.padding(bottom = 6.dp))
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         OptionRow("Números na tela", {
             onTuning(tuning.copy(hud = HudMode.entries[(tuning.hud.ordinal + 1) % HudMode.entries.size]))
         }, tuning.hud.label.replaceFirstChar { it.uppercase() }, glyph = Glyph.GAUGE)
+        if (canBoost) OptionRow(
+            "Impulso do processador", { onTuning(tuning.copy(boost = !tuning.boost)) }, if (tuning.boost) "Ligado" else "Desligado",
+            detail = "Só no Ultra, para jogo que não chega na velocidade certa. Gasta e esquenta mais. Vale na próxima abertura.",
+            glyph = Glyph.BOLT,
+        )
         OptionRow("Mapear toques", onEditTouches, if (tuning.touches == 0) "" else "${tuning.touches} posicionados", glyph = Glyph.PAD, opens = true)
         if (tuning.touches > 0) OptionRow("Apagar toques", { onTuning(tuning.copy(touch = emptyMap(), move = null, look = null)) }, glyph = Glyph.PAD)
     }

@@ -18,7 +18,12 @@ object HeavyGames {
 
     fun isHeavy(item: LibraryItem): Boolean = item.system in SYSTEMS || isPort(item.packageName)
 
-    /** The mode [item] opens in when none was chosen; null follows the console. The screen keeps its own rate. */
-    fun modeFor(item: LibraryItem, consoleHz: Int?): PowerChoice? =
-        if (!isHeavy(item)) null else PowerProfile.ULTRA.let { PowerChoice(it, it.refreshOrDefault(consoleHz ?: it.defaultRefreshHz)) }
+    /**
+     * The mode [item] opens in when none was chosen; null follows the console.
+     * Always 120 Hz: at 60 a finished frame waits 53-60 ms for the screen instead
+     * of 11 (Mario Odyssey, 28/12/2026), and the screen does not go back to 120
+     * while a game runs at a steady 60.
+     */
+    fun modeFor(item: LibraryItem): PowerChoice? =
+        if (!isHeavy(item)) null else PowerChoice(PowerProfile.ULTRA, PowerProfile.ULTRA.defaultRefreshHz)
 }

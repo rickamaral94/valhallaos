@@ -57,6 +57,11 @@ private suspend fun clean(context: Context, keep: Set<String>, waits: Int): Bool
     return false
 }
 
+/** Tells teto.sh what the game in front asked for. An older Ponte does not know the word: then nothing changes. */
+suspend fun askBoost(context: Context, on: Boolean): Boolean = withContext(Dispatchers.IO) {
+    runCatching { context.contentResolver.call(PONTE, "boost", null, Bundle().apply { putBoolean("on", on) }) }.getOrNull() != null
+}
+
 internal fun idleApps(context: Context): List<String> = InstalledAppsRepository(context).launchableApps()
     .filter { !it.isGame }.mapNotNull { it.packageName }
     .filter { it !in InstalledAppsRepository.PLAYERS && !HeavyGames.isPort(it) }

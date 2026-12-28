@@ -109,6 +109,7 @@ class GameSessionService : Service() {
         displays.unregisterDisplayListener(turned)
         displays.registerDisplayListener(turned, Handler(Looper.getMainLooper()))
         applyInput()
+        applyBoost(prefs.tuning(gameId).boost)
         showHud()
         showHandle()
         if (intent.getBooleanExtra(EDIT, false)) showChip()
@@ -140,6 +141,11 @@ class GameSessionService : Service() {
                 tools.startInput(plan)?.let { tell("Turbo e toques desligados: $it.") }
             }
         }
+    }
+
+    private fun applyBoost(on: Boolean) {
+        if (!power.isVendor) return
+        scope.launch { if (!askBoost(this@GameSessionService, on) && on) tell("Impulso não aplicado: atualize a Ponte.") }
     }
 
     private fun showHud() {
@@ -220,8 +226,15 @@ class GameSessionService : Service() {
 
     /** Only for this game: back in the launcher the console's own mode returns. */
     private suspend fun setMode(mode: PowerProfile): String {
-        val hz = mode.refreshOrDefault((power.state?.global ?: PowerChoice(mode, mode.defaultRefreshHz)).refreshHz)
-        return power.startGame(gameId, PowerChoice(mode, hz)) ?: "${mode.label} até sair do jogo."
+        // The rate the game has now, not the console's: 60 Hz would add 45 ms to every button.
+        val now = power.state?.active?.refreshHz ?: mode.defaultRefreshHz
+        val hz = mode.refreshOrDefault(now)
+        val warning = power.startGame(gameId, PowerChoice(mode, hz))
+        return warning ?: if (hz < now) {
+            "${mode.label} até sair do jogo. A tela só volta a $now Hz quando você sair."
+        } else {
+            "${mode.label} até sair do jogo."
+        }
     }
 
     private fun closePanel() {
@@ -347,6 +360,8 @@ class GameSessionService : Service() {
         displays.unregisterDisplayListener(turned)
         clearWindows()
         scope.cancel()
+        val context = applicationContext
+        if (power.isVendor) CoroutineScope(Dispatchers.Main.immediate).launch { askBoost(context, false) }
         if (tools.available) {
             CoroutineScope(Dispatchers.Main.immediate).launch { // outlives this service by two short requests
                 tools.stopInput()

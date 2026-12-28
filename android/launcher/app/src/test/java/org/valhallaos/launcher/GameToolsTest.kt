@@ -28,13 +28,14 @@ import java.io.IOException
 class GameToolsTest {
 
     private val tuning = GameTuning(
-        HudMode.FULL, setOf("a", "rb"), 16, mapOf("x" to Spot(5000, 7000)), Spot(1500, 7500), Spot(8000, 4000),
+        HudMode.FULL, setOf("a", "rb"), 16, mapOf("x" to Spot(5000, 7000)), Spot(1500, 7500), Spot(8000, 4000), boost = true,
     )
 
     @Test
     fun `a tuning survives being saved and damage is dropped`() {
         assertEquals(tuning, GameTuning.parse(tuning.save()))
         assertEquals(GameTuning(), GameTuning.parse("lixo"))
+        assertEquals(false, GameTuning(boost = true).isDefault)
         assertEquals(
             GameTuning(touch = mapOf("b" to Spot(1, 2))),
             GameTuning.parse("""{"hud":"HUGE","turbo":"a;reboot,start","hz":900,"touch":{"b":"1:2","q":"1:2","x":"1:99999","y":"1"}}"""),
