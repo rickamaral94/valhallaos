@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -129,5 +130,12 @@ class GameToolsTest {
         val bar = editor.getChildAt(0) as android.view.ViewGroup
         bar.getChildAt(0).performClick()
         assertEquals(GameTuning(touch = mapOf("x" to Spot(1000, 1000))), saved)
+    }
+
+    @Test
+    fun memoryIsCleanedBeforeAGameOnlyWhenShort() {
+        val gb = 1024L * 1024 * 1024
+        assertTrue(org.valhallaos.launcher.game.isShort(4 * gb)) // the video driver still holds the last game
+        assertFalse(org.valhallaos.launcher.game.isShort(8 * gb)) // the usual, back in the launcher
     }
 }

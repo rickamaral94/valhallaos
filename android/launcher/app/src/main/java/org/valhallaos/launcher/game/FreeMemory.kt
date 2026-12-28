@@ -9,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.valhallaos.launcher.data.HeavyGames
 import org.valhallaos.launcher.data.InstalledAppsRepository
+import org.valhallaos.launcher.data.debugNote
 import org.valhallaos.launcher.model.CpuPlan
 import java.io.File
 import kotlin.math.roundToInt
@@ -36,10 +37,23 @@ suspend fun freeMemory(context: Context): String = withContext(Dispatchers.IO) {
     }
 }
 
-/** The same before a heavy game opens. Gives up soon: it never keeps the game from opening. [keep]: apps not to end. */
+/**
+ * The same before a heavy game opens, only when memory is short: with 8 GB
+ * available it gave nothing back and held the game for 2 to 3 s (Odin, 28/12/2026).
+ * Gives up soon: it never keeps the game from opening. [keep]: apps not to end.
+ */
 suspend fun makeRoom(context: Context, keep: Set<String>) {
-    withContext(Dispatchers.IO) { clean(context, keep, ROOM_WAITS) }
+    withContext(Dispatchers.IO) {
+        val now = ActivityManager.MemoryInfo()
+        context.getSystemService(ActivityManager::class.java).getMemoryInfo(now)
+        val short = isShort(now.availMem)
+        debugNote { "memória: ${now.availMem / 1_048_576} MB, ${if (short) "limpa" else "não limpa"}" }
+        if (short) clean(context, keep, ROOM_WAITS)
+    }
 }
+
+/** What the video driver kept from the last game does not count as available, so that still leads to a cleaning. */
+internal fun isShort(available: Long): Boolean = available < ROOM_BYTES
 
 /** True when teto.sh finished, false when it did not answer in time, null when it could not be asked. */
 private suspend fun clean(context: Context, keep: Set<String>, waits: Int): Boolean? {
@@ -82,6 +96,8 @@ internal fun freedText(bytes: Long): String {
 
 private val PONTE = Uri.parse("content://org.valhallaos.ponte")
 private val DONE = File("/dev/valhalla/liberou")
+/** The heaviest measured, BOTW, takes 4.6 GB; the rest is slack. */
+private const val ROOM_BYTES = 6L * 1024 * 1024 * 1024
 private const val WAITS = 40
 private const val ROOM_WAITS = 20
 private const val WAIT_MS = 250L

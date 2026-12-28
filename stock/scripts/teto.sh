@@ -136,7 +136,9 @@ qual() { # le o que o launcher ou o menu da AYN pediu
 }
 libera() { # "numero app app ...", do launcher: encerra so o que esta parado no fundo
   set -f; set -- $1; id=$1; shift
-  for a; do case $a in *[!A-Za-z0-9._]*) ;; *) pidof "$a" >/dev/null && am kill "$a" >/dev/null 2>&1;; esac; done
+  # Uma lista so: perguntar app por app (pidof) levava 56 ms cada, uns 2 s ao todo.
+  vivos=" $(ps -A -o NAME | tr '\n' ' ') "
+  for a; do case $a in *[!A-Za-z0-9._]*) ;; *) case "$vivos" in *" $a "*) am kill "$a" >/dev/null 2>&1;; esac;; esac; done
   # O driver de video guarda a memoria do ultimo jogo (4 GB apos o Ocarina).
   # 2 = so reservas do kernel: devolve isso e mantem os arquivos ja lidos.
   echo 2 > /proc/sys/vm/drop_caches 2>/dev/null

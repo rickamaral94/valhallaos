@@ -66,10 +66,13 @@ class InstalledAppsRepository(private val context: Context) {
     }
 }
 
-/** Tells how long [work] took, only after `setprop log.tag.Valhalla DEBUG`. */
+/** For measuring on the console: written only after `setprop log.tag.Valhalla DEBUG`. */
+internal inline fun debugNote(text: () -> String) {
+    if (Log.isLoggable("Valhalla", Log.DEBUG)) Log.d("Valhalla", text())
+}
+
+/** Notes how long [work] took. */
 internal inline fun <T> timed(what: String, work: () -> T): T {
     val start = SystemClock.elapsedRealtime()
-    return work().also {
-        if (Log.isLoggable("Valhalla", Log.DEBUG)) Log.d("Valhalla", "$what: ${SystemClock.elapsedRealtime() - start} ms")
-    }
+    return work().also { debugNote { "$what: ${SystemClock.elapsedRealtime() - start} ms" } }
 }
