@@ -13,3 +13,6 @@ Alto-falante simulado com eco e ruido: erro maximo de 1,4 dB acima de 250 Hz; ru
 Se o firmware aceita o efeito, se o atraso atrapalha jogos, a medida real e o ouvido do usuario. O microfone do notebook nao e calibrado: a medida e guia. Fone nao da para medir assim; o ajuste e de ouvido.
 
 Ordem: medir sem equalizador, ouvir com e sem, `atraso` com e sem, testar um jogo e so entao fixar.
+
+## Queixa do usuario (28/12/2026): falta grave e som de lata, no alto-falante
+Pontos de partida para ouvir: `som-suave.cfg` e `som-forte.cfg` (cortam 2 a 4 kHz, preservam 160 a 315 Hz). A medida decide os numeros finais. Abaixo do que o alto-falante alcanca, nao forcar: so distorce.

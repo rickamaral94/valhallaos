@@ -156,7 +156,7 @@ public class ValhallaSom {
             case "roda": roda(new File(a[1])); break;
             case "toca": contexto(); toca(new File(a[1])); break;
             case "atraso": contexto(); atraso(); break;
-            case "teste": teste(); return;
+            case "teste": teste(); for (int i = 1; i < a.length; i++) { Cfg c = le(Files.readAllLines(Paths.get(a[i]))); certo(c.alto != null); System.out.println(a[i] + " ok"); } return;
             default: System.out.println("roda som.cfg | toca arquivo.wav | atraso | teste");
         }
         System.exit(0);
