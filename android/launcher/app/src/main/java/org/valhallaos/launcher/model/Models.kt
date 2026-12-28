@@ -10,7 +10,8 @@ package org.valhallaos.launcher.model
 
 /**
  * The four power modes, same ids/labels/ceilings as config/profiles.json.
- * PERFORMANCE is the chip's stock maximum; ULTRA only raises the GPU. These
+ * PERFORMANCE is the chip's stock maximum; ULTRA only raises the GPU, to 692 MHz:
+ * the last step that works on the Portal, 700 and up collapse (docs/odin2portal/ultra-719.md). These
  * are ceilings the supervisor may grant; the launcher only *requests* a mode.
  */
 enum class PowerProfile(
@@ -30,7 +31,7 @@ enum class PowerProfile(
     ),
     ULTRA(
         "ultra", "Ultra Performance", "Performance com GPU em overclock",
-        3_187_200, 719, 120, setOf(60, 90, 120),
+        3_187_200, 692, 120, setOf(60, 90, 120),
     ),
     ;
 

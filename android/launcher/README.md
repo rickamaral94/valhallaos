@@ -5,10 +5,11 @@ estilo SteamOS, controlada por gamepad, com biblioteca de jogos, seção
 Aplicativos e detalhe por jogo/app com modo de energia pedido ao
 supervisor.
 
-**Estado:** a 0.8.0 (painel, curva da ventoinha, turbo, toques, TV) compila; os
-testes JVM/Robolectric ainda não rodaram com ela. Na 0.5.0 passavam, incluindo a
-navegação só com o controle. Ainda não foi executado em um Odin. Na ROM Valhalla os modos
-de energia são aplicados pelo serviço `valhallad`; em qualquer outra são prévia.
+**Estado:** a 0.16.0 (visual novo, menu lateral no Start) compila e passa nos testes
+JVM/Robolectric, incluindo a navegação só com o controle. Ainda não foi instalada no
+Odin; a última testada nele é a 0.15.0. No Windows, 2 testes de `LibraryTest` falham
+porque lá `renameTo` não substitui um arquivo existente; no Android substitui.
+`ValhallaOsTest` é pulado sem o binário do `valhallad`.
 
 ## O que tem
 
@@ -45,17 +46,18 @@ de energia são aplicados pelo serviço `valhallad`; em qualquer outra são pré
   no libretro-thumbnails (GitHub) e, para Switch e PS3, no GameTDB.com, cuja lista
   de nomes vai reduzida em `assets/covers`. Desliga em Ajustes; nada é baixado com
   um jogo aberto. Na dúvida o jogo fica sem capa, em vez de ganhar a errada.
-- Telas (`ui/`): Jogos (continuar, filtros por console, favoritos), Aplicativos,
-  Energia, Ajustes, busca e opções por item com os quatro modos de energia.
-- Botões: A joga, B volta, X opções, Y busca, LB/RB troca de seção. No toque,
-  segurar equivale a X.
+- Telas (`ui/`): Início (recentes; abas Favoritos, Plataformas e Aplicativos),
+  Biblioteca, Aplicativos, Energia, Configurações, busca e opções por item.
+  `ui/Shell.kt` tem o que elas dividem: topo, rodapé, abas, linhas, perguntas e menu.
+- Botões: A joga, B volta, X opções, Y busca, LB/RB troca de aba, Start abre o menu
+  lateral, R3 abre o desempenho. No toque, segurar equivale a X.
 - Jogo aberto: Home volta ao início do launcher e o jogo continua lá; "Voltar ao
   jogo" traz a mesma tarefa, sem recarregar a ROM. Começar de novo, ou abrir
   outra ROM no mesmo emulador, pede confirmação. O launcher não sabe se o
   Android fechou o jogo por falta de memória: nesse caso o emulador só reabre.
 - Gamepad (`ui/GamepadFocus.kt`): direcional/analógico via busca de foco do
-  Android, anel sempre visível, A confirma, B volta ao mesmo cartão, LB/RB
-  troca de seção. No LineageOS o controle embutido do Portal aparece como
+  Android, moldura branca sempre visível, A confirma, B volta ao mesmo cartão, LB/RB
+  troca de aba. No LineageOS o controle embutido do Portal aparece como
   Xbox 360 (045e:028e). `GamepadNavigationTest` percorre as telas com esses
   botões na resolução do Portal; falta confirmar no aparelho.
 - Modelo (`model/Models.kt`): modos Econômico/Balanceado/Performance/Ultra,

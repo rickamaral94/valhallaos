@@ -95,6 +95,14 @@ class GamepadNavigationTest {
         assertFocused("Chrono Trigger")
     }
 
+    /** Start, then down to the entry: the side menu always opens on the current page. */
+    private fun menu(from: Int, to: Int) {
+        press(KeyEvent.KEYCODE_BUTTON_START)
+        settle { shows("Configurações") }
+        repeat(kotlin.math.abs(to - from)) { press(if (to > from) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP) }
+        press(KeyEvent.KEYCODE_BUTTON_A)
+    }
+
     private fun startedPackage() = shadowOf(rule.activity).nextStartedActivity?.component?.packageName
 
     @Test
@@ -135,13 +143,15 @@ class GamepadNavigationTest {
         assertFocused("Jogar")
         press(KeyEvent.KEYCODE_BUTTON_B)
         assertFocused("Chrono Trigger")
-        press(KeyEvent.KEYCODE_BUTTON_R1)
+        menu(0, 1)
+        assertFocused("Chrono Trigger")
+        menu(1, 2)
         assertFocused("Configurações")
-        press(KeyEvent.KEYCODE_BUTTON_R1)
+        menu(2, 4)
         assertFocused("Abrir ajustes do aparelho")
-        press(KeyEvent.KEYCODE_BUTTON_R1)
+        menu(4, 5)
         assertFocused("Adicionar pasta")
-        repeat(3) { press(KeyEvent.KEYCODE_BUTTON_L1) }
+        press(KeyEvent.KEYCODE_BUTTON_B)
         assertFocused("Chrono Trigger")
         press(KeyEvent.KEYCODE_BUTTON_B)
         assertFalse(rule.activity.isFinishing)
@@ -154,7 +164,7 @@ class GamepadNavigationTest {
         assertFocused("Okami")
         press(KeyEvent.KEYCODE_BUTTON_A)
         assertEquals("xyz.aethersx2.android", startedPackage())
-        settle { shows("Continuar jogando") }
+        settle { shows("Jogos recentes") }
         assertFocused("Okami")
     }
 
@@ -166,7 +176,7 @@ class GamepadNavigationTest {
         press(KeyEvent.KEYCODE_BUTTON_A)
         assertTrue(shows("Falta um emulador de Nintendo Switch"))
         assertNull(startedPackage())
-        assertFalse(shows("Continuar jogando"))
+        assertFalse(shows("Jogos recentes"))
     }
 
     @Test
@@ -185,17 +195,13 @@ class GamepadNavigationTest {
     @Test
     fun scrolledListsStillStartFocusedAndXForgetsOldPages() {
         addRoms()
-        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        repeat(5) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
         assertFocused("Shadow of the Colossus")
-        press(KeyEvent.KEYCODE_BUTTON_R1)
-        assertFocused("Configurações")
-        press(KeyEvent.KEYCODE_BUTTON_R1)
-        assertFocused("Abrir ajustes do aparelho")
-        press(KeyEvent.KEYCODE_BUTTON_R1)
+        menu(0, 5)
         assertFocused("Adicionar pasta")
         press(KeyEvent.KEYCODE_BUTTON_X) // nothing here has options
         assertFocused("Adicionar pasta")
-        press(KeyEvent.KEYCODE_BUTTON_R1)
+        press(KeyEvent.KEYCODE_BUTTON_B)
         assertFocused("Chrono Trigger")
         press(KeyEvent.KEYCODE_BUTTON_X)
         settle { shows("Super Nintendo") && shows("Favoritar") }
@@ -231,15 +237,16 @@ class GamepadNavigationTest {
         press(KeyEvent.KEYCODE_BUTTON_X)
         assertFocused("Jogar")
         press(KeyEvent.KEYCODE_DPAD_DOWN)
-        repeat(3) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
-        assertFocused("Ultra Performance")
+        assertFocused("Modo de energia")
         press(KeyEvent.KEYCODE_BUTTON_A)
-        repeat(3) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
-        assertFocused("Salvar Ultra Performance")
+        repeat(4) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
         press(KeyEvent.KEYCODE_BUTTON_A)
-        assertTrue(shows("Confirme o overclock"))
-        press(KeyEvent.KEYCODE_DPAD_UP)
-        assertFocused("Confirmo a GPU")
+        assertTrue(shows("Usar Ultra neste jogo"))
+        press(KeyEvent.KEYCODE_BUTTON_A) // starts on Cancelar
+        assertFalse(shows("Só tem efeito na ROM Valhalla"))
+        assertFocused("Modo de energia")
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        repeat(4) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
         press(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_A)
         settle { shows("Só tem efeito na ROM Valhalla") }
     }
@@ -287,7 +294,7 @@ class GamepadNavigationTest {
         press(KeyEvent.KEYCODE_BUTTON_A)
         assertTrue(shows("será perdido"))
         assertNull(startedPackage())
-        press(KeyEvent.KEYCODE_BUTTON_A)
+        press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_A)
         assertTrue(shadowOf(rule.activity).nextStartedActivity.clipData != null) // the ROM again
 
         home(fromGame = true)
@@ -295,7 +302,7 @@ class GamepadNavigationTest {
         assertFocused("Começar de novo")
         press(KeyEvent.KEYCODE_BUTTON_A) // one confirmation is not a standing permission
         assertNull(startedPackage())
-        press(KeyEvent.KEYCODE_BUTTON_B)
+        press(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_B)
 
         home(fromGame = true)
         assertFocused("Voltar ao jogo")
@@ -308,7 +315,7 @@ class GamepadNavigationTest {
         press(KeyEvent.KEYCODE_BUTTON_A)
         assertTrue(shows("Okami está aberto"))
         assertNull(startedPackage())
-        press(KeyEvent.KEYCODE_BUTTON_A)
+        press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_A)
         assertEquals("xyz.aethersx2.android", startedPackage())
     }
 
@@ -317,19 +324,19 @@ class GamepadNavigationTest {
         startOkami()
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        settle { shows("Continuar jogando") }
+        settle { shows("Jogos recentes") }
         home(fromGame = false) // Home inside the launcher proves nothing
-        assertFocused("Continuar jogando")
+        assertFocused("Okami")
         assertFalse(shows("Voltar ao jogo"))
     }
 
     @Test
     fun homeReturnsToTheStartFromAnywhere() {
         addRoms()
-        repeat(3) { press(KeyEvent.KEYCODE_BUTTON_R1) }
+        menu(0, 5)
         assertFocused("Adicionar pasta")
         assertFalse(shows("Opções"))
-        press(KeyEvent.KEYCODE_DPAD_UP)
+        press(KeyEvent.KEYCODE_BUTTON_L1) // from the first subject to the last
         assertFocused("Wi-Fi")
         press(KeyEvent.KEYCODE_BUTTON_A)
         assertEquals(Settings.ACTION_WIFI_SETTINGS, shadowOf(rule.activity).nextStartedActivity.action)

@@ -140,7 +140,7 @@ private fun LockPage(openGame: String?, onUnlock: () -> Unit) {
             fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopStart).padding(start = 64.dp, top = 32.dp),
         )
         Box(Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = 28.dp)) {
-            Hint("A", Color(0xFF69DB7C), "Entrar")
+            Hint("A", "Entrar")
         }
     }
 }

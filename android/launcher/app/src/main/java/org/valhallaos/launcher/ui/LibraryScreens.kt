@@ -1,51 +1,38 @@
 package org.valhallaos.launcher.ui
 
-import org.valhallaos.launcher.lock.LockScreen
-import android.Manifest
-import android.content.pm.PackageManager
-import android.hardware.display.DisplayManager
-import android.os.Build
-import android.os.Handler
-import android.os.Looper
-import android.provider.Settings
 import android.view.KeyEvent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
-import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -55,13 +42,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -71,26 +58,21 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import org.valhallaos.launcher.data.GameLauncher
 import org.valhallaos.launcher.data.Library
 import org.valhallaos.launcher.data.RomFiles
 import org.valhallaos.launcher.data.RomSystems
-import org.valhallaos.launcher.game.GamePrefs
-import org.valhallaos.launcher.game.describe
-import org.valhallaos.launcher.game.tvOf
 import org.valhallaos.launcher.model.LibraryItem
 import org.valhallaos.launcher.ui.theme.ValhallaColors
 
@@ -102,27 +84,226 @@ class ItemActions(
     val onFocus: (LibraryItem, card: String, focused: Boolean) -> Unit,
 )
 
-const val HERO_CARD = "hero"
+enum class HomeTab(val label: String) { FAVORITES("Favoritos"), PLATFORMS("Plataformas"), APPS("Aplicativos") }
 
-/** The same game is on the shelf and in the grid: two cards, two names. */
-private fun shelfCard(item: LibraryItem) = "shelf:${item.id}"
+enum class LibraryTab(val label: String) { ALL("Todos"), FAVORITES("Favoritos"), PLATFORMS("Plataformas") }
 
-val PAGE_MARGIN = 40.dp
-private val CARD_RADIUS = 12.dp
-private const val GAME_COLUMNS = 5
+val PAGE_MARGIN = 20.dp
+private const val GAME_COLUMNS = 7
 private const val APP_COLUMNS = 6
-private const val ALL = "Todos"
-private const val FAVORITES = "Favoritos"
-private const val RECENT = "Recentes"
+private const val SHELF_MAX = 10
 private const val ANDROID = "Android"
 
-private fun groupOf(item: LibraryItem) = RomSystems.byId(item.system)?.label ?: ANDROID
+/** The same game is on the shelf and in the strip: two cards, two names. */
+private fun shelfCard(item: LibraryItem) = "shelf:${item.id}"
+private fun stripCard(item: LibraryItem) = "strip:${item.id}"
+internal fun platformCard(name: String) = "platform:$name"
+
+internal fun groupOf(item: LibraryItem) = RomSystems.byId(item.system)?.label ?: ANDROID
+
+private fun count(games: Int) = if (games == 1) "1 jogo" else "$games jogos"
+
+/** One wide picture of the home page's lower row. */
+private class StripEntry(
+    val card: String, val item: LibraryItem, val label: String, val detail: String,
+    /** The picture stands for a group: X has nothing to open. */
+    val group: Boolean, val open: () -> Unit,
+)
+
+/** Last played, large, with the rest beside it; under them, one row to jump from. */
+@Composable
+fun HomeScreen(
+    library: Library,
+    tab: HomeTab,
+    onTab: (HomeTab) -> Unit,
+    pageFocus: FocusRequester,
+    returnTo: String?,
+    actions: ItemActions,
+    emulatorOf: (LibraryItem) -> String?,
+    onPlatform: (String) -> Unit,
+    onSetup: () -> Unit,
+) {
+    val games = library.games
+    if (games.isEmpty()) {
+        if (library.loaded) EmptyLibrary(pageFocus, onSetup)
+        return
+    }
+    val recent = remember(games, library.recent) {
+        library.recent.mapNotNull { id -> games.firstOrNull { it.id == id } }
+    }
+    val shelf = recent.ifEmpty { games.take(SHELF_MAX) }
+    val strip = remember(tab, games, library.apps, library.favorites) {
+        when (tab) {
+            HomeTab.FAVORITES -> games.filter { it.id in library.favorites }.map {
+                StripEntry(stripCard(it), it, it.title, groupOf(it), false) { actions.onPlay(it, stripCard(it)) }
+            }
+            HomeTab.PLATFORMS -> games.groupBy(::groupOf).toSortedMap().map { (name, inside) ->
+                val face = inside.firstOrNull { it.panorama != null } ?: inside.firstOrNull { it.cover != null } ?: inside.first()
+                StripEntry(platformCard(name), face, name, count(inside.size), true) { onPlatform(name) }
+            }
+            HomeTab.APPS -> library.apps.map {
+                StripEntry(stripCard(it), it, it.title, "", false) { actions.onPlay(it, stripCard(it)) }
+            }
+        }
+    }
+    // Where the focus starts: the card it left from, else the one it was on.
+    var landing by remember { mutableStateOf(returnTo) }
+    var selectedId by remember { mutableStateOf(shelf.firstOrNull { shelfCard(it) == returnTo }?.id) }
+    var inStrip by remember { mutableStateOf(false) }
+    val selected = shelf.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
+    val target = landing?.takeIf { card -> strip.any { it.card == card } || shelf.any { shelfCard(it) == card } }
+        ?: strip.firstOrNull()?.card?.takeIf { inStrip }
+        ?: shelfCard(shelf[selected])
+
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            if (recent.isEmpty()) "Seus jogos" else "Jogos recentes",
+            Modifier.padding(start = PAGE_MARGIN, top = 2.dp, bottom = 7.dp),
+            color = Color.White, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
+        )
+        Shelf(
+            shelf, selected, library.openGame?.id, target, pageFocus, library.favorites, emulatorOf,
+            ItemActions(actions.onPlay, actions.onOptions) { item, card, focused ->
+                if (focused) {
+                    selectedId = item.id
+                    landing = null
+                    inStrip = false
+                }
+                actions.onFocus(item, card, focused)
+            },
+        )
+        TabStrip(
+            HomeTab.entries.map { it.label }, tab.ordinal, { onTab(HomeTab.entries[it]) },
+            Modifier.padding(start = PAGE_MARGIN, top = 5.dp, bottom = 5.dp),
+        )
+        if (strip.isEmpty()) {
+            Note(
+                if (tab == HomeTab.FAVORITES) "Nada aqui ainda. Aperte X em um jogo e escolha Favoritar." else "Nada aqui ainda.",
+                Modifier.padding(horizontal = PAGE_MARGIN, vertical = 8.dp),
+            )
+        } else {
+            androidx.compose.runtime.key(tab) {
+                val row = rememberLazyListState(strip.indexOfFirst { it.card == target }.coerceAtLeast(0))
+                LazyRow(
+                    Modifier.fillMaxWidth().weight(1f), state = row,
+                    contentPadding = PaddingValues(start = PAGE_MARGIN, end = PAGE_MARGIN, top = 3.dp, bottom = 9.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    itemsIndexed(strip, key = { _, entry -> entry.card }) { _, entry ->
+                        StripTile(entry, pageFocus.takeIf { entry.card == target }, { actions.onOptions(entry.item, entry.card) }) { focused ->
+                            if (focused) {
+                                landing = null
+                                inStrip = true
+                            }
+                            if (!entry.group) actions.onFocus(entry.item, entry.card, focused)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val BIG_W = 180.dp
+private val BIG_H = 239.dp
+private val SMALL_W = 118.dp
+private val SMALL_H = 174.dp
+private val SMALL_TOP = 13.dp
+
+/** The selected card is the large one and always stands at the left; its name is beside it. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Shelf(
+    shelf: List<LibraryItem>,
+    selected: Int,
+    openId: String?,
+    target: String,
+    pageFocus: FocusRequester,
+    favorites: Set<String>,
+    emulatorOf: (LibraryItem) -> String?,
+    actions: ItemActions,
+) = BoxWithConstraints(Modifier.fillMaxWidth().height(BIG_H + 4.dp)) {
+    val row = rememberLazyListState(selected)
+    LaunchedEffect(selected, shelf.getOrNull(selected)?.id) { row.animateScrollToItem(selected) }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides Still) {
+        LazyRow(
+            Modifier.fillMaxSize(), state = row,
+            contentPadding = PaddingValues(start = PAGE_MARGIN, end = (maxWidth - PAGE_MARGIN - BIG_W).coerceAtLeast(PAGE_MARGIN), top = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            itemsIndexed(shelf, key = { _, item -> item.id }) { index, item ->
+                val size by animateFloatAsState(if (index == selected) 1f else 0f, tween(180), label = "size")
+                val card = shelfCard(item)
+                Tile(
+                    item, card, pageFocus.takeIf { target == card }, actions, item.id in favorites,
+                    Modifier.padding(top = lerp(SMALL_TOP, 0.dp, size)).size(lerp(SMALL_W, BIG_W, size), lerp(SMALL_H, BIG_H, size)),
+                    says = if (item.id == openId) "${item.title}, jogo aberto: Voltar ao jogo" else item.title,
+                )
+            }
+        }
+    }
+    val item = shelf[selected]
+    val emulator = remember(item.id, item.system) { emulatorOf(item) }
+    Column(Modifier.padding(start = PAGE_MARGIN + BIG_W + 9.dp, top = SMALL_TOP + SMALL_H + 7.dp, end = PAGE_MARGIN)) {
+        Text(
+            item.title, color = Color.White, fontSize = 21.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            if (item.id == openId) "Jogo aberto. Aperte A para voltar a ele." else listOfNotNull(groupOf(item), emulator).joinToString("  ·  "),
+            color = if (item.id == openId) ValhallaColors.PlayBright else Color(0xFFD5E4EF), fontSize = 13.sp, maxLines = 1,
+        )
+    }
+}
+
+/** The shelf scrolls by itself, to the selected card. */
+@OptIn(ExperimentalFoundationApi::class)
+private object Still : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = 0f
+}
 
 @Composable
-fun GamesHome(
+private fun StripTile(entry: StripEntry, focus: FocusRequester?, onOptions: () -> Unit, onFocus: (Boolean) -> Unit) {
+    val art = rememberArtwork(entry.item)
+    val wide = rememberPanorama(entry.item.panorama)
+    val interactionSource = remember { MutableInteractionSource() }
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        Modifier.width(205.dp).fillMaxHeight()
+            .onFocusChanged { onFocus(it.hasFocus) }
+            .focusHighlight(focused)
+            .clip(RoundedCornerShape(CORNER))
+            .background(ValhallaColors.Panel)
+            .padClickable(interactionSource, entry.open, onOptions.takeIf { !entry.group }, focus) { focused = it },
+    ) {
+        val icon = !entry.item.isGame || entry.item.cover == null && entry.item.packageName != null
+        when {
+            wide != null -> Image(wide, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            art != null && !icon ->
+                Image(art.picture, null, Modifier.fillMaxSize(), alignment = BiasAlignment(0f, -.35f), contentScale = ContentScale.Crop)
+            else -> ArtLight(entry.item, art, Modifier.fillMaxSize(), alpha = .55f)
+        }
+        Box(Modifier.fillMaxSize().background(STRIP_SHADE))
+        if (icon && art != null) {
+            Image(art.picture, null, Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 9.dp).size(34.dp))
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 12.dp, vertical = 7.dp)) {
+            Text(entry.label, color = Color.White, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (entry.detail.isNotEmpty()) Text(entry.detail, color = Color(0xFFD5E4EF), fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
+        }
+    }
+}
+
+private val STRIP_SHADE = Brush.verticalGradient(.25f to Color.Transparent, 1f to Color(0xE6040D18))
+
+/** Every game: all, the favourites, or one console at a time. */
+@Composable
+fun LibraryScreen(
     library: Library,
-    filter: String?,
-    onFilter: (String?) -> Unit,
+    tab: LibraryTab,
+    onTab: (LibraryTab) -> Unit,
+    platform: String?,
+    onPlatform: (String) -> Unit,
     grid: LazyGridState,
     pageFocus: FocusRequester,
     returnTo: String?,
@@ -134,128 +315,83 @@ fun GamesHome(
         if (library.loaded) EmptyLibrary(pageFocus, onSetup)
         return
     }
-    val groups = remember(games) { games.map(::groupOf).distinct().sorted() }
-    val recent = remember(games, library.recent) {
-        library.recent.mapNotNull { id -> games.firstOrNull { it.id == id } }
-    }
-    val shown = when (filter) {
-        null -> games
-        RECENT -> recent
-        FAVORITES -> games.filter { it.id in library.favorites }
-        else -> games.filter { groupOf(it) == filter }
-    }
-    val hero = recent.firstOrNull()
-    val first = if (hero != null) HERO_CARD else shown.firstOrNull()?.id
-    val target = returnTo?.takeIf { id ->
-        shown.any { it.id == id } || hero != null && (id == HERO_CARD || recent.any { shelfCard(it) == id })
-    } ?: first
-
-    LibraryGrid(GAME_COLUMNS, grid) {
-        if (hero == null) {
-            item(key = "collection", span = { GridItemSpan(maxLineSpan) }) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Biblioteca", color = Color.White, fontWeight = FontWeight.ExtraBold,
-                        fontSize = 29.sp, lineHeight = 35.sp)
-                    Spacer(Modifier.weight(1f))
-                    Text(if (shown.size == 1) "1 jogo" else "${shown.size} jogos",
-                        color = Ice, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                }
-            }
+    val shown = remember(games, library.favorites, tab, platform) {
+        when {
+            platform != null -> games.filter { groupOf(it) == platform }
+            tab == LibraryTab.FAVORITES -> games.filter { it.id in library.favorites }
+            else -> games
         }
-        if (hero != null) {
-            item(key = HERO_CARD, span = { GridItemSpan(maxLineSpan) }) {
-                Shelf(recent, library.openGame?.id == hero.id, target, pageFocus, actions)
-            }
-        }
-        item(key = "filters", span = { GridItemSpan(maxLineSpan) }) {
-            LazyRow(
-                modifier = Modifier.bleed(),
-                contentPadding = PaddingValues(horizontal = PAGE_MARGIN, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+    }
+    var marked by remember(tab, platform) { mutableStateOf<LibraryItem?>(null) }
+    val listing = tab == LibraryTab.PLATFORMS && platform == null
+    Column(Modifier.fillMaxSize()) {
+        PageTitle(
+            platform ?: "Biblioteca",
+            marked?.takeUnless { listing }?.let { "${it.title}  ·  ${groupOf(it)}" } ?: count(shown.size),
+            Modifier.padding(horizontal = PAGE_MARGIN),
+        )
+        TabStrip(
+            LibraryTab.entries.map { it.label }, tab.ordinal, { onTab(LibraryTab.entries[it]) },
+            Modifier.padding(start = PAGE_MARGIN, bottom = 3.dp),
+        )
+        if (listing) {
+            val groups = remember(games) { games.groupingBy(::groupOf).eachCount().toSortedMap().toList() }
+            val target = groups.firstOrNull { platformCard(it.first) == returnTo } ?: groups.first()
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = PAGE_MARGIN, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                items(listOfNotNull(ALL, RECENT.takeIf { recent.size > 1 }, FAVORITES) + groups, key = { it }) { name ->
-                    PadButton(
-                        name, { onFilter(name.takeIf { it != ALL }) },
-                        selected = name == (filter ?: ALL), compact = true,
-                    )
+                groups.forEach { group ->
+                    OptionRow(group.first, { onPlatform(group.first) }, count(group.second), focus = pageFocus.takeIf { group == target }, opens = true)
                 }
             }
+            return@Column
         }
         if (shown.isEmpty()) {
-            item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
-                Text("Nada aqui ainda. Aperte X em um jogo para marcar como favorito.", color = ValhallaColors.Muted)
+            Note("Nada aqui ainda. Aperte X em um jogo e escolha Favoritar.", Modifier.padding(horizontal = PAGE_MARGIN, vertical = 14.dp))
+        }
+        val target = shown.firstOrNull { it.id == returnTo }?.id ?: shown.firstOrNull()?.id
+        val marking = ItemActions(actions.onPlay, actions.onOptions) { item, card, focused ->
+            if (focused) marked = item
+            actions.onFocus(item, card, focused)
+        }
+        LibraryGrid(GAME_COLUMNS, grid) {
+            items(shown, key = { it.id }) { item ->
+                Tile(
+                    item, item.id, pageFocus.takeIf { item.id == target }, marking, item.id in library.favorites,
+                    Modifier.fillMaxWidth().aspectRatio(.72f),
+                )
             }
         }
-        cards(shown, target, pageFocus, library.favorites, actions, ratio = 0.75f)
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LibraryGrid(columns: Int, state: LazyGridState, content: LazyGridScope.() -> Unit) {
-    val margin = with(LocalDensity.current) { 28.dp.toPx() }
+    val margin = with(LocalDensity.current) { 14.dp.toPx() }
     CompositionLocalProvider(LocalBringIntoViewSpec provides remember(margin) { RoomyScroll(margin) }) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
             state = state,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = PAGE_MARGIN, end = PAGE_MARGIN, top = 14.dp, bottom = 28.dp),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = PAGE_MARGIN, end = PAGE_MARGIN, top = 8.dp, bottom = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             content = content,
         )
     }
 }
 
-/** Lets a row inside the padded grid scroll out to the screen's edges. */
-private fun Modifier.bleed() = layout { measurable, constraints ->
-    val extra = (PAGE_MARGIN * 2).roundToPx()
-    val row = measurable.measure(constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth + extra))
-    layout(constraints.maxWidth, row.height) { row.place(-extra / 2, 0) }
-}
-
-/** What was played last, wide; then the ones before it. */
-@Composable
-private fun Shelf(
-    recent: List<LibraryItem>,
-    isOpen: Boolean,
-    target: String?,
-    pageFocus: FocusRequester,
-    actions: ItemActions,
-) {
-    LazyRow(
-        modifier = Modifier.bleed(),
-        contentPadding = PaddingValues(horizontal = PAGE_MARGIN, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        itemsIndexed(recent, key = { _, item -> item.id }) { index, item ->
-            if (index == 0) {
-                HeroCard(
-                    item, isOpen, pageFocus.takeIf { target == HERO_CARD }, actions,
-                    if (recent.size == 1) Modifier.fillParentMaxWidth() else Modifier.width(538.dp),
-                )
-            } else {
-                val card = shelfCard(item)
-                Tile(
-                    item, card, pageFocus.takeIf { target == card }, actions,
-                    Modifier.height(SHELF_HEIGHT).aspectRatio(0.75f), caption = null,
-                )
-            }
-        }
-    }
-}
-
-private val SHELF_HEIGHT = 204.dp
-
 @Composable
 private fun EmptyLibrary(pageFocus: FocusRequester, onSetup: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = PAGE_MARGIN),
+        modifier = Modifier.fillMaxSize().padding(horizontal = PAGE_MARGIN * 2),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
         Text(
-            "Sua biblioteca\nestá vazia", fontSize = 40.sp, lineHeight = 42.sp,
-            fontWeight = FontWeight.ExtraBold, color = ValhallaColors.OnSurface,
+            "Sua biblioteca está vazia", fontSize = 32.sp, lineHeight = 36.sp,
+            fontWeight = FontWeight.Bold, color = Color.White,
         )
         Text(
             "Jogos Android instalados aparecem aqui sozinhos. Para jogos de console, " +
@@ -267,135 +403,69 @@ private fun EmptyLibrary(pageFocus: FocusRequester, onSetup: () -> Unit) {
     }
 }
 
-@Composable
-private fun HeroCard(
-    item: LibraryItem, isOpen: Boolean, focus: FocusRequester?, actions: ItemActions, width: Modifier,
-) {
-    val art = rememberArtwork(item)
-    val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
-    Box(
-        modifier = width
-            .height(SHELF_HEIGHT)
-            .onFocusChanged { actions.onFocus(item, HERO_CARD, it.hasFocus) }
-            .focusHighlight(focused, CARD_RADIUS, tintFor(item, art).main, grow = 1.02f)
-            .clip(RoundedCornerShape(CARD_RADIUS))
-            .background(ValhallaColors.Background)
-            .padClickable(
-                interactionSource,
-                onConfirm = { actions.onPlay(item, HERO_CARD) },
-                onLongPress = { actions.onOptions(item, HERO_CARD) },
-                focusRequester = focus,
-            ),
-    ) {
-        val wide = rememberPanorama(item.panorama)
-        if (wide != null) {
-            Image(wide, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        } else {
-            Fjord(tintFor(item, art).main)
-        }
-        Box(Modifier.fillMaxSize().background(HERO_SHADE))
-        if (wide == null && art != null) {
-            Cover(
-                item, art, Modifier.align(Alignment.CenterEnd).padding(end = 26.dp)
-                    .height(166.dp).aspectRatio(0.75f).clip(RoundedCornerShape(9.dp)), showTitle = false,
-            )
-        }
-        Column(Modifier.width(332.dp).fillMaxHeight().padding(start = 24.dp, top = 18.dp, bottom = 18.dp)) {
-            Text(
-                if (isOpen) "Jogo aberto" else "Continuar jogando",
-                color = if (isOpen) ValhallaColors.PlayBright else ValhallaColors.OnSurface,
-                fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                item.title, fontSize = 31.sp, lineHeight = 33.sp, fontWeight = FontWeight.ExtraBold,
-                color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            Text(groupOf(item), color = ValhallaColors.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            Spacer(Modifier.weight(1f))
-            Text(
-                if (isOpen) "▶  Voltar ao jogo" else "▶  Jogar",
-                color = if (focused) ValhallaColors.Background else Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .background(
-                        if (focused) ValhallaColors.PlayBright else ValhallaColors.PlayGreen,
-                        RoundedCornerShape(20.dp),
-                    )
-                    .padding(horizontal = 18.dp, vertical = 9.dp),
-            )
-        }
-    }
-}
-
-private val HERO_SHADE = Brush.horizontalGradient(
-    0f to Color(0xFA060C18), 0.39f to Color(0xE009101D), 0.62f to Color(0x9509101D), 0.85f to Color.Transparent,
-)
-
-/** A picture that is one focus stop, with its name under it. */
+/** A cover that is one focus stop. */
 @Composable
 private fun Tile(
     item: LibraryItem,
     card: String,
     focus: FocusRequester?,
     actions: ItemActions,
+    favorite: Boolean,
     coverSize: Modifier,
-    caption: String?,
+    says: String = item.title,
 ) {
     val art = rememberArtwork(item)
     val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
-    Column(
-        modifier = Modifier
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        coverSize
             .zIndex(if (focused) 1f else 0f)
             .onFocusChanged { actions.onFocus(item, card, it.hasFocus) }
+            .focusHighlight(focused)
             .padClickable(
                 interactionSource,
                 onConfirm = { actions.onPlay(item, card) },
                 onLongPress = { actions.onOptions(item, card) },
                 focusRequester = focus,
-            )
-            .then(if (caption == null) Modifier.semantics { contentDescription = item.title } else Modifier),
+            ) { focused = it }
+            .semantics { contentDescription = if (favorite) "★ $says" else says },
     ) {
-        val shape = RoundedCornerShape(if (item.isGame) CARD_RADIUS else 22.dp)
-        Box(coverSize.focusHighlight(focused, if (item.isGame) CARD_RADIUS else 22.dp, tintFor(item, art).main)
-            .shadow(if (focused) 10.dp else 4.dp, shape, clip = false)
-            .border(1.dp, Color(0x20FFFFFF), shape)) {
-            Cover(
-                item, art, Modifier.fillMaxSize().clip(shape),
-                showTitle = caption == null,
+        Cover(item, art, Modifier.fillMaxSize().clip(RoundedCornerShape(CORNER)))
+        if (favorite) {
+            GlyphIcon(
+                Glyph.STAR, 14.dp, ValhallaColors.Accent,
+                Modifier.align(Alignment.TopEnd).padding(5.dp).background(Color(0xB3040D18), RoundedCornerShape(CORNER)).padding(3.dp),
             )
-        }
-        if (caption != null) {
-            Text(
-                caption,
-                color = if (focused) Ice else ValhallaColors.OnSurface,
-                fontSize = 13.sp,
-                fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-            if (item.isGame) Text(groupOf(item), color = ValhallaColors.Muted, fontSize = 12.sp, maxLines = 1)
         }
     }
 }
 
-private fun LazyGridScope.cards(
-    items: List<LibraryItem>,
-    target: String?,
-    pageFocus: FocusRequester,
-    favorites: Set<String>,
-    actions: ItemActions,
-    ratio: Float,
-) = items(items, key = { it.id }) { item ->
-    Tile(
-        item, item.id, pageFocus.takeIf { item.id == target }, actions,
-        Modifier.fillMaxWidth().aspectRatio(ratio),
-        caption = if (item.id in favorites) "★ ${item.title}" else item.title,
-    )
+/** An icon and its name on a flat panel. */
+@Composable
+private fun AppTile(item: LibraryItem, focus: FocusRequester?, actions: ItemActions) {
+    val art = rememberArtwork(item)
+    val interactionSource = remember { MutableInteractionSource() }
+    var focused by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().height(104.dp)
+            .onFocusChanged { actions.onFocus(item, item.id, it.hasFocus) }
+            .focusHighlight(focused)
+            .background(if (focused) Color(0xFF1B3B54) else ValhallaColors.Panel, RoundedCornerShape(CORNER))
+            .padClickable(interactionSource, { actions.onPlay(item, item.id) }, { actions.onOptions(item, item.id) }, focus) { focused = it }
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        if (art != null) {
+            Image(art.picture, null, Modifier.size(50.dp).clip(RoundedCornerShape(11.dp)))
+        } else {
+            Box(Modifier.size(50.dp).background(tintFor(item, null).main, RoundedCornerShape(11.dp)))
+        }
+        Text(
+            item.title, color = Color.White, fontSize = 13.sp, fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+        )
+    }
 }
 
 @Composable
@@ -408,34 +478,15 @@ fun AppsHome(
 ) {
     val apps = library.apps
     val target = returnTo?.takeIf { id -> apps.any { it.id == id } } ?: apps.firstOrNull()?.id
-    var highlighted by remember(apps) { mutableStateOf(apps.firstOrNull { it.id == target }) }
-    val appActions = ItemActions(actions.onPlay, actions.onOptions) { item, card, focus ->
-        if (focus) highlighted = item
-        actions.onFocus(item, card, focus)
-    }
-    LibraryGrid(APP_COLUMNS, grid) {
-        item(key = "appHighlight", span = { GridItemSpan(maxLineSpan) }) {
-            val current = highlighted
-            if (current == null) {
-                Text("Nenhum aplicativo disponível", color = ValhallaColors.Muted)
-            } else {
-                val art = rememberArtwork(current)
-                Box(Modifier.fillMaxWidth().height(138.dp).clip(RoundedCornerShape(21.dp))) {
-                    Fjord(tintFor(current, art).main)
-                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
-                        0f to Color(0xFB081322), .45f to Color(0xE6081322), .9f to Color.Transparent)))
-                    Column(Modifier.align(Alignment.CenterStart).padding(start = 24.dp).fillMaxWidth(.65f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("APLICATIVOS   /   ${apps.size}", fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.6.sp, fontSize = 12.sp, color = Ice)
-                        Text(current.title, fontWeight = FontWeight.ExtraBold, color = Color.White,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 30.sp, lineHeight = 36.sp)
-                        Text("A   Abrir     ·     X   Opções", color = ValhallaColors.OnSurface, fontSize = 14.sp)
-                    }
-                }
-            }
+    Column(Modifier.fillMaxSize()) {
+        PageTitle(
+            "Aplicativos", if (apps.size == 1) "1 aplicativo" else "${apps.size} aplicativos",
+            Modifier.padding(horizontal = PAGE_MARGIN).padding(bottom = 4.dp),
+        )
+        if (apps.isEmpty()) Note("Nenhum aplicativo disponível.", Modifier.padding(PAGE_MARGIN))
+        LibraryGrid(APP_COLUMNS, grid) {
+            items(apps, key = { it.id }) { AppTile(it, pageFocus.takeIf { _ -> it.id == target }, actions) }
         }
-        cards(apps, target, pageFocus, library.favorites, appActions, ratio = 1f)
     }
 }
 
@@ -466,12 +517,12 @@ fun SearchScreen(
         keyboard?.hide()
         if (found.isNotEmpty()) resultFocus.requestFocus()
     }
-    Column(Modifier.fillMaxSize().padding(top = 16.dp)) {
+    Column(Modifier.fillMaxSize().padding(top = 6.dp)) {
         OutlinedTextField(
             value = query,
             onValueChange = onQuery,
             singleLine = true,
-            shape = CircleShape,
+            shape = RoundedCornerShape(CORNER),
             textStyle = LocalTextStyle.current,
             placeholder = { Text("Buscar jogo, app ou console") },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -500,206 +551,16 @@ fun SearchScreen(
         if (query.isNotBlank() && found.isEmpty()) {
             Text("Nenhum resultado.", color = ValhallaColors.Muted, modifier = Modifier.padding(horizontal = PAGE_MARGIN, vertical = 20.dp))
         }
-        LibraryGrid(APP_COLUMNS, rememberLazyGridState()) {
-            cards(found, if (returning) returnTo else found.firstOrNull()?.id, resultFocus, library.favorites, actions, ratio = 0.9f)
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun SettingsScreen(
-    library: Library,
-    launcher: GameLauncher,
-    pageFocus: FocusRequester,
-    onAddFolder: () -> Unit,
-    onRemoveFolder: (String) -> Unit,
-    onArtFolder: () -> Unit,
-    onRescan: () -> Unit,
-    onFindCovers: () -> Unit,
-    onSystem: (action: String) -> Unit,
-    tools: GamePrefs,
-    onOverlayPermission: () -> Unit,
-) {
-    var confirmRemoval by remember { mutableStateOf<String?>(null) }
-    val margin = with(LocalDensity.current) { 32.dp.toPx() }
-    CompositionLocalProvider(LocalBringIntoViewSpec provides remember(margin) { RoomyScroll(margin) }) {
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = PAGE_MARGIN, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Group("01", "Console") {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SYSTEM_PAGES.forEach { (label, action) -> PadButton(label, { onSystem(action) }, compact = true) }
-                }
-            }
-            Group(
-                "02", "Jogos de console",
-                "Escolha a pasta que tem uma subpasta por console: snes, ps2, switch… " +
-                    "O launcher só enxerga as pastas que você adicionar e nunca apaga arquivos.",
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PadButton("Adicionar pasta", onAddFolder, Modifier.focusRequester(pageFocus), play = true)
-                    PadButton(if (library.scanning) "Atualizando…" else "Atualizar biblioteca", onRescan)
-                }
-                library.folders.forEach { folder ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            folderName(folder), color = ValhallaColors.OnSurface, modifier = Modifier.weight(1f),
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        PadButton(
-                            if (confirmRemoval == folder) "Confirmar: tirar da biblioteca" else "Tirar da biblioteca",
-                            onClick = {
-                                if (confirmRemoval == folder) onRemoveFolder(folder) else confirmRemoval = folder
-                            },
-                        )
-                    }
-                }
-            }
-            Group(
-                "03", "Capas",
-                "O launcher busca a capa pelo nome do jogo no libretro-thumbnails (GitHub) e no GameTDB.com. " +
-                    "As suas têm prioridade: pasta covers ou images em cada console, ou downloaded_media do ES-DE.",
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PadButton("Capas automáticas: " + if (library.autoCovers) "ligadas" else "desligadas", library::toggleAutoCovers, compact = true)
-                    PadButton(if (library.findingCovers) "Buscando…" else "Buscar agora", onFindCovers, compact = true)
-                }
-                PadButton(library.artFolder?.let { "Capas: ${folderName(it)}" } ?: "Escolher pasta de capas", onArtFolder)
-            }
-            val systems = library.games.mapNotNull { RomSystems.byId(it.system) }.distinct()
-            if (systems.isNotEmpty()) {
-                Group("04", "Emuladores") {
-                    systems.forEach { system ->
-                        val installed = remember(system, library.apps) { launcher.installedEmulators(system) }
-                        val chosen = installed.firstOrNull { it.label == library.preferredEmulator(system.id) }
-                            ?: installed.firstOrNull()
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .gamepadCard(radius = 12.dp, grow = 1.01f, onConfirm = {
-                                    // A cycles through the emulators installed for it.
-                                    if (installed.size > 1) {
-                                        val next = installed[(installed.indexOf(chosen) + 1) % installed.size]
-                                        library.preferEmulator(system.id, next.label)
-                                    }
-                                })
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                        ) {
-                            Text(system.label, Modifier.weight(1f), color = ValhallaColors.OnSurface, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                when {
-                                    chosen == null -> "Instale ${system.emulators.joinToString(" ou ") { it.label }}"
-                                    installed.size > 1 -> "${chosen.label}  (A troca)"
-                                    else -> chosen.label
-                                },
-                                color = if (chosen == null) ValhallaColors.Warning else ValhallaColors.Muted,
-                            )
-                        }
-                    }
-                }
-            }
-            val tv = rememberTv()
-            Group("05", "TV", tv?.let { "Ligada: $it" } ?: "Nenhuma TV conectada. Ligue pelo USB-C ou transmita sem fio.") {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PadButton("Jogos na TV: " + if (tools.directToTv) "direto" else "espelhar", tools::toggleDirectToTv, compact = true)
-                    PadButton("Transmitir…", { onSystem(Settings.ACTION_CAST_SETTINGS) }, compact = true)
-                }
-                PadButton("Tela do Odin durante o jogo: " + if (tools.panelOffOnTv) "apagada" else "ligada", tools::togglePanelOffOnTv, compact = true)
-                Text(
-                    "Direto abre o jogo na resolução da TV; se ele não aceitar, use espelhar. " +
-                        "Apagar a tela só funciona na ROM Valhalla, com a TV no cabo.",
-                    color = ValhallaColors.Muted, fontSize = 14.sp, lineHeight = 19.sp,
-                )
-            }
-            if (!canDrawOverGames()) {
-                Group("06", "Painel no jogo", "O painel e o editor de toques precisam de permissão para aparecer sobre os jogos.") {
-                    PadButton("Permitir…", onOverlayPermission)
-                }
-            } else {
-                Group("06", "Menu no jogo", "Uma barrinha na borda direita abre FPS, temperatura e bateria sem sair do jogo. Toque nela ou puxe.") {
-                    PadButton("Menu lateral no jogo: " + if (tools.sideMenu) "ligado" else "desligado", tools::toggleSideMenu, compact = true)
-                }
-                Group("07", "Tela de bloqueio", "A tela do Valhalla aparece antes; a senha continua sendo a do Android.") {
-                    val lockContext = LocalContext.current
-                    var lockOn by remember { mutableStateOf(LockScreen.enabled(lockContext)) }
-                    PadButton("Tela do Valhalla: " + if (lockOn) "ligada" else "desligada", { lockOn = LockScreen.toggle(lockContext) }, compact = true)
-                }
-            }
-            if (Build.VERSION.SDK_INT >= 33) {
-                var asked by remember { mutableStateOf(false) }
-                val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { asked = true }
-                val granted = LocalContext.current.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-                if (!granted && !asked) {
-                    Group("08", "Atalhos no jogo", "Um aviso na barra do Android troca o painel e posiciona toques sem sair do jogo.") {
-                        PadButton("Permitir aviso", { ask.launch(Manifest.permission.POST_NOTIFICATIONS) })
-                    }
+        LibraryGrid(GAME_COLUMNS, rememberLazyGridState()) {
+            val first = if (returning) returnTo else found.firstOrNull()?.id
+            items(found, key = { it.id }) { item ->
+                val focus = resultFocus.takeIf { item.id == first }
+                if (item.isGame) {
+                    Tile(item, item.id, focus, actions, item.id in library.favorites, Modifier.fillMaxWidth().aspectRatio(.72f))
+                } else {
+                    AppTile(item, focus, actions)
                 }
             }
         }
     }
-}
-
-@Composable
-private fun Group(number: String, title: String, help: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
-    Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(
-        listOf(Color(0xEC112436), Color(0xDB0B1524))), shape)
-        .border(1.dp, Color(0x1DACEAE9), shape).padding(horizontal = 18.dp, vertical = 19.dp),
-        horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        Column(Modifier.width(144.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(number, color = Ice, fontSize = 12.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-            Text(title, fontSize = 19.sp, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-            if (help != null) Text(help, color = Color(0xFFD3DFEB), fontSize = 14.sp, lineHeight = 19.sp)
-            content()
-        }
-    }
-}
-
-/** The connected TV in words, followed live. */
-@Composable
-private fun rememberTv(): String? {
-    val context = LocalContext.current
-    var tv by remember { mutableStateOf(tvOf(context)?.describe()) }
-    DisposableEffect(context) {
-        val displays = context.getSystemService(DisplayManager::class.java)
-        val listener = object : DisplayManager.DisplayListener {
-            override fun onDisplayAdded(id: Int) = onDisplayChanged(id)
-            override fun onDisplayRemoved(id: Int) = onDisplayChanged(id)
-            override fun onDisplayChanged(id: Int) {
-                tv = tvOf(context)?.describe()
-            }
-        }
-        displays.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
-        onDispose { displays.unregisterDisplayListener(listener) }
-    }
-    return tv
-}
-
-/** Asked again every time the person comes back from Android's settings. */
-@Composable
-private fun canDrawOverGames(): Boolean {
-    val context = LocalContext.current
-    val state by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    return remember(state) { Settings.canDrawOverlays(context) }
-}
-
-/** Android's own pages; each action exists since long before our minSdk. */
-private val SYSTEM_PAGES = listOf(
-    "Wi-Fi" to Settings.ACTION_WIFI_SETTINGS,
-    "Bluetooth" to Settings.ACTION_BLUETOOTH_SETTINGS,
-    "Som" to Settings.ACTION_SOUND_SETTINGS,
-    "Tela" to Settings.ACTION_DISPLAY_SETTINGS,
-    "Tudo" to Settings.ACTION_SETTINGS,
-)
-
-/** "…/tree/primary%3AROMs" → "Interno / ROMs". */
-private fun folderName(tree: String): String {
-    val id = android.net.Uri.decode(tree.substringAfterLast("/tree/"))
-    val volume = if (id.startsWith("primary:")) "Interno" else "Cartão SD"
-    return "$volume / ${id.substringAfter(':')}"
 }

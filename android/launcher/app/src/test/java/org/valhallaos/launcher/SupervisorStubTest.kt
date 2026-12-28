@@ -27,7 +27,7 @@ class SupervisorStubTest {
     fun ultraIsPerformanceWithGpuOverclock() {
         assertEquals(PowerProfile.PERFORMANCE.cpuPrimeMaxKhz, PowerProfile.ULTRA.cpuPrimeMaxKhz)
         assertEquals(680, PowerProfile.PERFORMANCE.gpuMaxMhz)
-        assertEquals(719, PowerProfile.ULTRA.gpuMaxMhz)
+        assertEquals(692, PowerProfile.ULTRA.gpuMaxMhz)
     }
 
     @Test

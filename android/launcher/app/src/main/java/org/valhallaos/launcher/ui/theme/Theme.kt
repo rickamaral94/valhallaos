@@ -16,18 +16,18 @@ import androidx.compose.ui.unit.sp
 import org.valhallaos.launcher.R
 
 /**
- * Near-black so the games bring the colour: the OLED panel turns the darkest
- * parts off. Panels are translucent and sit over the current game's own light.
+ * Deep navy with flat, square panels: the covers bring the colour. Teal always
+ * means "here": the row under the controller, the open tab, the main button.
  */
 object ValhallaColors {
-    val Background = Color(0xFF07090E)
-    val Panel = Color(0x14FFFFFF)
-    val PanelSelected = Color(0x2EFFFFFF)
+    val Background = Color(0xFF040D18)
+    val Panel = Color(0xD9102438)
+    val PanelSelected = Color(0xFF0082A0)
     val OnSurface = Color(0xFFF4F6FB)
-    val Muted = Color(0xFFB4BCCB)
-    val Accent = Color(0xFF7CC7FF)
-    val PlayGreen = Color(0xFF1C8A45)
-    val PlayBright = Color(0xFF3DDC7F)
+    val Muted = Color(0xFFA9BDCE)
+    val Accent = Color(0xFF6FE6F2)
+    val PlayGreen = Color(0xFF0C8597)
+    val PlayBright = Color(0xFF55E6CE)
     val FocusBorder = Color(0xFFFFFFFF)
     val Warning = Color(0xFFFFC857)
 }

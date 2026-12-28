@@ -19,14 +19,12 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -49,9 +47,9 @@ import org.valhallaos.launcher.ui.theme.ValhallaColors
 import java.util.Locale
 import kotlin.math.roundToInt
 
-internal val Ice = Color(0xFF77EBD5)
-internal val Sky = Color(0xFFA2C5FF)
-private val Ink = Color(0xFF0A1220)
+internal val Ice = Color(0xFF48EBD0)
+internal val Sky = Color(0xFF4AA8FF)
+internal val Violet = Color(0xFFCB9BFF)
 private const val Missing = "—"
 
 internal data class Sample(
@@ -80,15 +78,6 @@ internal fun Modifier.tap(label: String, action: () -> Unit) =
         contentDescription = label
         onClick { action(); true }
     }.pointerInput(action) { detectTapGestures { action() } }
-
-@Composable
-internal fun PanelShortcut(open: () -> Unit) {
-    Row(Modifier.tap("Abrir desempenho", open), verticalAlignment = Alignment.CenterVertically) {
-        Text("R3", Modifier.background(Color(0x2542CEBA), CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
-            color = Ice, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        Text("Desempenho", Modifier.padding(start = 8.dp), color = Ice, fontSize = 13.sp)
-    }
-}
 
 @Composable
 internal fun PerformanceDrawer(open: Boolean, power: Power, setOpen: (Boolean) -> Unit) {
@@ -144,8 +133,8 @@ internal fun PanelBody(history: List<Sample>, preview: Boolean, close: () -> Uni
     val state = sample.state
     val muted = ValhallaColors.Muted
     val onClose by rememberUpdatedState(close)
-    Column(Modifier.fillMaxHeight().width(342.dp)
-        .background(Brush.verticalGradient(listOf(Color(0xFF123039), Ink, Color(0xFF091322))))
+    Column(Modifier.fillMaxHeight().width(330.dp)
+        .background(Color(0xFF0B1B2B))
         .pointerInput(Unit) {
             var drag = 0f
             detectHorizontalDragGestures(
@@ -156,10 +145,10 @@ internal fun PanelBody(history: List<Sample>, preview: Boolean, close: () -> Uni
         .semantics { paneTitle = "Desempenho" },
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Desempenho", Modifier.weight(1f), fontSize = 24.sp, lineHeight = 29.sp,
+            GlyphIcon(Glyph.GAUGE, 27.dp, Color.White)
+            Text("Desempenho", Modifier.weight(1f).padding(start = 13.dp), fontSize = 24.sp, lineHeight = 29.sp,
                 fontWeight = FontWeight.ExtraBold, color = Color.White)
-            Text("B   Fechar", Modifier.tap("Fechar desempenho", close).background(Color(0x20FFFFFF), CircleShape)
-                .padding(horizontal = 12.dp, vertical = 6.dp), color = Color.White, fontSize = 12.sp)
+            Hint("B", "Fechar", Modifier.tap("Fechar desempenho", close))
         }
         val mode = when {
             preview -> "Android · sem serviço Valhalla"
@@ -168,21 +157,22 @@ internal fun PanelBody(history: List<Sample>, preview: Boolean, close: () -> Uni
             else -> state.active.mode.label + if (state.limited) " · limitado" else " · ativo"
         }
         Text(mode, color = Ice, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-        Column(Modifier.fillMaxWidth().background(Color(0x66101927), RoundedCornerShape(16.dp))
-            .padding(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Rule()
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             ClockMeter("CPU principal", state?.cpuNowMhz, state?.cpuMhz, Ice)
             ClockMeter("GPU", state?.gpuNowMhz, state?.gpuMhz, Sky)
             val ram = if (sample.used != null && sample.total != null)
                 String.format(Locale.forLanguageTag("pt-BR"), "%.1f / %.1f GiB",
                     sample.used / 1073741824.0, sample.total / 1073741824.0) else Missing
-            Meter("RAM em uso", ram, sample.used?.toFloat()?.div(sample.total ?: 1L), Color(0xFFC9ABFF))
+            Meter("RAM em uso", ram, sample.used?.toFloat()?.div(sample.total ?: 1L), Violet)
         }
+        Rule()
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Reading("Chip", state?.temperatureC?.let { "$it °C" })
             Reading("Ventoinha", VendorFan.byId(state?.fanCurve.orEmpty())?.label ?: state?.fanLevel?.takeIf { it in 0..8 }?.let { "$it / 8" })
             Reading("Tela", sample.hz?.let { "$it Hz" })
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x25FFFFFF)))
+        Rule()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Bateria", Modifier.weight(1f), color = muted, fontSize = 14.sp)
             val temp = sample.batteryTemp?.let { "${(it / 10f).roundToInt()} °C" }
@@ -190,11 +180,15 @@ internal fun PanelBody(history: List<Sample>, preview: Boolean, close: () -> Uni
                 color = Color.White, fontWeight = FontWeight.Bold)
         }
         if (history.any { it.state?.cpuNowMhz != null || it.state?.gpuNowMhz != null }) {
+            Rule()
             ClockHistory(history)
         }
         Text("Frequência atual / teto  ·  — sem leitura", color = muted, fontSize = 12.sp, lineHeight = 16.sp)
     }
 }
+
+@Composable
+private fun Rule() = Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x59FFFFFF)))
 
 @Composable
 internal fun RowScope.Reading(name: String, value: String?) {
@@ -214,10 +208,10 @@ private fun ClockMeter(name: String, now: Int?, limit: Int?, color: Color) {
 @Composable
 internal fun Meter(name: String, value: String, fraction: Float?, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(name, Modifier.weight(1f), color = ValhallaColors.OnSurface, fontSize = 13.sp)
-        Text(value, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = color)
+        Text(name, Modifier.weight(1f), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(value, fontSize = 14.sp, color = ValhallaColors.OnSurface)
     }
-    Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color(0x25FFFFFF))) {
+    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color(0xFF2A4259))) {
         if (fraction != null) Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(color, CircleShape))
     }
 }
@@ -232,7 +226,7 @@ private fun ClockHistory(history: List<Sample>) {
             Text("CPU", color = Ice, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             Text("GPU", Modifier.padding(start = 14.dp), color = Sky, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         }
-        Canvas(Modifier.fillMaxWidth().height(42.dp).padding(2.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(70.dp).padding(2.dp)) {
             for (i in 0..2) {
                 val y = size.height * i / 2f
                 drawLine(Color(0x22FFFFFF), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())

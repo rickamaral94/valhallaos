@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -29,7 +28,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
@@ -52,6 +50,7 @@ import org.valhallaos.launcher.ui.Ice
 import org.valhallaos.launcher.ui.Meter
 import org.valhallaos.launcher.ui.Reading
 import org.valhallaos.launcher.ui.Sky
+import org.valhallaos.launcher.ui.Violet
 import org.valhallaos.launcher.ui.tap
 import org.valhallaos.launcher.ui.theme.ValhallaColors
 import org.valhallaos.launcher.ui.theme.ValhallaLauncherTheme
@@ -66,7 +65,7 @@ class GameReading(val meters: Meters?, val battery: Battery?, val ram: Ram?)
 /** The small bar at the right edge of the game: a tap or a pull opens the panel. */
 class PanelHandle(context: Context, private val open: () -> Unit) : View(context) {
     private val dp = resources.displayMetrics.density
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x9977EBD5.toInt() }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x9948EBD0.toInt() }
 
     init {
         contentDescription = "Abrir menu do jogo"
@@ -183,7 +182,7 @@ internal fun GamePanel(
     val battery = now?.battery
     Column(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xF0123039), Color(0xF00A1220), Color(0xF0091322))))
+            .background(Color(0xF20B1B2B))
             .pointerInput(Unit) {
                 var drag = 0f
                 detectHorizontalDragGestures(
@@ -197,7 +196,7 @@ internal fun GamePanel(
             Text("No jogo", Modifier.weight(1f), fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
             Text(
                 "Fechar",
-                Modifier.tap("Fechar menu do jogo", close).background(Color(0x20FFFFFF), CircleShape)
+                Modifier.tap("Fechar menu do jogo", close).background(Color(0xFF1D364C), RoundedCornerShape(3.dp))
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 color = Color.White, fontSize = 13.sp,
             )
@@ -210,7 +209,7 @@ internal fun GamePanel(
             Text("FPS na tela", Modifier.padding(start = 10.dp, bottom = 8.dp), color = ValhallaColors.Muted, fontSize = 13.sp)
         }
         Column(
-            Modifier.fillMaxWidth().background(Color(0x66101927), RoundedCornerShape(16.dp)).padding(14.dp),
+            Modifier.fillMaxWidth().background(Color(0x66101927), RoundedCornerShape(3.dp)).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
             Meter(
@@ -221,7 +220,7 @@ internal fun GamePanel(
             val ram = now?.ram
             Meter(
                 "RAM em uso", ram?.let { "${decimal(it.used / GIB)} / ${decimal(it.total / GIB)} GiB" } ?: MISSING,
-                ram?.let { it.used.toFloat() / it.total }, Color(0xFFC9ABFF),
+                ram?.let { it.used.toFloat() / it.total }, Violet,
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -257,8 +256,8 @@ private fun ModeRow(now: PowerProfile?, choose: (PowerProfile) -> Unit) {
             Text(
                 SHORT.getValue(mode),
                 Modifier.weight(1f).tap("Modo ${mode.label}") { choose(mode) }
-                    .background(if (on) Ice else Color(0x1FFFFFFF), RoundedCornerShape(12.dp)).padding(vertical = 11.dp),
-                color = if (on) Color(0xFF0A1220) else Color.White, fontSize = 12.sp, maxLines = 1,
+                    .background(if (on) ValhallaColors.PanelSelected else Color(0xFF1D364C), RoundedCornerShape(3.dp)).padding(vertical = 11.dp),
+                color = Color.White, fontSize = 12.sp, maxLines = 1,
                 fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
             )
         }
@@ -274,7 +273,7 @@ private val SHORT = mapOf(
 private fun Action(label: String, action: () -> Unit) {
     Text(
         label,
-        Modifier.fillMaxWidth().tap(label, action).background(Color(0x1FFFFFFF), RoundedCornerShape(12.dp)).padding(13.dp),
+        Modifier.fillMaxWidth().tap(label, action).background(Color(0xFF1D364C), RoundedCornerShape(3.dp)).padding(13.dp),
         color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
     )
 }

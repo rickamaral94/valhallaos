@@ -61,7 +61,7 @@ data class SupervisorState(
     val fanCurve: String = "",
     val batteryPercent: Int? = null,
     val temperatureC: Int? = null,
-    /** The kernel has the 719 MHz step. */
+    /** The kernel has the step that Ultra uses. */
     val ultraAvailable: Boolean = true,
     val cpuNowMhz: Int? = null,
     val gpuNowMhz: Int? = null,

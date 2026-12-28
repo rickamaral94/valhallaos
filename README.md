@@ -10,7 +10,7 @@ gate de backup + firmware stock da AYN.
 Objetivo: uma camada gaming sobre fork do LineageOS oficial `odin2portal`, focada em jogos portados e emuladores, com:
 
 - quatro modos de energia: Econômico, Balanceado, Performance (topo original
-  do chip) e Ultra Performance (o mesmo com GPU a 719 MHz);
+  do chip) e Ultra Performance (o mesmo com GPU a 692 MHz; de 700 para cima ela não funciona no Portal);
 - supervisor térmico independente, com redução automática e corte do overclock;
 - frontend exclusivo, controlado pelo gamepad, como tela inicial, com seção Aplicativos estilo SteamOS;
 - gerenciador Turnip por jogo/emulador, com rollback;

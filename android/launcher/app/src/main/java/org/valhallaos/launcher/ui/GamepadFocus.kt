@@ -8,27 +8,27 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -55,6 +55,13 @@ class GamepadRouter {
     var panelOpen = false
     var onPanel: () -> Unit = {}
     var onSearch: () -> Unit = {}
+    var onMenu: () -> Unit = {}
+
+    /** The side menu or a question is open: it takes every button, the page behind keeps its focus. */
+    var modal: () -> Boolean = { false }
+    var onModalMove: (Int) -> Unit = {}
+    var onModalConfirm: () -> Unit = {}
+    private var armed = false
 
     /** Leaves touch mode, where nothing is selected; true if it was in it. */
     var onWake: () -> Boolean = { false }
@@ -70,6 +77,11 @@ class GamepadRouter {
             if (firstDown) onPanel()
             return true
         }
+        if (!panelOpen && (event.keyCode == KeyEvent.KEYCODE_BUTTON_START || event.keyCode == KeyEvent.KEYCODE_MENU)) {
+            if (firstDown) onMenu()
+            return true
+        }
+        if (!panelOpen && modal()) return routeModal(event, firstDown, onBack)
         if (panelOpen) {
             if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_BUTTON_B ||
                 event.keyCode == KeyEvent.KEYCODE_ESCAPE) {
@@ -105,61 +117,58 @@ class GamepadRouter {
         }
         return true
     }
+
+    private fun routeModal(event: KeyEvent, firstDown: Boolean, onBack: () -> Unit): Boolean {
+        val down = event.action == KeyEvent.ACTION_DOWN
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN -> return false
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT -> if (down) onModalMove(-1)
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT -> if (down) onModalMove(1)
+            // Pressed and released in here: the A that opened it must not also answer it.
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER ->
+                if (firstDown) {
+                    armed = true
+                } else if (event.action == KeyEvent.ACTION_UP && armed) {
+                    armed = false
+                    if (!event.isCanceled) onModalConfirm()
+                }
+            KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE ->
+                if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
+                    armed = false
+                    onBack()
+                }
+        }
+        return true
+    }
 }
 
-/**
- * The selected look: the element grows a little, gains a white ring set apart
- * from it and, for pictures, a halo of their own colour. Nothing is drawn while unfocused.
- */
+/** Corners are nearly square everywhere. */
+internal val CORNER = 3.dp
+
+/** The selected look: a plain white frame. Nothing is drawn while unfocused. */
 @Composable
-fun Modifier.focusHighlight(
-    focused: Boolean,
-    radius: Dp,
-    glow: Color? = null,
-    grow: Float = 1.05f,
-): Modifier {
-    val amount by animateFloatAsState(if (focused) 1f else 0f, tween(140), label = "focus")
-    return zIndex(if (focused) 1f else 0f)
-        .graphicsLayer {
-            val scale = 1f + (grow - 1f) * amount
-            scaleX = scale
-            scaleY = scale
+fun Modifier.focusHighlight(focused: Boolean, radius: Dp = CORNER): Modifier {
+    val amount by animateFloatAsState(if (focused) 1f else 0f, tween(120), label = "focus")
+    return zIndex(if (focused) 1f else 0f).drawWithContent {
+        drawContent()
+        if (amount > 0f) {
+            val gap = 1.5.dp.toPx()
+            drawRoundRect(
+                ValhallaColors.FocusBorder.copy(alpha = amount),
+                topLeft = Offset(-gap, -gap),
+                size = Size(size.width + 2 * gap, size.height + 2 * gap),
+                cornerRadius = CornerRadius(radius.toPx() + gap),
+                style = Stroke(2.dp.toPx()),
+            )
         }
-        .drawWithContent {
-            val a = amount
-            if (a > 0f && glow != null) {
-                // Paint only the halo. Filling the entire tile repeatedly is
-                // especially wasteful behind the opaque landscape card.
-                val band = 3.dp.toPx()
-                for (step in 0 until 6) {
-                    val out = (step + 0.5f) * band
-                    drawRoundRect(
-                        glow.copy(alpha = (6 - step) * 0.055f * a),
-                        topLeft = Offset(-out, -out),
-                        size = Size(size.width + 2 * out, size.height + 2 * out),
-                        cornerRadius = CornerRadius(radius.toPx() + out),
-                        style = Stroke(band),
-                    )
-                }
-            }
-            drawContent()
-            if (a > 0f) {
-                val gap = 3.dp.toPx()
-                drawRoundRect(
-                    ValhallaColors.FocusBorder.copy(alpha = a),
-                    topLeft = Offset(-gap, -gap),
-                    size = Size(size.width + 2 * gap, size.height + 2 * gap),
-                    cornerRadius = CornerRadius(radius.toPx() + gap),
-                    style = Stroke(2.5.dp.toPx()),
-                )
-            }
-        }
+    }
 }
 
 /**
  * One focus stop, confirmed by touch or A. [onLongPress] is the touch
  * counterpart of X. [focusRequester] must precede the clickable, the node that
- * takes the focus.
+ * takes the focus. [onFocused] draws the frame: an InteractionSource loses the
+ * focus given on the very first frame of a page.
  */
 @OptIn(ExperimentalFoundationApi::class)
 fun Modifier.padClickable(
@@ -167,7 +176,8 @@ fun Modifier.padClickable(
     onConfirm: () -> Unit,
     onLongPress: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
-): Modifier = then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+    onFocused: (Boolean) -> Unit,
+): Modifier = onFocusChanged { onFocused(it.isFocused) }.then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
     .combinedClickable(
         interactionSource = interactionSource,
         indication = null,
@@ -175,26 +185,22 @@ fun Modifier.padClickable(
         onClick = onConfirm,
     )
 
-/** A translucent panel that is a single focus stop. */
+/** A flat panel that is a single focus stop; teal under the controller. */
 @Composable
 fun Modifier.gamepadCard(
     onConfirm: () -> Unit,
-    selected: Boolean = false,
     focusRequester: FocusRequester? = null,
-    radius: Dp = 16.dp,
-    grow: Float = 1.03f,
+    selected: Boolean = false,
 ): Modifier {
     val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
-    return focusHighlight(focused, radius, grow = grow)
-        .background(
-            if (selected || focused) ValhallaColors.PanelSelected else ValhallaColors.Panel,
-            RoundedCornerShape(radius),
-        )
-        .padClickable(interactionSource, onConfirm, focusRequester = focusRequester)
+    var focused by remember { mutableStateOf(false) }
+    val fill = if (selected || focused) ValhallaColors.PanelSelected else ValhallaColors.Panel
+    return focusHighlight(focused)
+        .background(fill, RoundedCornerShape(CORNER))
+        .padClickable(interactionSource, onConfirm, focusRequester = focusRequester) { focused = it }
+        .semantics { role = Role.Button }
 }
 
-/** Pill that turns white under the focus, like the big-picture consoles. */
 @Composable
 fun PadButton(
     text: String,
@@ -205,28 +211,26 @@ fun PadButton(
     compact: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
+    var focused by remember { mutableStateOf(false) }
     val fill = when {
-        play && focused -> ValhallaColors.PlayBright
         play -> ValhallaColors.PlayGreen
-        focused -> Color.White
-        selected -> ValhallaColors.PanelSelected
+        focused || selected -> ValhallaColors.PanelSelected
         else -> ValhallaColors.Panel
     }
     Box(
         modifier = modifier
-            .focusHighlight(focused, 24.dp)
-            .heightIn(min = if (compact) 36.dp else 44.dp)
-            .background(fill, CircleShape)
-            .padClickable(interactionSource, onClick)
+            .focusHighlight(focused)
+            .heightIn(min = if (compact) 34.dp else 43.dp)
+            .background(fill, RoundedCornerShape(CORNER))
+            .padClickable(interactionSource, onClick) { focused = it }
             .semantics { role = Role.Button }
-            .padding(horizontal = if (compact) 14.dp else 18.dp),
+            .padding(horizontal = if (compact) 14.dp else 20.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text,
-            color = if (focused) ValhallaColors.Background else ValhallaColors.OnSurface,
-            fontSize = 14.sp,
+            color = Color.White,
+            fontSize = if (play) 17.sp else 14.sp,
             fontWeight = if (play || selected || focused) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
         )

@@ -1,48 +1,33 @@
 package org.valhallaos.launcher.ui
 
 import android.content.ActivityNotFoundException
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.net.Uri
-import android.os.BatteryManager
 import android.provider.Settings
-import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,55 +35,43 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.coroutineScope
 import androidx.lifecycle.repeatOnLifecycle
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.valhallaos.launcher.data.GameLauncher
+import org.valhallaos.launcher.data.KnownPresets
 import org.valhallaos.launcher.data.Library
+import org.valhallaos.launcher.data.RomSystem
+import org.valhallaos.launcher.data.RomSystems
 import org.valhallaos.launcher.game.GamePrefs
 import org.valhallaos.launcher.game.GameSessionService
 import org.valhallaos.launcher.game.tvOf
 import org.valhallaos.launcher.model.LibraryItem
+import org.valhallaos.launcher.model.PowerChoice
+import org.valhallaos.launcher.model.PowerProfile
 import org.valhallaos.launcher.supervisor.Power
-import org.valhallaos.launcher.supervisor.SupervisorState
+import org.valhallaos.launcher.supervisor.UltraGate
 import org.valhallaos.launcher.ui.theme.ValhallaColors
 
-enum class Section(val label: String) {
-    GAMES("Jogos"), APPS("Aplicativos"), POWER("Energia"), SETTINGS("Ajustes")
-}
+enum class Section { HOME, LIBRARY, APPS, POWER, SETTINGS }
 
 /**
- * Console shell: top status bar, section rail and the library. A plays, X
- * opens an item's options, Y searches, B goes back. Energy modes are asked of
- * the system through [Power].
+ * Console shell: the page, the side menu (Start), the performance panel (R3)
+ * and the questions that open on top. A plays, X opens an item's options, Y
+ * searches, B goes back, LB and RB change the page's tab. Energy modes are
+ * asked of the system through [Power].
  */
 @Composable
 fun ValhallaLauncherApp(
@@ -113,6 +86,7 @@ fun ValhallaLauncherApp(
     val scope = lifecycle.coroutineScope
     // Attached to one item of whichever page is showing: the item to start on.
     val pageFocus = remember { FocusRequester() }
+    val rates = screenRates()
     val gamesGrid = rememberLazyGridState()
     val appsGrid = rememberLazyGridState()
 
@@ -121,15 +95,20 @@ fun ValhallaLauncherApp(
         panel = open
         gamepad.panelOpen = open
     }
-    var section by remember { mutableStateOf(Section.GAMES) }
-    var filter by remember { mutableStateOf<String?>(null) }
+    var section by remember { mutableStateOf(Section.HOME) }
+    var homeTab by remember { mutableStateOf(if (library.favorites.isEmpty()) HomeTab.PLATFORMS else HomeTab.FAVORITES) }
+    var libraryTab by remember { mutableStateOf(LibraryTab.ALL) }
+    var platform by remember { mutableStateOf<String?>(null) } // one console's games, in the library
+    var settingsTab by remember { mutableStateOf(SettingsTab.LIBRARY) }
     var query by remember { mutableStateOf<String?>(null) } // non-null: searching
     var detailId by remember { mutableStateOf<String?>(null) }
     var focused by remember { mutableStateOf<Pair<LibraryItem, String>?>(null) }
     var returnTo by remember { mutableStateOf<String?>(null) } // card that gets the focus on B
     var opening by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    var replacing by remember { mutableStateOf<String?>(null) } // asked before closing the open game
+    var menu by remember { mutableStateOf(false) }
+    var question by remember { mutableStateOf<Question?>(null) }
+    var cursor by remember { mutableIntStateOf(0) } // in the question, or else in the menu
     var homePresses by remember { mutableIntStateOf(0) }
     var wakes by remember { mutableIntStateOf(0) }
     val detail = detailId?.let(library::find)
@@ -138,33 +117,84 @@ fun ValhallaLauncherApp(
         if (message != null) {
             delay(MESSAGE_MS)
             message = null
-            replacing = null
         }
     }
 
-    /** A notice belongs to the page it was given on, and so does its "press again". */
-    fun dismissNotice() {
-        message = null
-        replacing = null
+    fun ask(next: Question) {
+        cursor = next.start
+        question = next
+    }
+
+    fun answer(index: Int) {
+        val chosen = question?.choices?.getOrNull(index) ?: return
+        question = null // first: the answer may ask something else
+        chosen.pick()
     }
 
     fun showSection(target: Section) {
-        dismissNotice()
+        message = null // a notice belongs to the page it was given on
         section = target
+        platform = null
         detailId = null
         query = null
         returnTo = null
         focused = null // cards leaving the screen do not report losing focus
     }
 
+    fun showLibrary(tab: LibraryTab, only: String? = null) {
+        showSection(Section.LIBRARY)
+        libraryTab = tab
+        platform = only
+    }
+
+    fun goTo(entry: MenuEntry) {
+        menu = false
+        when (entry) {
+            MenuEntry.HOME -> showSection(Section.HOME)
+            MenuEntry.LIBRARY -> showLibrary(LibraryTab.ALL)
+            MenuEntry.APPS -> showSection(Section.APPS)
+            MenuEntry.FAVORITES -> showLibrary(LibraryTab.FAVORITES)
+            MenuEntry.POWER -> showSection(Section.POWER)
+            MenuEntry.SETTINGS -> showSection(Section.SETTINGS)
+        }
+    }
+
+    fun openMenu() {
+        question = null
+        cursor = when (section) {
+            Section.HOME -> MenuEntry.HOME
+            Section.LIBRARY -> if (libraryTab == LibraryTab.FAVORITES) MenuEntry.FAVORITES else MenuEntry.LIBRARY
+            Section.APPS -> MenuEntry.APPS
+            Section.POWER -> MenuEntry.POWER
+            Section.SETTINGS -> MenuEntry.SETTINGS
+        }.ordinal
+        menu = true
+    }
+
+    /** LB and RB: the tabs of whichever page is showing. */
+    fun turnTab(step: Int) {
+        if (detailId != null || query != null) return
+        message = null
+        returnTo = null
+        fun <T> List<T>.beside(now: T) = this[(indexOf(now) + step).mod(size)]
+        when (section) {
+            Section.HOME -> homeTab = HomeTab.entries.beside(homeTab)
+            Section.LIBRARY -> {
+                platform = null
+                libraryTab = LibraryTab.entries.beside(libraryTab)
+            }
+            Section.SETTINGS -> settingsTab = SettingsTab.entries.beside(settingsTab)
+            Section.APPS, Section.POWER -> Unit
+        }
+    }
+
     fun openOptions(item: LibraryItem, card: String) {
-        dismissNotice()
+        message = null
         returnTo = card
         detailId = item.id
     }
 
     fun open(item: LibraryItem, restart: Boolean, editTouches: Boolean): Boolean {
-        replacing = null // each closing of a game is confirmed on its own
         val emulator = library.preferredEmulator(item.system)
         val still = library.openGame?.takeIf { it.id == item.id && !restart }
         val app = still?.packageName ?: launcher.packageFor(item, emulator)
@@ -192,16 +222,25 @@ fun ValhallaLauncherApp(
         ?.takeIf { it.packageName == launcher.packageFor(item, library.preferredEmulator(item.system)) }
         ?.let { library.find(it.id) }
 
-    fun play(item: LibraryItem, card: String, restart: Boolean = false, editTouches: Boolean = false) {
+    /** [sure]: the person already accepted losing what the open game has not saved. */
+    fun play(item: LibraryItem, card: String, restart: Boolean = false, editTouches: Boolean = false, sure: Boolean = false) {
         returnTo = card
         library.forgetDeadGame()
         val choice = library.power(item)
         val losing = closedBy(item) ?: item.takeIf { restart }
         when {
-            losing != null && replacing != item.id -> {
-                replacing = item.id
-                message = "${losing.title} está aberto e o que não foi salvo será perdido. Aperte de novo para continuar."
-            }
+            losing != null && !sure -> ask(
+                Question(
+                    if (restart) "Começar de novo?" else "Fechar ${losing.title}?",
+                    "${losing.title} está aberto. O que você não salvou no jogo será perdido.",
+                    listOf(
+                        Choice("Voltar ao jogo") { play(losing, card) },
+                        Choice(if (restart) "Começar de novo" else "Abrir ${item.title}") {
+                            play(item, card, restart, editTouches, sure = true)
+                        },
+                    ),
+                ),
+            )
             opening -> Unit // A pressed twice
             choice == null || power.isSimulated -> open(item, restart, editTouches)
             else -> scope.launch {
@@ -230,15 +269,19 @@ fun ValhallaLauncherApp(
     )
 
     SideEffect {
-        val sections = Section.entries
         gamepad.onPanel = { setPanel(!panel) }
-        gamepad.onPreviousSection = { showSection(sections[(section.ordinal + sections.size - 1) % sections.size]) }
-        gamepad.onNextSection = { showSection(sections[(section.ordinal + 1) % sections.size]) }
+        gamepad.onMenu = { if (menu) menu = false else openMenu() }
+        gamepad.modal = { menu || question != null }
+        gamepad.onModalMove = { step -> cursor = (cursor + step).mod(question?.choices?.size ?: MenuEntry.entries.size) }
+        gamepad.onModalConfirm = { if (question != null) answer(cursor) else goTo(MenuEntry.entries[cursor]) }
+        gamepad.onPreviousSection = { turnTab(-1) }
+        gamepad.onNextSection = { turnTab(1) }
         gamepad.onOptions = { if (detail == null) focused?.let { (item, card) -> openOptions(item, card) } }
         gamepad.onHome = {
             setPanel(false)
-            showSection(Section.GAMES)
-            filter = null
+            menu = false
+            question = null
+            showSection(Section.HOME)
             homePresses++
         }
         gamepad.onSearch = {
@@ -254,14 +297,19 @@ fun ValhallaLauncherApp(
     BackHandler {
         when {
             panel -> setPanel(false)
+            question != null -> question = null
+            menu -> menu = false
             detailId != null -> detailId = null
             query != null -> {
                 query = null
                 returnTo = null
                 focused = null
             }
-            section != Section.GAMES -> showSection(Section.GAMES)
-            else -> filter = null
+            platform != null -> {
+                returnTo = platform?.let(::platformCard)
+                platform = null
+            }
+            section != Section.HOME -> showSection(Section.HOME)
         }
     }
 
@@ -325,7 +373,9 @@ fun ValhallaLauncherApp(
 
     // Each page change removes the focused card: without this the controller
     // would have nothing selected.
-    LaunchedEffect(section, detail?.id, query != null, library.loaded, library.games.isEmpty(), homePresses, wakes) {
+    LaunchedEffect(
+        section, libraryTab, platform, settingsTab, detail?.id, query != null, library.loaded, library.games.isEmpty(), homePresses, wakes,
+    ) {
         focusPage()
     }
 
@@ -344,7 +394,7 @@ fun ValhallaLauncherApp(
             touching
         }
     }
-    LaunchedEffect(inputMode) { if (!hasFocus) focusPage() }
+    LaunchedEffect(inputMode, hasFocus) { if (!hasFocus) focusPage() }
 
     // Live numbers, only while someone is looking at them.
     LaunchedEffect(section, detail != null, panel) {
@@ -366,15 +416,73 @@ fun ValhallaLauncherApp(
         if (wanted != null) lit = wanted else if (section == Section.POWER || section == Section.SETTINGS) lit = null
     }
 
+    fun emulatorOf(item: LibraryItem): String? = RomSystems.byId(item.system)?.let { system ->
+        val installed = launcher.installedEmulators(system)
+        (installed.firstOrNull { it.label == library.preferredEmulator(system.id) } ?: installed.firstOrNull())?.label
+    }
+
+    fun askEmulator(system: RomSystem) {
+        val installed = launcher.installedEmulators(system)
+        if (installed.isEmpty()) {
+            message = "Falta um emulador de ${system.label}. Instale: ${system.emulators.joinToString(" ou ") { it.label }}."
+            return
+        }
+        val chosen = installed.firstOrNull { it.label == library.preferredEmulator(system.id) } ?: installed.first()
+        ask(
+            Question(
+                "Emulador de ${system.label}", "Vale para todos os jogos deste console.",
+                installed.map { Choice(it.label, if (it == chosen) "✓ Em uso" else "") { library.preferEmulator(system.id, it.label) } },
+                installed.indexOf(chosen),
+            ),
+        )
+    }
+
+    fun savePower(item: LibraryItem, choice: PowerChoice?) {
+        library.setPower(item, choice)
+        val what = choice?.let { "Salvo: ${it.label} em ${item.title}." } ?: "${item.title} segue o modo do console."
+        message = if (power.isSimulated) "$what Só tem efeito na ROM Valhalla." else what
+    }
+
+    fun askPower(item: LibraryItem) {
+        val saved = library.power(item)
+        val advised = KnownPresets.byPackage[item.packageName]
+        val base = saved ?: advised?.let { PowerChoice(it.profile, it.profile.refreshOrDefault(it.refreshHz)) }
+            ?: power.state?.global ?: PowerChoice(PowerProfile.BALANCED, PowerProfile.BALANCED.defaultRefreshHz)
+        fun choose(mode: PowerProfile) {
+            val choice = base.to(mode, rates)
+            if (mode != PowerProfile.ULTRA || power.isVendor || saved?.mode == PowerProfile.ULTRA) return savePower(item, choice)
+            ask(
+                Question(
+                    "Usar Ultra em ${item.title}?",
+                    "A GPU passa do limite de fábrica: gasta mais bateria e esquenta mais. Exige bateria a partir de " +
+                        "${UltraGate.MIN_BATTERY_PERCENT}% e no máximo ${UltraGate.MAX_START_TEMP_C} °C ao abrir. Se não der, o jogo fica em Performance." +
+                        if (power.state?.ultraAvailable == false) " Este kernel não tem esse passo da GPU." else "",
+                    listOf(Choice("Cancelar") {}, Choice("Usar Ultra neste jogo") { savePower(item, choice) }),
+                ),
+            )
+        }
+        ask(
+            Question(
+                "Modo de energia", "Vale sempre que ${item.title} abrir. Ao sair, volta o modo do console.",
+                listOf(Choice("Seguir o console", if (saved == null) "✓ Ativo" else "", power.state?.global?.mode?.label) { savePower(item, null) }) +
+                    PowerProfile.entries.map { mode ->
+                        val mark = "✓ Ativo".takeIf { mode == saved?.mode } ?: "Sugerido".takeIf { mode == advised?.profile }
+                        Choice(mode.label, listOfNotNull(power.ceiling(mode), mark).joinToString("  ·  "), power.describe(mode), colorOf(mode)) { choose(mode) }
+                    },
+                if (saved == null) 0 else saved.mode.ordinal + 1,
+            ),
+        )
+    }
+
     Surface(modifier = Modifier.fillMaxSize(), color = ValhallaColors.Background) {
-        Backdrop(lit)
+        Backdrop(lit, hero = detail != null)
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
                 .onFocusChanged { hasFocus = it.hasFocus },
         ) {
-            TopBar(section, ::showSection, power.state?.takeUnless { power.isSimulated })
+            TopBar(power.state?.takeUnless { power.isSimulated }?.active?.mode?.label) { gamepad.onSearch() }
             val page = detail?.id ?: if (query != null) "search" else section.name
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 Box(Modifier.fillMaxSize().pageEntrance(page)) {
@@ -386,8 +494,9 @@ fun ValhallaLauncherApp(
                             pageFocus = pageFocus,
                             saved = library.power(detail),
                             power = power,
-                            onPlay = { play(detail, returnTo ?: detail.id) },
+                            emulator = emulatorOf(detail),
                             isOpen = library.openGame?.id == detail.id,
+                            onPlay = { play(detail, returnTo ?: detail.id) },
                             onRestart = { play(detail, returnTo ?: detail.id, restart = true) },
                             onAppInfo = {
                                 openSettings(
@@ -400,20 +509,24 @@ fun ValhallaLauncherApp(
                             onFavorite = { library.toggleFavorite(detail) },
                             onCover = { pick(pickCover, arrayOf("image/*")) },
                             onIsGame = { library.setIsGame(detail, it) },
-                            onPower = { choice ->
-                                library.setPower(detail, choice)
-                                val what = choice?.let { "Salvo: ${it.label} neste jogo." }
-                                    ?: "Este jogo segue o modo do console."
-                                message = if (power.isSimulated) "$what Só tem efeito na ROM Valhalla." else what
-                            },
-                            onMessage = { message = it },
+                            onPower = { askPower(detail) },
+                            onRefresh = { library.power(detail)?.let { ask(askRefresh(it, rates) { choice -> savePower(detail, choice) }) } },
+                            onEmulator = { RomSystems.byId(detail.system)?.let(::askEmulator) },
                             tuning = tools.tuning(detail.id),
                             onTuning = { tools.setTuning(detail.id, it) },
                             onEditTouches = { play(detail, returnTo ?: detail.id, editTouches = true) },
                         )
                         search != null -> SearchScreen(library, pageFocus, returnTo, search, { query = it }, actions)
-                        section == Section.GAMES -> GamesHome(
-                            library, filter, { filter = it }, gamesGrid, pageFocus, returnTo, actions,
+                        section == Section.HOME -> key(homePresses) {
+                            HomeScreen(
+                                library, homeTab, { homeTab = it }, pageFocus, returnTo, actions, ::emulatorOf,
+                                onPlatform = { showLibrary(LibraryTab.PLATFORMS, it) },
+                                onSetup = { showSection(Section.SETTINGS) },
+                            )
+                        }
+                        section == Section.LIBRARY -> LibraryScreen(
+                            library, libraryTab, { showLibrary(it) }, platform, { showLibrary(LibraryTab.PLATFORMS, it) },
+                            gamesGrid, pageFocus, returnTo, actions,
                             onSetup = { showSection(Section.SETTINGS) },
                         )
                         section == Section.APPS -> AppsHome(library, appsGrid, pageFocus, returnTo, actions)
@@ -422,47 +535,54 @@ fun ValhallaLauncherApp(
                             onChoice = { choice -> scope.launch { message = power.setGlobal(choice) } },
                             onFanCurve = { curve -> scope.launch { message = power.setFanCurve(curve) } },
                             onVendorSettings = ::openVendorSettings,
+                            ask = ::ask,
                         )
                         else -> SettingsScreen(
-                            library, launcher, pageFocus,
+                            library, launcher, tools, settingsTab, { settingsTab = it }, pageFocus,
                             onAddFolder = { pick(pickRoms, null) },
-                            onRemoveFolder = library::removeFolder,
                             onArtFolder = { pick(pickArt, null) },
                             onRescan = ::rescan,
                             onFindCovers = { scope.launch { message = library.findCovers(again = true) ?: message } },
                             onSystem = { openSettings(Intent(it)) },
-                            tools = tools,
+                            onVendorSettings = ::openVendorSettings,
                             onOverlayPermission = {
                                 openSettings(
                                     Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", context.packageName, null)),
                                 )
                             },
+                            onEmulator = ::askEmulator,
+                            ask = ::ask,
                         )
                     }
                 }
                 message?.let { text ->
                     Text(
                         text = text,
-                        color = ValhallaColors.OnSurface,
+                        color = Color.White,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(horizontal = PAGE_MARGIN, vertical = 10.dp)
-                            .background(Color(0xFF2B3242), RoundedCornerShape(14.dp))
+                            .background(Color(0xFF14293D), RoundedCornerShape(CORNER))
+                            .border(1.dp, ValhallaColors.Accent, RoundedCornerShape(CORNER))
                             .padding(horizontal = 20.dp, vertical = 12.dp),
                     )
                 }
             }
-            FooterHints(
+            val card = focused?.first
+            Footer(
                 confirm = when {
-                    detail != null || (query == null && section != Section.GAMES && section != Section.APPS) -> "Selecionar"
-                    section == Section.GAMES && query == null -> "Jogar"
+                    detail != null || card == null -> "Selecionar"
+                    card.isGame -> if (library.openGame?.id == card.id) "Voltar ao jogo" else "Jogar"
                     else -> "Abrir"
                 },
-                hasOptions = detail == null && focused != null,
-                openPanel = { setPanel(true) },
+                hasOptions = detail == null && card != null,
+                onMenu = ::openMenu,
+                onPanel = { setPanel(true) },
             )
         }
+        SideMenu(menu, cursor, { goTo(MenuEntry.entries[it]) }) { menu = false }
+        QuestionBox(question, cursor, ::answer) { question = null }
         PerformanceDrawer(panel, power, ::setPanel)
     }
 }
@@ -471,227 +591,13 @@ private const val MESSAGE_MS = 6_000L
 private const val STATUS_MS = 2_000L
 private const val LIGHT_DELAY_MS = 150L
 
-/** The screen takes the light of the selected game, as in a dark room. */
-@Composable
-private fun Backdrop(item: LibraryItem?) {
-    Crossfade(item, animationSpec = tween(450), label = "backdrop") { shown ->
-        if (shown != null) {
-            val art = rememberArtwork(shown)
-            if (shown.isGame && art == null) {
-                Fjord(tintFor(shown, null).main)
-            } else {
-                ArtLight(shown, art, Modifier.fillMaxSize(), alpha = 0.62f)
-            }
-        } else {
-            Fjord(Color(0xFF4EDAC6))
-        }
-    }
-    Box(Modifier.fillMaxSize().background(BACKDROP_SHADE))
-    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
-        0f to Color(0x65041120), .62f to Color.Transparent, 1f to Color(0x50031220))))
-}
-
-private val BACKDROP_SHADE = Brush.verticalGradient(
-    0f to SCRIM.copy(alpha = 0.45f), 0.55f to SCRIM.copy(alpha = 0.72f), 1f to SCRIM.copy(alpha = 0.96f),
-)
-
 /** A new page slides in a few pixels. */
 @Composable
 private fun Modifier.pageEntrance(page: String): Modifier {
     val shown = remember(page) { Animatable(0f) }
-    LaunchedEffect(shown) { shown.animateTo(1f, tween(220)) }
+    LaunchedEffect(shown) { shown.animateTo(1f, tween(200)) }
     return graphicsLayer {
         alpha = shown.value
-        translationY = (1f - shown.value) * 14.dp.toPx()
-    }.drawWithContent {
-        // Scrolled content fades out instead of being cut. The layer keeps the
-        // fade from also erasing the backdrop.
-        val canvas = drawContext.canvas
-        canvas.saveLayer(Rect(Offset.Zero, size), Paint())
-        drawContent()
-        val top = 12.dp.toPx() / size.height
-        val bottom = 1f - 26.dp.toPx() / size.height
-        drawRect(
-            Brush.verticalGradient(0f to Color.Transparent, top to Color.Black, bottom to Color.Black, 1f to Color.Transparent),
-            blendMode = BlendMode.DstIn,
-        )
-        canvas.restore()
-    }
-}
-
-@Composable
-private fun TopBar(section: Section, onSelect: (Section) -> Unit, state: SupervisorState?) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = PAGE_MARGIN - 6.dp).padding(top = 12.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Key("LB")
-        Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Section.entries.forEach { entry -> Tab(entry.label, entry == section) { onSelect(entry) } }
-        }
-        Key("RB")
-        Spacer(Modifier.weight(1f))
-        if (state != null) Text(state.active.label, color = ValhallaColors.Muted, fontSize = 14.sp)
-        DeviceStatus()
-    }
-}
-
-@Composable
-private fun Tab(label: String, selected: Boolean, onSelect: () -> Unit) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val focused by interactionSource.collectIsFocusedAsState()
-    Column(
-        modifier = Modifier
-            .background(if (focused) Color.White else Color.Transparent, CircleShape)
-            .padClickable(interactionSource, onSelect)
-            .semantics { this.selected = selected }
-            .padding(horizontal = 14.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            label,
-            fontSize = 17.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = when {
-                focused -> ValhallaColors.Background
-                selected -> Color.White
-                else -> ValhallaColors.Muted
-            },
-        )
-        Box(
-            Modifier.padding(top = 2.dp).size(32.dp, 3.dp)
-                .background(if (selected && !focused) Ice else Color.Transparent, CircleShape),
-        )
-    }
-}
-
-/** A controller button, drawn. */
-@Composable
-private fun Key(name: String, color: Color = ValhallaColors.OnSurface) {
-    Text(
-        name,
-        color = color,
-        fontSize = 12.sp,
-        lineHeight = 14.sp,
-        fontWeight = FontWeight.Bold,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
-            .background(Color(0x24FFFFFF), CircleShape)
-            .widthIn(min = 22.dp)
-            .padding(horizontal = if (name.length > 1) 8.dp else 0.dp, vertical = 4.dp),
-    )
-}
-
-/** Real battery and clock, updated by the system's own broadcasts. */
-@Composable
-private fun DeviceStatus() = DeviceStatus { level, charging, now ->
-    if (level != null) {
-        Text("$level%", color = ValhallaColors.OnSurface, fontSize = 14.sp, modifier = Modifier.padding(start = 18.dp, end = 6.dp))
-        BatteryIcon(level, charging)
-    }
-    Text(
-        DateFormat.getTimeFormat(LocalContext.current).format(now),
-        color = ValhallaColors.OnSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(start = 18.dp),
-    )
-}
-
-/** The same, large, for the lock screen. */
-@Composable
-internal fun LockClock() = DeviceStatus { level, charging, now ->
-    val context = LocalContext.current
-    Text(
-        DateFormat.getTimeFormat(context).format(now),
-        color = Color.White, fontSize = 92.sp, lineHeight = 96.sp, fontWeight = FontWeight.Bold,
-    )
-    Text(
-        DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), now).toString()
-            .replaceFirstChar { it.uppercase() },
-        color = ValhallaColors.OnSurface, fontSize = 20.sp, lineHeight = 26.sp,
-    )
-    if (level != null) {
-        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BatteryIcon(level, charging)
-            Text("$level%" + if (charging) " · carregando" else "", color = ValhallaColors.Muted, fontSize = 15.sp)
-        }
-    }
-}
-
-@Composable
-private fun DeviceStatus(content: @Composable (level: Int?, charging: Boolean, now: Date) -> Unit) {
-    val context = LocalContext.current
-    var battery by remember { mutableStateOf<Int?>(null) }
-    var charging by remember { mutableStateOf(false) }
-    var now by remember { mutableStateOf(Date()) }
-    DisposableEffect(context) {
-        fun tick() {
-            now = Date()
-        }
-        fun read(intent: Intent) {
-            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
-            charging = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
-            battery = if (level < 0) null else level * 100 / scale
-        }
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, intent: Intent) {
-                tick()
-                if (intent.action == Intent.ACTION_BATTERY_CHANGED) read(intent)
-            }
-        }
-        tick()
-        // The last known level, now: the first broadcast can take minutes.
-        context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let(::read)
-        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED).apply {
-            addAction(Intent.ACTION_TIME_TICK)
-            addAction(Intent.ACTION_TIME_CHANGED)
-            addAction(Intent.ACTION_TIMEZONE_CHANGED)
-        }
-        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        onDispose { context.unregisterReceiver(receiver) }
-    }
-    content(battery, charging, now)
-}
-
-@Composable
-private fun BatteryIcon(level: Int, charging: Boolean) {
-    val color = when {
-        charging -> ValhallaColors.PlayBright
-        level <= 15 -> ValhallaColors.Warning
-        else -> ValhallaColors.OnSurface
-    }
-    Canvas(Modifier.size(25.dp, 12.dp)) {
-        val body = Size(size.width - 3.dp.toPx(), size.height)
-        val line = 1.5.dp.toPx()
-        val inset = 3.dp.toPx()
-        drawRoundRect(color, Offset(line / 2, line / 2), Size(body.width - line, body.height - line), CornerRadius(3.dp.toPx()), Stroke(line))
-        drawRoundRect(
-            color, Offset(inset, inset),
-            Size((body.width - 2 * inset) * level / 100f, body.height - 2 * inset), CornerRadius(1.dp.toPx()),
-        )
-        drawRoundRect(color, Offset(body.width + 1.dp.toPx(), size.height * 0.3f), Size(2.dp.toPx(), size.height * 0.4f), CornerRadius(1.dp.toPx()))
-    }
-}
-
-@Composable
-private fun FooterHints(confirm: String, hasOptions: Boolean, openPanel: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = PAGE_MARGIN, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.End),
-    ) {
-        PanelShortcut(openPanel)
-        Spacer(Modifier.weight(1f))
-        Hint("Y", Color(0xFFFFD43B), "Buscar")
-        if (hasOptions) Hint("X", Color(0xFF74B9FF), "Opções")
-        Hint("B", Color(0xFFFF7B7B), "Voltar")
-        Hint("A", Color(0xFF69DB7C), confirm)
-    }
-}
-
-@Composable
-internal fun Hint(button: String, color: Color, action: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Key(button, color)
-        Text(action, color = ValhallaColors.OnSurface, fontSize = 13.sp)
+        translationY = (1f - shown.value) * 12.dp.toPx()
     }
 }

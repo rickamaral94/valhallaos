@@ -180,5 +180,10 @@ class ServiceGalleryTest {
         }
         assertTrue(samples >= 24)
         frame("19-painel-servico")
+        press(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_START)
+        repeat(4) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertFocused("Balanceado")
+        frame("24-energia-servico")
     }
 }

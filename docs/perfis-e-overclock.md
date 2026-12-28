@@ -11,6 +11,8 @@ nada aqui escreve no aparelho.
 | **Performance** | 3.187,2 MHz | 2.803,2 MHz | 680 MHz | 120 Hz | topo original do chip |
 | **Ultra Performance** | 3.187,2 MHz | 2.803,2 MHz | **719 MHz** | 120 Hz | Performance + GPU em overclock |
 
+- Medido em 27/12/2026: neste Odin 2 Portal, 719 MHz não funciona (o jogo cai para ~1 FPS) e 692 MHz
+  funciona. No firmware da AYN o Ultra usa 692 MHz; o 719 desta tabela é só do plano da ROM.
 - São tetos: o sistema continua baixando o clock quando o jogo não precisa.
 - Todos os valores são degraus que existem nas tabelas do QCS8550. Os núcleos
   de eficiência ficam sempre no original (2.016 MHz).

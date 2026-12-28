@@ -57,7 +57,7 @@ class ProfilesTest(unittest.TestCase):
     def test_frontend_mock_exists(self):
         html = (Path(__file__).resolve().parents[1] / "frontend" / "index.html").read_text(encoding="utf-8")
         for text in ["VALHALLA OS", "Continuar jogando", "Econômico", "Ultra Performance",
-                     "Preset verificado", "Overlay", "Suspender", "rollback", "719 MHz"]:
+                     "Preset verificado", "Overlay", "Suspender", "rollback", "692 MHz"]:
             self.assertIn(text, html)
 
 if __name__ == "__main__":

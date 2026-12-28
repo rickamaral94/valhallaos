@@ -90,6 +90,14 @@ class GalleryTest {
         assertFocused("Chrono Trigger")
     }
 
+    /** Start, then down to the entry: the side menu always opens on the current page. */
+    private fun menu(from: Int, to: Int) {
+        press(KeyEvent.KEYCODE_BUTTON_START)
+        settle { shows("Configurações") }
+        repeat(kotlin.math.abs(to - from)) { press(if (to > from) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP) }
+        press(KeyEvent.KEYCODE_BUTTON_A)
+    }
+
     private fun startedPackage() = shadowOf(rule.activity).nextStartedActivity?.component?.packageName
 
     private fun home(fromGame: Boolean) {
@@ -134,20 +142,31 @@ class GalleryTest {
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun sections() {
         addRoms()
-        press(KeyEvent.KEYCODE_BUTTON_R1)
+        menu(0, 1)
+        assertFocused("Chrono Trigger")
+        frame("20-biblioteca")
+        press(KeyEvent.KEYCODE_BUTTON_L1)
+        settle { shows("5 jogos") || shows("1 jogo") }
+        frame("21-plataformas")
+        press(KeyEvent.KEYCODE_BUTTON_START)
+        frame("22-menu")
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        menu(1, 2)
         assertFocused("Configurações")
         frame("09-aplicativos")
         press(KeyEvent.KEYCODE_BUTTON_X)
         frame("10-opcoes-app")
-        press(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_R1)
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        menu(2, 4)
         assertFocused("Abrir ajustes do aparelho")
         frame("11-energia")
-        press(KeyEvent.KEYCODE_BUTTON_R1)
+        menu(4, 5)
         assertFocused("Adicionar pasta")
         frame("12-ajustes")
-        repeat(2) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        press(KeyEvent.KEYCODE_BUTTON_R1)
+        assertFocused("Capas automáticas")
         frame("13-capas")
-        repeat(7) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        press(KeyEvent.KEYCODE_BUTTON_R1)
         frame("14-emuladores")
     }
 
@@ -158,6 +177,10 @@ class GalleryTest {
         frame("01-inicio")
         addRoms()
         frame("02-biblioteca")
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        frame("23-inicio-plataformas")
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        assertFocused("Chrono Trigger")
         press(KeyEvent.KEYCODE_BUTTON_THUMBR)
         settle { shows("RAM em uso") }
         frame("18-painel")
@@ -183,12 +206,12 @@ class GalleryTest {
     fun ultra() {
         addRoms()
         press(KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_DPAD_DOWN)
-        repeat(3) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
-        assertFocused("Ultra Performance")
-        frame("06-perfis")
+        assertFocused("Modo de energia")
         press(KeyEvent.KEYCODE_BUTTON_A)
-        repeat(3) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
-        assertFocused("Salvar Ultra Performance")
+        frame("06-perfis")
+        repeat(4) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        settle { shows("Usar Ultra neste jogo") }
         frame("07-ultra")
     }
 
@@ -220,7 +243,7 @@ class GalleryTest {
         startOkami()
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        settle { shows("Continuar jogando") }
+        settle { shows("Jogos recentes") }
         home(fromGame = false)
         frame("17-continuar")
     }
