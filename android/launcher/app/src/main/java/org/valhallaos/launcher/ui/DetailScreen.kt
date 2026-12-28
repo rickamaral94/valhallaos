@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.valhallaos.launcher.data.KnownPresets
+import org.valhallaos.launcher.model.CpuPlan
 import org.valhallaos.launcher.model.GameTuning
 import org.valhallaos.launcher.model.HudMode
 import org.valhallaos.launcher.model.LibraryItem
@@ -123,16 +124,16 @@ fun DetailScreen(
 /** What stays on top of the game, and what the controller does in it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GameTools(tuning: GameTuning, canBoost: Boolean, limited: Boolean, onTuning: (GameTuning) -> Unit, onEditTouches: () -> Unit) {
+private fun GameTools(tuning: GameTuning, canTuneCpu: Boolean, limited: Boolean, onTuning: (GameTuning) -> Unit, onEditTouches: () -> Unit) {
     Text("Durante o jogo", Modifier.padding(top = 16.dp, bottom = 4.dp), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White)
     if (limited) Note("No firmware da AYN os números na tela funcionam; turbo e toques mapeados ainda não.", Modifier.padding(bottom = 6.dp))
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         OptionRow("Números na tela", {
             onTuning(tuning.copy(hud = HudMode.entries[(tuning.hud.ordinal + 1) % HudMode.entries.size]))
         }, tuning.hud.label.replaceFirstChar { it.uppercase() }, glyph = Glyph.GAUGE)
-        if (canBoost) OptionRow(
-            "Impulso do processador", { onTuning(tuning.copy(boost = !tuning.boost)) }, if (tuning.boost) "Ligado" else "Desligado",
-            detail = "Só no Ultra, para jogo que não chega na velocidade certa. Gasta e esquenta mais. Vale na próxima abertura.",
+        if (canTuneCpu) OptionRow(
+            "Processador", { onTuning(tuning.copy(cpu = CpuPlan.entries[(tuning.cpu.ordinal + 1) % CpuPlan.entries.size])) }, tuning.cpu.label,
+            detail = "${tuning.cpu.detail} Só no Ultra, na próxima abertura.",
             glyph = Glyph.BOLT,
         )
         OptionRow("Mapear toques", onEditTouches, if (tuning.touches == 0) "" else "${tuning.touches} posicionados", glyph = Glyph.PAD, opens = true)

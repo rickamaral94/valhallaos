@@ -15,6 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.valhallaos.launcher.game.Battery
 import org.valhallaos.launcher.game.TouchEditor
 import org.valhallaos.launcher.game.hudText
+import org.valhallaos.launcher.model.CpuPlan
 import org.valhallaos.launcher.model.FanCurves
 import org.valhallaos.launcher.model.GameTuning
 import org.valhallaos.launcher.model.HudMode
@@ -28,14 +29,17 @@ import java.io.IOException
 class GameToolsTest {
 
     private val tuning = GameTuning(
-        HudMode.FULL, setOf("a", "rb"), 16, mapOf("x" to Spot(5000, 7000)), Spot(1500, 7500), Spot(8000, 4000), boost = true,
+        HudMode.FULL, setOf("a", "rb"), 16, mapOf("x" to Spot(5000, 7000)), Spot(1500, 7500), Spot(8000, 4000), CpuPlan.STEADY,
     )
 
     @Test
     fun `a tuning survives being saved and damage is dropped`() {
         assertEquals(tuning, GameTuning.parse(tuning.save()))
         assertEquals(GameTuning(), GameTuning.parse("lixo"))
-        assertEquals(false, GameTuning(boost = true).isDefault)
+        assertEquals(false, GameTuning(cpu = CpuPlan.SAVER).isDefault)
+        assertEquals(CpuPlan.BOOST, GameTuning.parse("""{"boost":true}""").cpu) // from before 0.22.0
+        assertEquals(CpuPlan.NORMAL, GameTuning.parse("""{"cpu":"TURBO"}""").cpu)
+        assertEquals(listOf(0, 1, 2, 3, 4), CpuPlan.entries.map { it.code }) // the numbers teto.sh knows
         assertEquals(
             GameTuning(touch = mapOf("b" to Spot(1, 2))),
             GameTuning.parse("""{"hud":"HUGE","turbo":"a;reboot,start","hz":900,"touch":{"b":"1:2","q":"1:2","x":"1:99999","y":"1"}}"""),

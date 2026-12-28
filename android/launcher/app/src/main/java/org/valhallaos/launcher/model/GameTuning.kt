@@ -5,6 +5,26 @@ import org.json.JSONObject
 
 enum class HudMode(val label: String) { OFF("desligado"), SIMPLE("simples"), FULL("completo") }
 
+/**
+ * What one game asks of the processor. Obeyed by stock/scripts/teto.sh, only in
+ * Ultra and with the game in front; the graphics keep Ultra's speed. The order
+ * is the [code] the Ponte writes. Measured on the Odin, 28/12/2026.
+ */
+enum class CpuPlan(val label: String, val detail: String) {
+    NORMAL("Normal", "O Ultra decide sozinho."),
+    /** Red Dead: its 23.5 FPS with 7% less power. Mario Odyssey, already at 60: only spends more. */
+    BOOST("Impulso", "Para jogo que não chega na velocidade certa. Gasta e esquenta mais."),
+    /** Balanceado's ceilings. BOTW, held back by the graphics: same 51 FPS. */
+    SAVER("Econômico", "Teto do Balanceado. Para jogo limitado pela placa de vídeo."),
+    /** Eco's ceilings. TOTK in a cave: 60 FPS with 12-15% less power standing, but 54-56 walking. */
+    LOWEST("Mais econômico", "Teto do Eco. Se o jogo ficar lento, use Econômico."),
+    /** Floor of 2.0 GHz on the middle cores. Link's Awakening: from 40-47 to 60 FPS. */
+    STEADY("Firme", "Não deixa o processador desacelerar demais. Para jogo que oscila sem esquentar."),
+    ;
+
+    val code: Int get() = ordinal
+}
+
 /** Place on the screen as the person sees it, 0 to [MAX] on both axes. */
 data class Spot(val x: Int, val y: Int) {
     companion object {
@@ -26,17 +46,11 @@ data class GameTuning(
     val move: Spot? = null,
     /** Right stick as a finger that drags the camera. */
     val look: Spot? = null,
-    /**
-     * Work goes to the fast cores at once, in Ultra (stock/scripts/teto.sh). For
-     * games that miss their speed: Red Dead keeps its 23.5 FPS with 7% less
-     * power. In one that already runs at 60 it only spends more: Mario
-     * Odyssey, 28/12/2026.
-     */
-    val boost: Boolean = false,
+    val cpu: CpuPlan = CpuPlan.NORMAL,
 ) {
     val touches: Int get() = touch.size + listOfNotNull(move, look).size
     val usesInput: Boolean get() = turbo.isNotEmpty() || touches > 0
-    val isDefault: Boolean get() = hud == HudMode.OFF && !usesInput && !boost
+    val isDefault: Boolean get() = hud == HudMode.OFF && !usesInput && cpu == CpuPlan.NORMAL
 
     /** The request for `valhalla-input`; null when there is nothing to ask. */
     fun plan(rotation: Int): String? {
@@ -57,7 +71,7 @@ data class GameTuning(
         .put("touch", JSONObject().also { o -> touch.forEach { (b, s) -> o.put(b, s.text()) } })
         .putOpt("move", move?.text())
         .putOpt("look", look?.text())
-        .put("boost", boost)
+        .put("cpu", cpu.name)
         .toString()
 
     companion object {
@@ -78,7 +92,8 @@ data class GameTuning(
                 touch = BUTTONS.mapNotNull { b -> spot(touch?.optString(b))?.let { b to it } }.toMap(),
                 move = spot(o.optString("move")),
                 look = spot(o.optString("look")),
-                boost = o.optBoolean("boost"),
+                cpu = CpuPlan.entries.firstOrNull { it.name == o.optString("cpu") }
+                    ?: if (o.optBoolean("boost")) CpuPlan.BOOST else CpuPlan.NORMAL, // saved before 0.22.0
             )
         } catch (e: JSONException) {
             GameTuning()

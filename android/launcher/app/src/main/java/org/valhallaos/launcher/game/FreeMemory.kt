@@ -9,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.valhallaos.launcher.data.HeavyGames
 import org.valhallaos.launcher.data.InstalledAppsRepository
+import org.valhallaos.launcher.model.CpuPlan
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -58,11 +59,16 @@ private suspend fun clean(context: Context, keep: Set<String>, waits: Int): Bool
 }
 
 /**
- * Tells teto.sh what the game in front needs: the processor's [boost], and sound without the equalizer.
- * With it on, sound arrives 46 to 90 ms later (Odin, 28/12/2026). An older Ponte leaves things as they are.
+ * Tells teto.sh what the game in front needs: its [cpu] plan, and sound without the equalizer.
+ * With it on, sound arrives 46 to 90 ms later (Odin, 28/12/2026). False when the Ponte is too old to know the plan.
  */
-suspend fun askForGame(context: Context, boost: Boolean, directSound: Boolean): Boolean = withContext(Dispatchers.IO) {
-    runCatching { context.contentResolver.call(PONTE, "boost", null, Bundle().apply { putBoolean("on", boost); putBoolean("direct", directSound) }) }.getOrNull() != null
+suspend fun askForGame(context: Context, cpu: CpuPlan, directSound: Boolean): Boolean = withContext(Dispatchers.IO) {
+    val asked = Bundle().apply {
+        putInt("cpu", cpu.code)
+        putBoolean("on", cpu == CpuPlan.BOOST) // all that Ponte 1.4 reads
+        putBoolean("direct", directSound)
+    }
+    runCatching { context.contentResolver.call(PONTE, "boost", null, asked) }.getOrNull()?.getInt("cpu", -1) == cpu.code
 }
 
 internal fun idleApps(context: Context): List<String> = InstalledAppsRepository(context).launchableApps()

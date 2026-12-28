@@ -37,6 +37,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.valhallaos.launcher.R
+import org.valhallaos.launcher.model.CpuPlan
 import org.valhallaos.launcher.model.GameTuning
 import org.valhallaos.launcher.model.HudMode
 import org.valhallaos.launcher.model.PowerChoice
@@ -109,7 +110,7 @@ class GameSessionService : Service() {
         displays.unregisterDisplayListener(turned)
         displays.registerDisplayListener(turned, Handler(Looper.getMainLooper()))
         applyInput()
-        askForGame(prefs.tuning(gameId).boost, intent.getBooleanExtra(HEAVY, false))
+        askForGame(prefs.tuning(gameId).cpu, intent.getBooleanExtra(HEAVY, false))
         showHud()
         showHandle()
         if (intent.getBooleanExtra(EDIT, false)) showChip()
@@ -143,9 +144,9 @@ class GameSessionService : Service() {
         }
     }
 
-    private fun askForGame(boost: Boolean, heavy: Boolean) {
+    private fun askForGame(cpu: CpuPlan, heavy: Boolean) {
         if (!power.isVendor) return
-        scope.launch { if (!askForGame(this@GameSessionService, boost, heavy) && boost) tell("Impulso não aplicado: atualize a Ponte.") }
+        scope.launch { if (!askForGame(this@GameSessionService, cpu, heavy) && cpu != CpuPlan.NORMAL) tell("Ajuste do processador não aplicado: atualize a Ponte.") }
     }
 
     private fun showHud() {
@@ -361,7 +362,7 @@ class GameSessionService : Service() {
         clearWindows()
         scope.cancel()
         val context = applicationContext
-        if (power.isVendor) CoroutineScope(Dispatchers.Main.immediate).launch { askForGame(context, boost = false, directSound = false) }
+        if (power.isVendor) CoroutineScope(Dispatchers.Main.immediate).launch { askForGame(context, CpuPlan.NORMAL, directSound = false) }
         if (tools.available) {
             CoroutineScope(Dispatchers.Main.immediate).launch { // outlives this service by two short requests
                 tools.stopInput()

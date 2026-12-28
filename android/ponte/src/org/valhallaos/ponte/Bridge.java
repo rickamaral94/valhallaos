@@ -15,7 +15,7 @@ import android.provider.Settings;
  * Between the Valhalla launcher and AYN's firmware: a closed list of settings
  * that AYN's own service obeys (three of energy, two of the sticks' lights),
  * and three requests that stock/scripts/teto.sh carries out: the idle apps it
- * may end, and whether the game in front asked for the processor's boost and
+ * may end, the processor plan of the game in front, and whether it asked
  * for sound without the equalizer.
  * Answers only apps signed with the same key. No free key, path, command or root.
  */
@@ -37,7 +37,9 @@ public class Bridge extends ContentProvider {
                 if (!apps.matches("[0-9]+( [A-Za-z0-9._]+){0,200}")) throw new IllegalArgumentException("apps");
                 Settings.System.putString(settings, "valhalla_liberar", apps);
             } else if ("boost".equals(method) && in != null) {
-                Settings.System.putInt(settings, "valhalla_impulso", in.getBoolean("on") ? 1 : 0);
+                int cpu = asked(in, "cpu", 0, 1, 2, 3, 4);
+                if (cpu < 0) cpu = in.getBoolean("on") ? 1 : 0; // launcher before 0.22.0
+                Settings.System.putInt(settings, "valhalla_impulso", cpu);
                 Settings.System.putInt(settings, "valhalla_som_direto", in.getBoolean("direct") ? 1 : 0);
             } else if ("light".equals(method)) {
                 return light(settings, in);
@@ -45,6 +47,7 @@ public class Bridge extends ContentProvider {
                 throw new IllegalArgumentException(method);
             }
             Bundle out = new Bundle();
+            out.putInt("cpu", Settings.System.getInt(settings, "valhalla_impulso", 0));
             out.putInt("mode", Settings.System.getInt(settings, "performance_mode", -1));
             out.putInt("fan", Settings.System.getInt(settings, "fan_mode", -1));
             out.putInt("hz", Math.round(Settings.System.getFloat(settings, "peak_refresh_rate", -1)));

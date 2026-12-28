@@ -17,6 +17,11 @@
 # Impulso (o kernel usa logo os nucleos rapidos): so no jogo em que a pessoa ligou
 # e no Ultra. Com o teto cheio ele passa de 90 C em segundos e a media nao melhora;
 # por isso, junto dele o teto e 2842 MHz. No Odyssey, que ja da 60, so gastou mais.
+# O mesmo pedido (valhalla_impulso) traz os outros planos de processador do jogo:
+# 2 teto do Balanceado (BOTW, limitado pela GPU: mesmos 51 FPS), 3 teto do Eco
+# (TOTK na caverna: parado 60 FPS com 12-15% menos, andando 54-56), 4 piso de 2,0 GHz nos nucleos do meio
+# (Link's Awakening: de 40-47 para 60 FPS). A GPU segue no Ultra. Os tetos valem
+# tambem quando esquenta; impulso e piso saem.
 # LC, LX e LG trocam esses limites, para testar sem esquentar.
 LC=${LC:-90}; LX=${LX:-94}; LG=${LG:-84}
 umask 022 # o servico da AYN chama com 077 e o launcher precisa ler o modo
@@ -38,7 +43,13 @@ teto() {
     ultra) set -- 2016000 2803200 3187200 0 $((P+2));;
     *) set -- 2016000 2803200 3187200 $P $((P+2));;
   esac
-  [ $IA = 1 ] && set -- $1 $(menor $2 2457600) $(menor $3 2841600) $4 $5
+  p3=499200
+  case $IA in
+    1) set -- $1 $(menor $2 2457600) $(menor $3 2841600) $4 $5;;
+    2) set -- $(menor $1 1785600) $(menor $2 2323200) $(menor $3 2726400) $4 $5;;
+    3) set -- $(menor $1 1344000) $(menor $2 1651200) $(menor $3 1977600) $4 $5;;
+    4) [ $QC = 2 ] || p3=1996800;;
+  esac
   case $QC in # teto do processador quando esquenta
     1) set -- $(menor $1 1785600) $(menor $2 2323200) $(menor $3 2726400) $4 $5;;
     2) set -- $(menor $1 1344000) $(menor $2 1651200) $(menor $3 1977600) $4 $5;;
@@ -46,6 +57,7 @@ teto() {
   [ $QG = 1 ] && [ $4 -lt 2 ] && set -- $1 $2 $3 2 $5 # nivel maior = GPU mais lenta
   echo 307200 > $S/$CPU/policy0/scaling_min_freq; echo $1 > $S/$CPU/policy0/scaling_max_freq
   echo 499200 > $S/$CPU/policy3/scaling_min_freq; echo $2 > $S/$CPU/policy3/scaling_max_freq
+  [ $p3 = 499200 ] || echo $p3 > $S/$CPU/policy3/scaling_min_freq
   echo 595200 > $S/$CPU/policy7/scaling_min_freq; echo $3 > $S/$CPU/policy7/scaling_max_freq
   echo $4 > $S/$GPU/max_pwrlevel; echo $5 > $S/$GPU/min_pwrlevel
 }
@@ -60,10 +72,15 @@ jogo() { # JG=1 se ha um app na frente que nao e o launcher nem do sistema
     esac
   done < /dev/cpuset/top-app/cgroup.procs
 }
-ram() { # piso da RAM e impulso; so escreve quando muda
+ram() { # piso da RAM e plano do processador; so escreve quando muda
   r=547000
-  if [ "$m" = ultra ] && [ $QC != 2 ] && [ $QG = 0 ]; then jogo; [ $JG = 1 ] && r=4224000; fi
-  i=0; [ "$IM" = 1 ] && [ $r = 4224000 ] && i=1
+  JG=0; [ "$m" = ultra ] && jogo
+  [ $JG = 1 ] && [ $QC != 2 ] && [ $QG = 0 ] && r=4224000
+  i=0
+  case $IM in
+    1|4) [ $r = 4224000 ] && i=$IM;;
+    2|3) [ $JG = 1 ] && i=$IM;;
+  esac
   if [ $i = 1 ]; then # o Android zera isto depois dos impulsos dele: repoe
     read b < $BO; [ "$b" = 0 ] && echo 1 > $BO
   elif [ $IA = 1 ]; then echo 0 > $BO; fi

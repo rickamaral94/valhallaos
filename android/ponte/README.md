@@ -12,6 +12,6 @@ Liga o launcher ao firmware original da AYN, sem root. Só aceita pedidos de app
 
 `free` deixa em `valhalla_liberar` a lista de apps que o launcher quer encerrar. Quem encerra é o `stock/scripts/teto.sh`, com `am kill`, que só atinge os parados no fundo.
 
-`boost` deixa em `valhalla_impulso` se o jogo da frente pediu o impulso do processador (1 ou 0). Também é o `teto.sh` que aplica: só no Ultra e com um jogo na frente. No mesmo pedido, `valhalla_som_direto` diz se o jogo é pesado: então o equalizador (`android/som`) solta o som, que chega sem o atraso dele.
+`boost` deixa em `valhalla_impulso` o plano de processador do jogo da frente: 0 normal, 1 impulso, 2 econômico, 3 mais econômico, 4 firme. Também é o `teto.sh` que aplica: só no Ultra e com um jogo na frente. No mesmo pedido, `valhalla_som_direto` diz se o jogo é pesado: então o equalizador (`android/som`) solta o som, que chega sem o atraso dele.
 
 Quem aplica no kernel é o serviço da própria AYN. `./build.sh saida.apk` monta sem Gradle.
