@@ -7,10 +7,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.os.Build
 import android.os.UserManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import org.valhallaos.launcher.console.PowerMenu
+import org.valhallaos.launcher.console.VolumeOverlay
 import org.valhallaos.launcher.console.hideAndroidBars
 import org.valhallaos.launcher.supervisor.ScreenLight
 import org.valhallaos.launcher.ui.isConsole
@@ -76,6 +78,7 @@ class ValhallaApplication : Application() {
         if (isConsole(this)) {
             hideAndroidBars(this)
             PowerMenu.takeButton(this)
+            if (Build.VERSION.SDK_INT >= 31) VolumeOverlay(this).start()
         }
     }
 }

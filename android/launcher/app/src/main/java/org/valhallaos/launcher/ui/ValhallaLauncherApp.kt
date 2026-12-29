@@ -613,7 +613,6 @@ fun ValhallaLauncherApp(
                         )
                     }
                 }
-                if (remember { isConsole(context) }) VolumeBar(gamepad, Modifier.align(Alignment.CenterEnd))
                 message?.let { text ->
                     Text(
                         text = text,

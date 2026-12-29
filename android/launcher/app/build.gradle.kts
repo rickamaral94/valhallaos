@@ -15,8 +15,8 @@ android {
         applicationId = "org.valhallaos.launcher"
         minSdk = 29
         targetSdk = 35
-        versionCode = 37
-        versionName = "0.30.0"
+        versionCode = 38
+        versionName = "0.31.0"
     }
 
     buildTypes {
@@ -52,7 +52,21 @@ android {
     }
 }
 
+// System API the public SDK leaves out (console/VolumeOverlay.kt); not in the APK.
+val compileStubs by tasks.registering(JavaCompile::class) {
+    source = fileTree("src/stubs/java")
+    classpath = files(android.bootClasspath)
+    destinationDirectory = layout.buildDirectory.dir("stubs")
+    options.release = 11
+}
+val stubs by tasks.registering(Jar::class) {
+    from(compileStubs)
+    archiveBaseName = "stubs"
+    destinationDirectory = layout.buildDirectory.dir("stubs-jar")
+}
+
 dependencies {
+    compileOnly(files(stubs.flatMap { it.archiveFile }))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)

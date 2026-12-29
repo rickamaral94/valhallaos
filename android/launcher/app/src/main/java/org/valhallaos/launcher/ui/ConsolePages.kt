@@ -8,7 +8,6 @@ import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,8 +38,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,8 +46,8 @@ import org.valhallaos.launcher.console.Bluetooth
 import org.valhallaos.launcher.console.Network
 import org.valhallaos.launcher.console.Pairing
 import org.valhallaos.launcher.console.Security
+import org.valhallaos.launcher.console.VolumeOverlay
 import org.valhallaos.launcher.console.Wifi
-import org.valhallaos.launcher.ui.theme.LocalAccent
 
 /*
  * The launcher's own pages for what Android's settings do elsewhere. Only on
@@ -174,47 +171,12 @@ internal fun SoundPage(pageFocus: FocusRequester) {
     VOLUMES.forEachIndexed { index, (label, stream) ->
         val min = audio.getStreamMinVolume(stream)
         val max = audio.getStreamMaxVolume(stream)
-        var now by remember { mutableIntStateOf(audio.getStreamVolume(stream)) }
+        var now by remember(VolumeOverlay.presses) { mutableIntStateOf(audio.getStreamVolume(stream)) }
         LevelRow(label, (now - min) * 100 / (max - min).coerceAtLeast(1), pageFocus.takeIf { index == 0 }) { step ->
             // Without the flag Android draws no slider of its own on top.
             runCatching { audio.setStreamVolume(stream, (now + step).coerceIn(min, max), 0) }
             now = audio.getStreamVolume(stream)
         }
-    }
-}
-
-/** What the volume keys do while the launcher is showing, in place of Android's panel. */
-@Composable
-internal fun VolumeBar(gamepad: GamepadRouter, modifier: Modifier) {
-    val audio = LocalContext.current.getSystemService(AudioManager::class.java)
-    val max = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
-    var level by remember { mutableIntStateOf(0) }
-    var presses by remember { mutableIntStateOf(0) }
-    var showing by remember { mutableStateOf(false) }
-    DisposableEffect(gamepad) {
-        gamepad.onVolume = { step ->
-            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (step > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, 0)
-            level = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-            showing = true
-            presses++
-        }
-        onDispose { gamepad.onVolume = null }
-    }
-    LaunchedEffect(presses) {
-        delay(VOLUME_MS)
-        showing = false
-    }
-    if (!showing) return
-    Column(
-        modifier.padding(end = PAGE_MARGIN).background(Color(0xF014293D), RoundedCornerShape(CORNER)).padding(horizontal = 12.dp, vertical = 14.dp)
-            .semantics { contentDescription = "Volume ${level * 100 / max}%" },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text("${level * 100 / max}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        Box(Modifier.width(6.dp).height(150.dp).background(Color(0xFF0A1B2B), RoundedCornerShape(3.dp)), Alignment.BottomCenter) {
-            Box(Modifier.fillMaxWidth().fillMaxHeight(level / max.toFloat()).background(LocalAccent.current, RoundedCornerShape(3.dp)))
-        }
-        GlyphIcon(Glyph.SOUND, 18.dp, Color.White)
     }
 }
 
@@ -266,7 +228,6 @@ private fun LevelRow(label: String, percent: Int, focus: FocusRequester?, change
     Text("$percent%", Modifier.width(48.dp), color = Color(0xFFD5E4EF), fontSize = 14.sp)
 }
 
-private const val VOLUME_MS = 1_500L
 private const val SCAN_MS = 15_000L
 private val SIGNAL = listOf("Sinal muito fraco", "Sinal fraco", "Sinal médio", "Sinal bom", "Sinal ótimo")
 private val SLEEP = listOf(1, 2, 5, 10, 30).map { it * 60_000 }

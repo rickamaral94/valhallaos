@@ -67,20 +67,12 @@ class GamepadRouter {
     var onWake: () -> Boolean = { false }
     private var swallowed = false
 
-    /** Up (1) or down (-1) on the console's own bar; null leaves the volume to Android. */
-    var onVolume: ((Int) -> Unit)? = null
-
     /** The Home button arrives as an Intent, not as a key. */
     var onHome: () -> Unit = {}
 
     /** Returns true when consumed; [dispatch] forwards a translated event. */
     fun route(event: KeyEvent, onBack: () -> Unit, dispatch: (KeyEvent) -> Boolean): Boolean {
         val firstDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
-        val volume = onVolume
-        if (volume != null && (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
-            if (event.action == KeyEvent.ACTION_DOWN) volume(if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) 1 else -1)
-            return true
-        }
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_THUMBR) {
             if (firstDown) onPanel()
             return true

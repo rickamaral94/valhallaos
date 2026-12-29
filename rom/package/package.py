@@ -31,7 +31,7 @@ VENDOR_API = "202604"
 
 PRIVILEGED = {"android.permission.DUMP", "android.permission.BLUETOOTH_PRIVILEGED",
               "android.permission.STATUS_BAR", "android.permission.REBOOT",
-              "android.permission.WRITE_SECURE_SETTINGS"}  # what the launcher asks for, see its manifest
+              "android.permission.WRITE_SECURE_SETTINGS", "android.permission.MODIFY_AUDIO_ROUTING"}  # what the launcher asks for, see its manifest
 
 
 class Refused(Exception):
@@ -261,6 +261,9 @@ def add_valhalla(work: Path, daemon: bytes, controls: bytes, apk: bytes, google:
     if not fs.exists("/media"):
         fs.mkdir("/media")
     fs.write("/media/bootanimation.zip", (ROOT / "rom/package/bootanimation.zip").read_bytes())
+    if not fs.exists("/overlay"):
+        fs.mkdir("/overlay")
+    fs.write("/overlay/ValhallaFramework.apk", (ROOT / "rom/package/ValhallaFramework.apk").read_bytes())
     fs.mkdir("/priv-app/ValhallaLauncher")
     fs.write("/priv-app/ValhallaLauncher/ValhallaLauncher.apk", apk)
     for path, content in google.items():
