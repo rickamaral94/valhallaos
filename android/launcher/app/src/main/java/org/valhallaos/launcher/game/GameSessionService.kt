@@ -1,5 +1,6 @@
 package org.valhallaos.launcher.game
 
+import android.net.wifi.WifiManager
 import android.app.ActivityManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -62,6 +63,7 @@ class GameSessionService : Service() {
     private val speakers get() = (application as? ValhallaApplication)?.speakers
     private val displays by lazy { getSystemService(DisplayManager::class.java) }
 
+    private var wifi: WifiManager.WifiLock? = null
     private var gameId = ""
     private var cpu = CpuPlan.NORMAL
     private var screen: Display? = null
@@ -114,7 +116,8 @@ class GameSessionService : Service() {
         displays.registerDisplayListener(turned, Handler(Looper.getMainLooper()))
         applyInput()
         cpu = CpuPlan.entries.getOrElse(intent.getIntExtra(CPU, 0)) { CpuPlan.NORMAL }
-        askForGame(intent.getBooleanExtra(HEAVY, false))
+        askForGame(intent.getBooleanExtra(DIRECT, false))
+        keepWifiAwake(intent.getBooleanExtra(STREAM, false))
         showHud()
         showHandle()
         if (intent.getBooleanExtra(EDIT, false)) showChip()
@@ -149,10 +152,20 @@ class GameSessionService : Service() {
     }
 
     /** On Valhalla OS the plan goes with the mode, and the equalizer is this app's own. */
-    private fun askForGame(heavy: Boolean) {
-        speakers?.direct = heavy
+    private fun askForGame(direct: Boolean) {
+        speakers?.direct = direct
         if (!power.isVendor) return
-        scope.launch { if (!askForGame(this@GameSessionService, cpu, heavy) && cpu != CpuPlan.NORMAL) tell("Ajuste do processador não aplicado: atualize a Ponte.") }
+        scope.launch { if (!askForGame(this@GameSessionService, cpu, direct) && cpu != CpuPlan.NORMAL) tell("Ajuste do processador não aplicado: atualize a Ponte.") }
+    }
+
+    /** Between two pictures Wi-Fi likes to doze. Android lets go of this by itself while the screen is off. */
+    private fun keepWifiAwake(on: Boolean) {
+        wifi?.let { if (it.isHeld) it.release() }
+        wifi = null
+        if (!on) return
+        wifi = applicationContext.getSystemService(WifiManager::class.java)
+            ?.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "valhalla:streaming")
+            ?.apply { setReferenceCounted(false); acquire() }
     }
 
     private fun showHud() {
@@ -369,6 +382,7 @@ class GameSessionService : Service() {
     override fun onDestroy() {
         displays.unregisterDisplayListener(turned)
         clearWindows()
+        keepWifiAwake(false)
         scope.cancel()
         speakers?.direct = false
         val context = applicationContext
@@ -389,17 +403,18 @@ class GameSessionService : Service() {
         private const val GAME = "game"
         private const val TITLE = "title"
         private const val EDIT = "edit"
-        private const val HEAVY = "heavy"
+        private const val DIRECT = "direct"
+        private const val STREAM = "stream"
         private const val CPU = "cpu"
         private const val ACTION_EDIT = "org.valhallaos.launcher.EDIT_TOUCHES"
         private const val ACTION_HUD = "org.valhallaos.launcher.NEXT_PANEL"
 
-        /** Call while the launcher is still on screen. [edit]: offer to place touches. [heavy]: sound without the equalizer. */
-        fun start(context: Context, id: String, title: String, tuning: GameTuning, edit: Boolean, heavy: Boolean, cpu: CpuPlan) {
+        /** Call while the launcher is still on screen. [edit]: offer to place touches. [direct]: sound without the equalizer. [stream]: Wi-Fi stays awake. */
+        fun start(context: Context, id: String, title: String, tuning: GameTuning, edit: Boolean, direct: Boolean, cpu: CpuPlan, stream: Boolean = false) {
             val prefs = GamePrefs.of(context)
             val tv = tvOf(context) != null && (prefs.panelOffOnTv || prefs.directToTv)
             val menu = prefs.sideMenu && Settings.canDrawOverlays(context)
-            if (tuning.isDefault && !edit && !tv && !menu && !heavy) return stop(context)
+            if (tuning.isDefault && !edit && !tv && !menu && !direct) return stop(context)
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL, context.getString(R.string.game_tools), NotificationManager.IMPORTANCE_LOW),
             )
@@ -408,7 +423,7 @@ class GameSessionService : Service() {
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, GameSessionService::class.java).putExtra(GAME, id).putExtra(TITLE, title).putExtra(EDIT, edit)
-                    .putExtra(HEAVY, heavy).putExtra(CPU, cpu.code),
+                    .putExtra(DIRECT, direct).putExtra(CPU, cpu.code).putExtra(STREAM, stream),
             )
         }
 

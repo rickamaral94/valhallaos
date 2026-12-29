@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.valhallaos.launcher.data.Streams
 import org.valhallaos.launcher.data.KnownPresets
 import org.valhallaos.launcher.model.CpuPlan
 import org.valhallaos.launcher.model.GameTuning
@@ -134,7 +135,7 @@ fun DetailScreen(
                 OptionRow("Desinstalar", onAppInfo, glyph = Glyph.SLIDERS, opens = true)
             }
         }
-        if (item.isGame) GameTools(tuning, readyCpu, power.hasCeilings, power.isSimulated || power.isVendor, onTuning, onEditTouches)
+        if (item.isGame || Streams.isStream(item)) GameTools(tuning, readyCpu, power.hasCeilings, power.isSimulated || power.isVendor, onTuning, onEditTouches)
     }
 }
 

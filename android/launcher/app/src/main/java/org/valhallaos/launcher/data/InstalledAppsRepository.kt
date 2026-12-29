@@ -89,8 +89,8 @@ class InstalledAppsRepository(private val context: Context) {
             RomSystems.all.flatMap { it.emulators }.flatMap { it.components }.map { it.substringBefore('/') }.toSet() + setOf(
                 "com.armsx2", "com.nanodata.armsx", "com.github.stenzek.duckstation", "info.cemu.cemu",
                 "dev.eden.eden_emulator.nightly", "org.ppsspp.ppsspp", "org.ppsspp.ppssppgold",
-                "com.xiaoji.egggame", "com.limelight", "psplay.grill.com", "com.scee.psxandroid",
-            )
+                "com.xiaoji.egggame", "com.scee.psxandroid",
+            ) + Streams.PACKAGES
     }
 }
 

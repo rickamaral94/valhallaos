@@ -60,6 +60,7 @@ import kotlinx.coroutines.withContext
 import org.valhallaos.launcher.console.FirstRun
 import org.valhallaos.launcher.data.GameLauncher
 import org.valhallaos.launcher.data.HeavyGames
+import org.valhallaos.launcher.data.Streams
 import org.valhallaos.launcher.data.timed
 import org.valhallaos.launcher.data.KnownPresets
 import org.valhallaos.launcher.data.Library
@@ -247,8 +248,10 @@ fun ValhallaLauncherApp(
         val still = library.openGame?.takeIf { it.id == item.id && !restart }
         val app = still?.packageName ?: launcher.packageFor(item, emulator)
         // Before the game covers the launcher: Android only lets a visible app start it.
-        if (item.isGame) GameSessionService.start(
-            context, item.id, item.title, tools.tuning(item.id), editTouches, heavy = HeavyGames.isHeavy(item), cpu = cpuFor(item),
+        val stream = Streams.isStream(item)
+        if (item.isGame || stream) GameSessionService.start(
+            context, item.id, item.title, tools.tuning(item.id), editTouches,
+            direct = stream || HeavyGames.isHeavy(item), cpu = cpuFor(item), stream = stream,
         )
         val tv = if (item.isGame && tools.directToTv) tvOf(context)?.displayId else null
         val problem = when {
@@ -262,6 +265,7 @@ fun ValhallaLauncherApp(
         if (problem == null) {
             if (app != null) library.markOpened(item, app)
             if (item.isGame) library.markPlayed(item)
+            if (stream) Streams.wifiWarning(context)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
             // The game keeps this colour: nothing is written while it runs.
             val color = when (lights?.mode) {
                 LightMode.GAME -> tintFor(item, ArtLoader.cached(item)).main
@@ -273,8 +277,9 @@ fun ValhallaLauncherApp(
         return problem == null
     }
 
-    /** For a heavy game without a mode of its own. */
-    fun automatic(item: LibraryItem): PowerChoice? = if (power.isSimulated) null else HeavyGames.modeFor(item)
+    /** For a heavy game or a stream without a mode of its own. */
+    fun automatic(item: LibraryItem): PowerChoice? =
+        if (power.isSimulated) null else if (Streams.isStream(item)) Streams.MODE else HeavyGames.modeFor(item)
 
     /** The open game that opening [item] would close, if any. */
     fun closedBy(item: LibraryItem): LibraryItem? = library.openGame
