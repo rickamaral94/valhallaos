@@ -66,15 +66,16 @@ pacote e da ROM: neste aparelho ele derruba os jogos para cerca de 1 FPS.
 | "O telefone está iniciando" | `lock/BootScreen.kt` |
 | Barras, painel de cima e recentes | desligados por `console/AndroidBars.kt`, também dentro dos jogos |
 | Painel de volume, no launcher | barra própria |
+| Menu do botão de ligar | `console/PowerMenu.kt`, também sobre os jogos |
 | Ajustes de Wi-Fi, Bluetooth, som e tela | páginas do launcher, com teclado para o controle |
 
 Conferido em 29/12/2026 num Android 17 simulado (imagem x86_64 do Google, não a
 LineageOS): liga direto no launcher, com as permissões já dadas; Wi-Fi liga,
-desliga, entra numa rede sem senha e a esquece. A regra nova de SELinux foi aceita
+desliga, entra numa rede sem senha e a esquece; segurar o botão de ligar abre o
+nosso menu, que reinicia e desliga. A regra nova de SELinux foi aceita
 pelo `secilc` com a política completa da LineageOS de 28/12.
 
-Ainda aparece Android em: ajustes avançados, menu do botão de ligar, volume dentro
-dos jogos, pedidos de permissão, login do Google e um relance ao abrir o launcher na
+Ainda aparece Android em: ajustes avançados, volume dentro dos jogos, pedidos de permissão, login do Google e um relance ao abrir o launcher na
 partida. **Falta testar:** rede com senha, parear um controle e tudo no Odin.
 
 ## Compilar

@@ -10,6 +10,7 @@ import android.content.SharedPreferences
 import android.os.UserManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import org.valhallaos.launcher.console.PowerMenu
 import org.valhallaos.launcher.console.hideAndroidBars
 import org.valhallaos.launcher.supervisor.ScreenLight
 import org.valhallaos.launcher.ui.isConsole
@@ -72,6 +73,9 @@ class ValhallaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         LockScreen.watch(this)
-        if (isConsole(this)) hideAndroidBars(this)
+        if (isConsole(this)) {
+            hideAndroidBars(this)
+            PowerMenu.takeButton(this)
+        }
     }
 }

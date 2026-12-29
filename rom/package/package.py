@@ -30,7 +30,8 @@ VENDOR_API = "202604"
 
 
 PRIVILEGED = {"android.permission.DUMP", "android.permission.BLUETOOTH_PRIVILEGED",
-              "android.permission.STATUS_BAR"}  # what the launcher asks for, see its manifest
+              "android.permission.STATUS_BAR", "android.permission.REBOOT",
+              "android.permission.WRITE_SECURE_SETTINGS"}  # what the launcher asks for, see its manifest
 
 
 class Refused(Exception):

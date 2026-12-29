@@ -39,6 +39,9 @@
     <uses-permission android:name="android.permission.BLUETOOTH_PRIVILEGED" />
     <!-- Only on Valhalla OS: Android's bars out of the way (console/AndroidBars.kt). -->
     <uses-permission android:name="android.permission.STATUS_BAR" />
+    <!-- Only on Valhalla OS: the power menu (console/PowerMenu.kt). -->
+    <uses-permission android:name="android.permission.REBOOT" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
 
     <queries>
         <intent>
@@ -94,6 +97,16 @@
             android:screenOrientation="sensorLandscape"
             android:showWhenLocked="true"
             android:taskAffinity="org.valhallaos.launcher.lock" />
+
+        <!-- Held power button on Valhalla OS (console/PowerMenu.kt). -->
+        <activity
+            android:name=".console.PowerMenu"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity="org.valhallaos.launcher.power"
+            android:theme="@style/Theme.ValhallaLauncher.Over" />
 
         <!-- Home only while no real one can run, in place of Android's "starting" text. -->
         <activity

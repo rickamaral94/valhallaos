@@ -2,6 +2,7 @@ package org.valhallaos.launcher.ui
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
+import org.valhallaos.launcher.console.PowerMenu
 import org.valhallaos.launcher.data.GameLauncher
 import org.valhallaos.launcher.data.Library
 import org.valhallaos.launcher.data.RomSystem
@@ -190,8 +192,9 @@ fun SettingsScreen(
                     SettingsTab.SOUND -> SoundPage(pageFocus)
                     SettingsTab.SCREEN -> ScreenPage(pageFocus)
                     SettingsTab.SYSTEM -> if (console) {
+                        OptionRow("Desligar ou reiniciar", { context.startActivity(Intent(context, PowerMenu::class.java)) }, focus = pageFocus, opens = true)
                         Help("Atualização, idioma, data e armazenamento ainda ficam nos ajustes do Android.")
-                        OptionRow("Ajustes avançados", { onSystem(Settings.ACTION_SETTINGS) }, focus = pageFocus, opens = true)
+                        OptionRow("Ajustes avançados", { onSystem(Settings.ACTION_SETTINGS) }, opens = true)
                         OptionRow("Ajustes do Odin", onVendorSettings, opens = true)
                     } else {
                         val dims = brightnessRow(pageFocus)

@@ -12,4 +12,10 @@
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:windowAnimationStyle">@null</item>
     </style>
+    <!-- console/PowerMenu.kt: the game stays in sight behind it. -->
+    <style name="Theme.ValhallaLauncher.Over">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

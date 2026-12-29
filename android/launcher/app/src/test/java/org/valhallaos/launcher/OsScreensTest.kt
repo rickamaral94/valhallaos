@@ -239,7 +239,8 @@ class OsScreensTest {
         assertEquals(120_000, setting("screen_off_timeout"))
         frame("45-tela")
         press(KeyEvent.KEYCODE_BUTTON_R1)
-        settle("the system page") { "Ajustes avançados" in focused() }
+        settle("the system page") { "Desligar ou reiniciar" in focused() }
+        assertTrue(shows("Ajustes avançados"))
         assertTrue("those have pages of their own now", !shows("Todos os ajustes do Android"))
     }
 }
