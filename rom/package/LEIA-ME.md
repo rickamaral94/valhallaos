@@ -39,6 +39,9 @@ uma linha. Volte com `.\fastboot reboot`.
    https://wiki.lineageos.org/devices/odin2portal/install/ com o arquivo
    `lineage-24.0-20261228-nightly-odin2portal-signed.zip`. Precisa ser essa
    versão. Ele exige o Android 13 original, atualizado, antes de começar.
+   **Play Store (opcional):** no recovery, logo depois da LineageOS e antes de
+   ligar pela primeira vez. O pacote Valhalla precisa ter sido montado com o
+   mesmo arquivo do Google (`google.txt` diz `sim`); o instalador confere.
 2. **Use o Odin assim por um tempo.** Ligue, confira controle, som, Wi-Fi e
    ventoinha. Se algo falhar aqui, não é o Valhalla.
 3. **Launcher e serviço de energia.** No Windows, clique duas vezes em

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Monta o Valhalla OS sobre a imagem oficial da LineageOS, sem compilar o Android.
 
-  package.py lineage-24.0-...-odin2portal-signed.zip valhallad valhalla-input launcher.apk saida/
+  package.py lineage-24.0-...-odin2portal-signed.zip valhallad valhalla-input launcher.apk saida/ [MindTheGapps.zip]
 
 Gera system_ext.img (serviço, launcher e regras SELinux). O kernel e os clocks
-ficam os da LineageOS. Só cria arquivos em saida/; não fala com o aparelho.
+ficam os da LineageOS. Com o pacote do Google que já está no aparelho, leva
+também os arquivos que ele pôs nesta partição, que a gravação apagaria. Só cria arquivos em saida/; não fala com o aparelho.
 Qualquer diferença do que foi verificado na imagem oficial interrompe tudo.
 Precisa de debugfs e e2fsck (e2fsprogs; no Windows, os do Cygwin) no PATH e de
 cerca de 3 GB livres.
@@ -204,7 +205,19 @@ class Ext4:
         need(r.returncode == 0, f"e2fsck: {r.stdout[-600:]}")
 
 
-def add_valhalla(work: Path, daemon: bytes, controls: bytes, apk: bytes):
+def google_files(package: Path, sdk: str) -> dict[str, bytes]:
+    """What the Google package puts in system_ext, as its own installer does."""
+    prefix = "system/system_ext/"
+    with zipfile.ZipFile(package) as z:
+        need(z.testzip() is None, "pacote do Google corrompido")
+        need(f"version={sdk}" in z.read("build.prop").decode().split(), "pacote do Google para outro Android")
+        files = {"/" + n[len(prefix):]: z.read(n) for n in z.namelist() if n.startswith(prefix) and n[-1] != "/"}
+    need(any("GoogleServicesFramework" in f for f in files), "pacote do Google inesperado")
+    need(all(re.fullmatch(r"/[\w./-]+", f) and ".." not in f for f in files), "nome estranho no pacote do Google")
+    return files
+
+
+def add_valhalla(work: Path, daemon: bytes, controls: bytes, apk: bytes, google: dict[str, bytes]):
     fs = Ext4(work / "system_ext.img")
     odm = Ext4(work / "odm.img")
     se = "/etc/selinux"
@@ -240,13 +253,18 @@ def add_valhalla(work: Path, daemon: bytes, controls: bytes, apk: bytes):
     fs.write(f"/etc/permissions/{feature}", allowed)
     fs.mkdir("/priv-app/ValhallaLauncher")
     fs.write("/priv-app/ValhallaLauncher/ValhallaLauncher.apk", apk)
+    for path, content in google.items():
+        folder = path.rsplit("/", 1)[0]
+        if not fs.exists(folder):
+            fs.mkdir(folder)
+        fs.write(path, content)
     fs.check()
 
 
 def main():
-    if len(sys.argv) != 6:
+    if len(sys.argv) not in (6, 7):
         sys.exit(__doc__)
-    ota, daemon, controls, apk, out = map(Path, sys.argv[1:])
+    ota, daemon, controls, apk, out, *google = map(Path, sys.argv[1:])
     out.mkdir(parents=True, exist_ok=True)
     for binary in (daemon, controls):
         need(binary.read_bytes()[:4] == b"\x7fELF" and binary.read_bytes()[18] == 183, f"{binary.name} não é arm64")
@@ -256,11 +274,14 @@ def main():
         extract(ota, ["system_ext", "odm", "vbmeta"], work)
         flags, = struct.unpack(">I", (work / "vbmeta.img").read_bytes()[120:124])
         need(flags == 3, "a verificação de partições está ligada: imagem modificada não iniciaria")
-        build = re.search(r"^ro\.system_ext\.build\.version\.incremental=(\w+)$",
-                          Ext4(work / "system_ext.img").read("/etc/build.prop").decode(), re.M)[1]
-        add_valhalla(work, daemon.read_bytes(), controls.read_bytes(), apk.read_bytes())
+        props = dict(re.findall(r"^ro\.system_ext\.build\.version\.(\w+)=(\w+)$",
+                                Ext4(work / "system_ext.img").read("/etc/build.prop").decode(), re.M))
+        build = props["incremental"]
+        extra = google_files(google[0], props["sdk"]) if google else {}
+        add_valhalla(work, daemon.read_bytes(), controls.read_bytes(), apk.read_bytes(), extra)
         os.replace(work / "system_ext.img", out / "system_ext.img")
     (out / "build.txt").write_text(build + "\n", newline="\n")
+    (out / "google.txt").write_text(("sim" if google else "nao") + "\n", newline="\n")
     (out / "instalar.sh").write_bytes(text(ROOT / "rom/package/instalar.sh"))
     for name in ("instalar.bat", "instalar.ps1", "LEIA-ME.md"):
         shutil.copy(ROOT / "rom/package" / name, out)

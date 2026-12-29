@@ -23,6 +23,10 @@ prop() { adb shell getprop "$1" | tr -d '\r'; }
 [ "$(prop ro.product.device)" = odin2portal ] || fail "este aparelho não é um Odin 2 Portal com LineageOS"
 [ "$(prop ro.system_ext.build.version.incremental)" = "$(cat build.txt)" ] ||
     fail "a LineageOS instalada não é a versão $(cat build.txt), para a qual este pacote foi feito"
+google=nao
+[ -z "$(adb shell pm path com.google.android.gsf 2>/dev/null | tr -d '\r')" ] || google=sim
+[ "$google" = "$(cat google.txt)" ] ||
+    fail "Play Store no aparelho: $google; no pacote: $(cat google.txt). Precisam ser iguais, senão a Play Store para de funcionar"
 battery=$(adb shell cat /sys/class/power_supply/battery/capacity 2>/dev/null | tr -d '\r' || true)
 [[ $battery =~ ^[0-9]+$ ]] || battery=$(adb shell dumpsys battery | tr -d '\r' | sed -n 's/^ *level: //p')
 [ "${battery:-0}" -ge 50 ] || fail "carregue a bateria até 50%"

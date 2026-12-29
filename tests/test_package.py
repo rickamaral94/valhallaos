@@ -15,6 +15,7 @@ case "$*" in
   get-state) echo device;;
   *ro.product.device) echo "${DEVICE:-odin2portal}";;
   *incremental) echo "${BUILD:-abc}";;
+  *com.google.android.gsf) [ -z "$GOOGLE" ] || echo "package:/system_ext/x.apk";;
   *capacity) echo "${BATTERY:-80}";;
   *"dumpsys battery") echo "  level: ${BATTERY:-80}";;
 esac
@@ -45,6 +46,7 @@ class InstallerTest(unittest.TestCase):
             sums += f"{hashlib.sha256(name.encode()).hexdigest()}  {name}.img\n"
         (self.dir / "SHA256SUMS").write_text(sums, newline="\n")
         (self.dir / "build.txt").write_text("abc\n", newline="\n")
+        (self.dir / "google.txt").write_text("nao\n", newline="\n")
 
     def install(self, what, **env):
         log = self.dir / "log"
@@ -67,11 +69,14 @@ class InstallerTest(unittest.TestCase):
 
     def test_refuses_without_writing(self):
         for env in ({"VALHALLA_RESTORE_CONFIRMED": ""}, {"DEVICE": "odin2"}, {"BUILD": "outra"},
-                    {"BATTERY": "20"}, {"SNAPSHOT": "merging"}):
+                    {"BATTERY": "20"}, {"GOOGLE": "1"}, {"SNAPSHOT": "merging"}):
             r, flashed = self.install("sistema", **env)
             self.assertNotEqual(r.returncode, 0, env)
             self.assertIn("PAROU", r.stderr)
             self.assertEqual(flashed, [], env)
+        (self.dir / "google.txt").write_text("sim\n", newline="\n")
+        self.assertEqual(self.install("sistema")[1], [])
+        self.assertEqual(len(self.install("sistema", GOOGLE="1")[1]), 1)
         (self.dir / "system_ext.img").write_text("corrompido")
         r, flashed = self.install("sistema")
         self.assertNotEqual(r.returncode, 0)

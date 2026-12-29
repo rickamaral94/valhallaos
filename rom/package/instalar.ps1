@@ -54,6 +54,11 @@ if ((Prop "ro.product.device") -ne "odin2portal") { Parar "este aparelho não é
 if ((Prop "ro.system_ext.build.version.incremental") -ne $versao) {
     Parar "a LineageOS instalada não é a versão $versao, para a qual este pacote foi feito"
 }
+$google = if (Rodar "adb shell pm path com.google.android.gsf" | Where-Object { $_ -match "^package:" }) { "sim" } else { "nao" }
+$noPacote = (Get-Content google.txt | Select-Object -First 1).Trim()
+if ($google -ne $noPacote) {
+    Parar "Play Store no aparelho: $google; no pacote: $noPacote. Precisam ser iguais, senão a Play Store para de funcionar"
+}
 $bateria = 0
 foreach ($l in Rodar "adb shell dumpsys battery") { if ($l -match "^level: (\d+)") { $bateria = [int]$Matches[1] } }
 if ($bateria -lt 50) { Parar "carregue a bateria até 50%" }
