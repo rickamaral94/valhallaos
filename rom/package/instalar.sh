@@ -3,18 +3,14 @@
 # oficial da versão indicada em build.txt. Leia LEIA-ME.md antes.
 #
 #   ./instalar.sh sistema   launcher e serviço de energia
-#   ./instalar.sh gpu       libera 719 MHz para o modo Ultra
-#   ./instalar.sh gpu-original
 set -euo pipefail
 cd "$(dirname "$0")"
 
 fail() { echo "PAROU: $*" >&2; exit 1; }
 
 case ${1:-} in
-    sistema)      images=(system_ext:system_ext.img) ;;
-    gpu)          images=(vendor_boot:vendor_boot.img dtbo:dtbo.img) ;;
-    gpu-original) images=(vendor_boot:vendor_boot-original.img dtbo:dtbo-original.img) ;;
-    *) sed -n '2,8p' "$0"; exit 1 ;;
+    sistema) images=(system_ext:system_ext.img) ;;
+    *) sed -n '2,5p' "$0"; exit 1 ;;
 esac
 
 [ "${VALHALLA_RESTORE_CONFIRMED:-}" = true ] ||

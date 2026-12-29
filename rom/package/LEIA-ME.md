@@ -37,7 +37,7 @@ uma linha. Volte com `.\fastboot reboot`.
 
 1. **LineageOS oficial.** Siga o guia
    https://wiki.lineageos.org/devices/odin2portal/install/ com o arquivo
-   `lineage-24.0-20261221-nightly-odin2portal-signed.zip`. Precisa ser essa
+   `lineage-24.0-20261228-nightly-odin2portal-signed.zip`. Precisa ser essa
    versão. Ele exige o Android 13 original, atualizado, antes de começar.
 2. **Use o Odin assim por um tempo.** Ligue, confira controle, som, Wi-Fi e
    ventoinha. Se algo falhar aqui, não é o Valhalla.
@@ -50,23 +50,12 @@ uma linha. Volte com `.\fastboot reboot`.
    ```
    Depois escolha Valhalla OS em Configurações → Apps → Apps padrão → App de
    tela inicial. Teste Econômico, Balanceado e Performance.
-4. **GPU a 719 MHz, por último e só se o resto estiver estável.** No Windows,
-   opção **2**. No Linux e macOS:
-   ```bash
-   ./instalar.sh gpu
-   ```
-   Antes disso o modo Ultra abre o jogo em Performance e avisa. O seu chip pode
-   não aguentar 719 MHz: travamento ou defeito na imagem é sinal de voltar.
+A GPU fica no clock de fábrica (680 MHz). O 719 foi testado neste aparelho em
+26 e 27/12/2026 e não funciona: o jogo cai para cerca de 1 FPS. No Ultra, o jogo
+abre em Performance.
 
 ## Voltar atrás
 
-- **GPU:** opção **3** no Windows, ou `./instalar.sh gpu-original`. Se o Odin não ligar: desligado, segure
-  Volume − e Power, e no computador (no Windows, com `platform-tools\fastboot`):
-  ```bash
-  fastboot flash vendor_boot vendor_boot-original.img
-  fastboot flash dtbo dtbo-original.img
-  fastboot reboot
-  ```
 - **Sistema:** no recovery, reinstale o mesmo zip oficial da LineageOS com
   `adb -d sideload`. Ele troca todas as partições e remove o Valhalla.
 - **Tudo:** firmware stock da AYN, pelo procedimento dela.

@@ -18,15 +18,11 @@ function Var($nome) {
 
 $etapas = [ordered]@{
     "sistema"      = @("system_ext=system_ext.img")
-    "gpu"          = @("vendor_boot=vendor_boot.img", "dtbo=dtbo.img")
-    "gpu-original" = @("vendor_boot=vendor_boot-original.img", "dtbo=dtbo-original.img")
 }
 if (-not $Etapa) {
     Write-Host "Valhalla OS - Odin 2 Portal`n"
-    Write-Host "  1  Launcher e serviço de energia (comece por aqui)"
-    Write-Host "  2  GPU a 719 MHz para o modo Ultra (por último)"
-    Write-Host "  3  Voltar a GPU ao original`n"
-    $Etapa = @{ "1" = "sistema"; "2" = "gpu"; "3" = "gpu-original" }["$(Read-Host 'Número')".Trim()]
+    Write-Host "  1  Launcher e serviço de energia`n"
+    $Etapa = @{ "1" = "sistema" }["$(Read-Host 'Número')".Trim()]
 }
 if (-not $Etapa -or -not $etapas.Contains($Etapa)) { Parar "opção inválida; nada foi gravado" }
 

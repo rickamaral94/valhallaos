@@ -9,7 +9,6 @@ O que esta pasta acrescenta à ROM `lineage_odin2portal`:
 | `ValhallaLauncher` (`../android/launcher`) | tela inicial; pede os modos ao serviço |
 | `org.valhallaos.supervisor.xml` | avisa o launcher de que os modos são reais |
 | `sepolicy/` | só o launcher fala com o serviço; o serviço só alcança CPU, GPU, ventoinha e sensores |
-| GPU a 719 MHz (`../kernel/for-galaxy`) | nível usado pelo modo Ultra |
 
 O Launcher3 continua instalado: é ele que desenha os aplicativos recentes.
 
@@ -33,7 +32,7 @@ o Valhalla enquanto quem compila não declarar
 ## Pacote sobre a LineageOS oficial
 
 ```bash
-rom/package/package.py lineage-24.0-20261221-nightly-odin2portal-signed.zip \
+rom/package/package.py lineage-24.0-20261228-nightly-odin2portal-signed.zip \
   valhallad valhalla-input launcher-assinado.apk saida/
 ```
 
@@ -49,12 +48,12 @@ Diferenças para a ROM compilada: o launcher roda como app privilegiado, não co
 a assinatura da plataforma, e o Odin compila a política SELinux ao ligar.
 Instalação e volta: `package/LEIA-ME.md`.
 
-As regras novas da 0.8.0 (`valhalla-input`, estado da TV, luz da tela) ainda não
-passaram pelo compilador de SELinux nem por um pacote montado. Antes delas:
-
-Conferido no computador: a política final é aceita pelo compilador de SELinux
-da própria imagem, o serviço arm64 passa nos testes com as bibliotecas dela, e
-os níveis da GPU são iguais aos do patch do kernel. **Falta ligar num Odin.**
+Conferido em 29/12/2026 com a imagem de 28/12: as regras de `valhalla.cil`, com as
+da 0.8.0, são aceitas pelo `secilc` da própria imagem; a política dela e a
+pré-compilada têm a soma que `package.py` exige; `setup.sh` aplica no código
+atual do aparelho. O pacote dessa versão ainda não foi montado.
+**Falta ligar num Odin.** O patch de GPU a 719 MHz (`../kernel/for-galaxy`) saiu do
+pacote e da ROM: neste aparelho ele derruba os jogos para cerca de 1 FPS.
 
 ## Compilar
 

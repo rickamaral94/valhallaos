@@ -9,7 +9,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PATCHES = {
     "device/ayn/odin2portal": ROOT / "rom/patches/device_ayn_odin2portal.patch",
-    "kernel/ayn/qcs8550-devicetrees": ROOT / "kernel/for-galaxy/0001-gpu-719mhz-for-galaxy.patch",
 }
 
 
@@ -39,8 +38,7 @@ class SetupTest(unittest.TestCase):
         (self.top / "build/envsetup.sh").touch()
         (self.top / "vendor").mkdir()
         self.valhalla = self.top / "vendor/valhalla"
-        for part in ("rom", "kernel/for-galaxy"):
-            shutil.copytree(ROOT / part, self.valhalla / part)
+        shutil.copytree(ROOT / "rom", self.valhalla / "rom")
         self.apk = self.top / "launcher.apk"
         self.apk.write_text("apk")
         for repo, patch in PATCHES.items():
@@ -62,15 +60,14 @@ class SetupTest(unittest.TestCase):
         first = self.setup_sh()
         self.assertEqual(first.returncode, 0, first.stderr)
         self.assertIn("vendor/valhalla/rom/valhalla.mk", (self.top / "device/ayn/odin2portal/device.mk").read_text())
-        self.assertTrue(any("719000000" in t for t in self.tree().values()))
         self.assertEqual((self.valhalla / "android/launcher/prebuilt/ValhallaLauncher.apk").read_text(), "apk")
         applied = self.tree()
         self.assertEqual(self.setup_sh().returncode, 0)
         self.assertEqual(self.tree(), applied)
 
     def test_refusal_changes_nothing(self):
-        dts = next(f for f in self.tree() if f.name == "kalama-iot-gpu-pwrlevels.dtsi")
-        dts.write_text("outra versão\n")
+        mk = next(f for f in self.tree() if f.name == "device.mk")
+        mk.write_text("outra versão\n")
         untouched = self.tree()
         refused = self.setup_sh()
         self.assertNotEqual(refused.returncode, 0)

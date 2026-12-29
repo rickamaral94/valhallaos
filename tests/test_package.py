@@ -37,14 +37,14 @@ class InstallerTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir)
         shutil.copy(ROOT / "rom/package/instalar.sh", self.dir)
         for name, text in (("adb", ADB), ("fastboot", FASTBOOT)):
-            (self.dir / name).write_text(text)
+            (self.dir / name).write_text(text, newline="\n")
             (self.dir / name).chmod(0o755)
         sums = ""
-        for name in ("system_ext", "vendor_boot", "dtbo", "vendor_boot-original", "dtbo-original"):
+        for name in ("system_ext",):
             (self.dir / f"{name}.img").write_text(name)
             sums += f"{hashlib.sha256(name.encode()).hexdigest()}  {name}.img\n"
-        (self.dir / "SHA256SUMS").write_text(sums)
-        (self.dir / "build.txt").write_text("abc\n")
+        (self.dir / "SHA256SUMS").write_text(sums, newline="\n")
+        (self.dir / "build.txt").write_text("abc\n", newline="\n")
 
     def install(self, what, **env):
         log = self.dir / "log"
@@ -55,12 +55,15 @@ class InstallerTest(unittest.TestCase):
         return r, [line for line in log.read_text().splitlines() if " flash " in line]
 
     def test_each_step_writes_only_its_partitions(self):
-        for what, want in (("sistema", ["system_ext system_ext.img"]),
-                           ("gpu", ["vendor_boot vendor_boot.img", "dtbo dtbo.img"]),
-                           ("gpu-original", ["vendor_boot vendor_boot-original.img", "dtbo dtbo-original.img"])):
-            r, flashed = self.install(what)
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(flashed, [f"fastboot flash {w}" for w in want])
+        r, flashed = self.install("sistema")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(flashed, ["fastboot flash system_ext system_ext.img"])
+
+    def test_gpu_overclock_is_not_offered(self):
+        """719 MHz collapses to about 1 FPS on this device (27/12/2026)."""
+        r, flashed = self.install("gpu")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(flashed, [])
 
     def test_refuses_without_writing(self):
         for env in ({"VALHALLA_RESTORE_CONFIRMED": ""}, {"DEVICE": "odin2"}, {"BUILD": "outra"},
@@ -106,10 +109,10 @@ class WindowsInstallerTest(InstallerTest):
         self.assertEqual((r.returncode, flashed), (1, []))
 
     def test_missing_driver_and_failed_write_are_explained(self):
-        r, flashed = self.install("gpu", NO_DRIVER="1")
+        r, flashed = self.install("sistema", NO_DRIVER="1")
         self.assertEqual((r.returncode, flashed), (1, []))
         self.assertIn("driver", r.stderr)
-        r, flashed = self.install("gpu", FLASH_FAILS="1")
+        r, flashed = self.install("sistema", FLASH_FAILS="1")
         self.assertEqual((r.returncode, len(flashed)), (1, 1))
         self.assertIn("NÃO reinicie", r.stderr)
 

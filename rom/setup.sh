@@ -21,7 +21,6 @@ top=$(cd "$top" 2>/dev/null && pwd -P) || fail "árvore não encontrada: $1"
 
 patches=(
     "device/ayn/odin2portal|$here/rom/patches/device_ayn_odin2portal.patch"
-    "kernel/ayn/qcs8550-devicetrees|$here/kernel/for-galaxy/0001-gpu-719mhz-for-galaxy.patch"
 )
 
 # Look at everything first, so a refusal leaves the tree untouched.

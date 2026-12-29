@@ -3,10 +3,10 @@
 
   package.py lineage-24.0-...-odin2portal-signed.zip valhallad valhalla-input launcher.apk saida/
 
-Gera system_ext.img (serviço, launcher e regras SELinux) e o par vendor_boot.img
-+ dtbo.img (GPU a 719 MHz). Só cria arquivos em saida/; não fala com o aparelho.
+Gera system_ext.img (serviço, launcher e regras SELinux). O kernel e os clocks
+ficam os da LineageOS. Só cria arquivos em saida/; não fala com o aparelho.
 Qualquer diferença do que foi verificado na imagem oficial interrompe tudo.
-Precisa de e2fsprogs, device-tree-compiler e cerca de 3 GB livres.
+Precisa de Linux com e2fsprogs e cerca de 3 GB livres.
 """
 import bz2
 import hashlib
@@ -24,9 +24,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 VENDOR_API = "202604"
-MHZ = [680, 615, 550, 475, 401, 348, 295, 220]  # the last level, 124.8, is kept apart
-LEVELS = "/soc/qcom,kgsl-3d0@3d00000/qcom,gpu-pwrlevels"
-PAGE = 4096
 
 
 class Refused(Exception):
@@ -206,89 +203,6 @@ def add_valhalla(work: Path, daemon: bytes, controls: bytes, apk: bytes):
     fs.check()
 
 
-# --- GPU at 719 MHz: kernel/for-galaxy on compiled device trees -------------
-
-def cells(dtb: Path, node, prop):
-    return [int(v, 16) for v in run("fdtget", "-t", "x", dtb, node, prop).decode().split()]
-
-
-def put(dtb: Path, node, prop, values):
-    run("fdtput", "-t", "x", dtb, node, prop, *(f"{v:x}" for v in values))
-
-
-def add_gpu_level(dtb: Path):
-    names = run("fdtget", "-l", dtb, LEVELS).decode().split()
-    need(names == [f"qcom,gpu-pwrlevel@{i}" for i in range(9)], f"níveis da GPU inesperados: {names}")
-    old = []
-    for name in names:
-        node = f"{LEVELS}/{name}"
-        old.append({p: cells(dtb, node, p) for p in run("fdtget", "-p", dtb, node).decode().split()})
-    need([lv["qcom,gpu-freq"][0] for lv in old] == [m * 10**6 for m in MHZ] + [124800000], "clocks inesperados")
-    gpu = LEVELS.rsplit("/", 1)[0]
-    for prop in ("qcom,initial-pwrlevel", "qcom,initial-min-pwrlevel"):
-        need(cells(dtb, gpu, prop) == [7], f"{prop} inesperado")
-        put(dtb, gpu, prop, [8])
-    top = dict(old[0]) | {"qcom,gpu-freq": [719000000], "qcom,level": [0xE0]}
-    second = dict(old[0]) | {"qcom,bus-freq": [7], "qcom,bus-min": [5]}
-    run("fdtput", "-c", dtb, f"{LEVELS}/qcom,gpu-pwrlevel@9")
-    for i, level in enumerate([top, second, *old[1:]]):
-        for prop, values in (level | {"reg": [i]}).items():
-            put(dtb, f"{LEVELS}/qcom,gpu-pwrlevel@{i}", prop, values)
-
-
-def shift_gpu_limits(dtbo: Path):
-    """The battery and heat limits name GPU levels by number: all move by one."""
-    uses = run("fdtget", dtbo, "/__fixups__", "msm_gpu").decode().split()
-    need(len(uses) == 9, f"esperava 9 limites da GPU, achei {len(uses)}")
-    for use in uses:
-        node, prop, offset = use.rsplit(":", 2)
-        ref, low, high = cells(dtbo, node, prop)
-        need(prop == "cooling-device" and offset == "0" and low in (2, 4, 5), f"limite inesperado: {use}")
-        put(dtbo, node, prop, [ref, low + 1, high if high == 0xFFFFFFFF else high + 1])
-
-
-def pad(b, size=PAGE):
-    return b + bytes(-len(b) % size)
-
-
-def edit_vendor_boot(image: Path, edit):
-    b = image.read_bytes()
-    need(b[:8] == b"VNDRBOOT" and struct.unpack("<II", b[8:16]) == (4, PAGE), "vendor_boot de formato inesperado")
-    ramdisk, = struct.unpack("<I", b[24:28])
-    header, dtb_size, _, table, _, _, bootconfig = struct.unpack("<IIQIIII", b[2096:2128])
-    parts, at = [], 0
-    for size in (header, ramdisk, dtb_size, table, bootconfig):
-        parts.append(b[at:at + size])
-        at += len(pad(parts[-1]))
-    need(b"".join(map(pad, parts)) == b[:at], "vendor_boot não foi entendido por inteiro")
-    parts[2] = edited(parts[2], edit)
-    parts[0] = parts[0][:2100] + struct.pack("<I", len(parts[2])) + parts[0][2104:]
-    # The old signature footer described the old contents; verification is off
-    # in the official image, so it is dropped.
-    new = b"".join(map(pad, parts))
-    need(len(new) <= len(b), "vendor_boot não cabe")
-    image.write_bytes(new + bytes(len(b) - len(new)))
-
-
-def edit_dtbo(image: Path, edit):
-    b = image.read_bytes()
-    magic, _, header, entry, count, entries, _, _ = struct.unpack(">8I", b[:32])
-    need(magic == 0xD7B7AB1E and count == 1, "dtbo de formato inesperado")
-    size, offset = struct.unpack(">II", b[entries:entries + 8])
-    new = edited(b[offset:offset + size], edit)
-    need(len(new) == size, "dtbo mudou de tamanho")
-    image.write_bytes(b[:offset] + new + b[offset + size:])
-
-
-def edited(blob: bytes, edit) -> bytes:
-    need(blob[:4] == b"\xd0\x0d\xfe\xed" and struct.unpack(">I", blob[4:8])[0] == len(blob), "device tree inesperado")
-    with tempfile.TemporaryDirectory() as d:
-        f = Path(d) / "dtb"
-        f.write_bytes(blob)
-        edit(f)
-        return f.read_bytes()
-
-
 def main():
     if len(sys.argv) != 6:
         sys.exit(__doc__)
@@ -299,18 +213,13 @@ def main():
     need(zipfile.is_zipfile(apk), "launcher.apk inválido")
     with tempfile.TemporaryDirectory(dir=out) as d:
         work = Path(d)
-        extract(ota, ["system_ext", "vendor_boot", "dtbo", "odm", "vbmeta"], work)
+        extract(ota, ["system_ext", "odm", "vbmeta"], work)
         flags, = struct.unpack(">I", (work / "vbmeta.img").read_bytes()[120:124])
         need(flags == 3, "a verificação de partições está ligada: imagem modificada não iniciaria")
         build = re.search(r"^ro\.system_ext\.build\.version\.incremental=(\w+)$",
                           Ext4(work / "system_ext.img").read("/etc/build.prop").decode(), re.M)[1]
-        for name in ("vendor_boot", "dtbo"):
-            shutil.copy(work / f"{name}.img", out / f"{name}-original.img")
         add_valhalla(work, daemon.read_bytes(), controls.read_bytes(), apk.read_bytes())
-        edit_vendor_boot(work / "vendor_boot.img", add_gpu_level)
-        edit_dtbo(work / "dtbo.img", shift_gpu_limits)
-        for name in ("system_ext", "vendor_boot", "dtbo"):
-            os.replace(work / f"{name}.img", out / f"{name}.img")
+        os.replace(work / "system_ext.img", out / "system_ext.img")
     (out / "build.txt").write_text(build + "\n")
     for name in ("instalar.sh", "instalar.bat", "instalar.ps1", "LEIA-ME.md"):
         shutil.copy(ROOT / "rom/package" / name, out)

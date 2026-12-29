@@ -19,8 +19,13 @@ serviços de rádio param sozinhos. A LineageOS dele já usa a configuração s�
 não traz os arquivos de rádio. Tirar o resto limpa menus e aplicativos; o ganho de
 memória e bateria só pode ser dito depois de medido.
 
-- Tirar ou desligar: telefone, mensagens, chamadas, alertas de emergência, chip/SIM, operadora, NFC.
-- Avaliar antes: GPS (a localização por Wi-Fi é usada por aplicativos), câmera (o Portal tem o recurso declarado).
+Visto dentro da imagem de 28/12/2026: não há discador, aplicativo de mensagens,
+IMS, RIL, NFC nem serviço de GPS. Sobram TeleService, MmsService, SimAppDialog,
+WAPPushManager, TelephonyProvider, SecureElement e EmergencyInfo.
+
+- Desligar, testando um a um: MmsService, SimAppDialog, WAPPushManager, EmergencyInfo.
+- Não mexer sem teste: TeleService e TelephonyProvider, consultados pelo sistema.
+- Opcionais para a pessoa escolher: agenda, relógio, gravador, música, galeria, navegador.
 - Manter: Wi-Fi, Bluetooth, som, TV por USB-C, sensores, cartão, atualizações, DRM.
 - Não remover às cegas a base de telefonia do Android: aplicativos e o próprio sistema a consultam.
 
