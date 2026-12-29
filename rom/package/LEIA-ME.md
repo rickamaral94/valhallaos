@@ -65,5 +65,17 @@ abre em Performance.
 
 ## Atualizações
 
-Uma atualização oficial da LineageOS remove o Valhalla. É preciso montar um
-pacote novo para cada versão (`rom/package/package.py`).
+Uma atualização oficial da LineageOS troca esta partição e remove o Valhalla. Por
+isso o atualizador dela não vem no pacote. Nada aqui apaga jogos ou saves:
+
+- **Só o Valhalla mudou:** rode o instalador do pacote novo, com o Odin ligado.
+- **A LineageOS mudou:** monte um pacote para a versão nova
+  (`rom/package/package.py`). Depois, no recovery e sem formatar: `adb -d sideload`
+  da LineageOS nova, `adb -d sideload` do mesmo arquivo do Google usado no
+  pacote, ligar uma vez e rodar o instalador. A cada passo, um sim de quem usa.
+
+## Se o Valhalla não abrir
+
+Depois de três quedas seguidas aparece uma tela simples, com três botões: tentar de
+novo, usar a tela inicial da LineageOS ou abrir os ajustes do Android. Na tela da
+LineageOS, o ícone "Valhalla OS" traz de volta.

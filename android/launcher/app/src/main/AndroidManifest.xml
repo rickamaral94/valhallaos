@@ -131,6 +131,25 @@
             </intent-filter>
         </activity>
 
+        <!-- When the launcher keeps closing itself (lock/SafeStart.kt). The icon only shows then. -->
+        <activity
+            android:name=".lock.SafeActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:taskAffinity="org.valhallaos.launcher.safe" />
+        <activity-alias
+            android:name=".lock.SafeIcon"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:targetActivity=".lock.SafeActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- Before the first PIN, while the rest of the launcher cannot run yet. -->
         <receiver
             android:name=".lock.BootLock"

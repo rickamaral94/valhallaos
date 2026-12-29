@@ -1,5 +1,7 @@
 package org.valhallaos.launcher
 
+import org.valhallaos.launcher.lock.SafeStart
+import org.valhallaos.launcher.lock.SafeActivity
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.ComponentCallbacks2
@@ -61,6 +63,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (SafeStart.on) {
+            startActivity(Intent(this, SafeActivity::class.java))
+            finish()
+            return
+        }
         enableEdgeToEdge()
         // Android ended the launcher while a game was open: assume it still is.
         library.homePressed()

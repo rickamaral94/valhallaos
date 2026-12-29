@@ -66,6 +66,7 @@ object LockScreen {
 /** The device has just started and nobody has typed the PIN yet. */
 class BootLock : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (SafeStart.on) return
         if (intent.action == Intent.ACTION_LOCKED_BOOT_COMPLETED && !LockScreen.unlockedOnce(context)) LockScreen.show(context)
     }
 }
@@ -78,8 +79,14 @@ class ValhallaApplication : Application() {
     var speakers: Speakers? = null
         private set
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        SafeStart.check(this)
+    }
+
     override fun onCreate() {
         super.onCreate()
+        if (SafeStart.on) return // Android keeps its bars, volume and buttons
         LockScreen.watch(this)
         if (isConsole(this)) {
             speakers = Speakers(this).also { it.start() }

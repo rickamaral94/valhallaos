@@ -19,3 +19,4 @@ on post-fs
 # strip between two screens. Only these commands, as the shell that adb gives.
 on property:sys.boot_completed=1
     exec_background u:r:shell:s0 shell shell -- /system/bin/sh -c "cmd appops set org.valhallaos.launcher SYSTEM_ALERT_WINDOW allow; cmd uimode night yes"
+    exec_background u:r:shell:s0 shell shell -- /system/bin/sh /system_ext/etc/valhalla/enxuto.sh

@@ -34,6 +34,11 @@ PRIVILEGED = {"android.permission.DUMP", "android.permission.BLUETOOTH_PRIVILEGE
               "android.permission.WRITE_SECURE_SETTINGS", "android.permission.MODIFY_AUDIO_ROUTING",
               "android.permission.SET_TIME_ZONE"}  # what the launcher asks for, see its manifest
 
+# LineageOS's updater would replace this partition, and Valhalla with it. The
+# rest is a phone's: emergency card, wallet, wallpapers and phone backups.
+NOT_HERE = ("/priv-app/LineageSetupWizard", "/priv-app/Updater", "/priv-app/EmergencyInfo", "/priv-app/QuickAccessWallet",
+            "/priv-app/ThemePicker", "/priv-app/Seedvault", "/app/LocalContactsBackup")
+
 
 class Refused(Exception):
     pass
@@ -282,7 +287,10 @@ def add_valhalla(work: Path, daemon: bytes, controls: bytes, apk: bytes, google:
         fs.mkdir("/overlay")
     for overlay in ("ValhallaFramework.apk", "ValhallaSystemUI.apk", "ValhallaPermission.apk"):
         fs.write(f"/overlay/{overlay}", (ROOT / "rom/package" / overlay).read_bytes())
-    fs.remove("/priv-app/LineageSetupWizard")
+    for app in NOT_HERE:
+        fs.remove(app)
+    fs.mkdir("/etc/valhalla")
+    fs.write("/etc/valhalla/enxuto.sh", text(ROOT / "rom/package/enxuto.sh"))
     fs.mkdir("/priv-app/ValhallaLauncher")
     fs.write("/priv-app/ValhallaLauncher/ValhallaLauncher.apk", apk)
     for path, content in google.items():

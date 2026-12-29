@@ -194,7 +194,8 @@ fun SettingsScreen(
                     SettingsTab.SYSTEM -> if (console) {
                         OptionRow("Desligar ou reiniciar", { context.startActivity(Intent(context, PowerMenu::class.java)) }, focus = pageFocus, opens = true)
                         ZoneRow(ask)
-                        Help("Atualização, idioma e armazenamento ainda ficam nos ajustes do Android.")
+                        OptionRow("Versão", {}, remember { systemVersion(context) }, "Para atualizar, use o pacote do Valhalla no PC. Jogos e saves ficam.")
+                        Help("Idioma e armazenamento ainda ficam nos ajustes do Android.")
                         OptionRow("Ajustes avançados", { onSystem(Settings.ACTION_SETTINGS) }, opens = true)
                         OptionRow("Ajustes do Odin", onVendorSettings, opens = true)
                     } else {
@@ -253,6 +254,9 @@ private fun BackdropRow() {
         if (refused) "O Android não deixou trocar o fundo." else "As montanhas atrás dos aplicativos abertos. Desligar volta ao fundo original do Android.",
     )
 }
+
+private fun systemVersion(context: Context) =
+    "Valhalla ${context.packageManager.getPackageInfo(context.packageName, 0).versionName} · Android ${Build.VERSION.RELEASE}"
 
 private fun onOff(on: Boolean) = if (on) "Ligado" else "Desligado"
 

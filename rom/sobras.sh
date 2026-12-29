@@ -5,11 +5,11 @@
 # (com.android.phone, do qual o Android depende), Wi-Fi, Bluetooth, loja e teclado.
 set -u; export MSYS_NO_PATHCONV=1
 ADB=${ADB:-adb}; ALVO=${ALVO:--d}
-SOBRAS="com.android.mms.service com.android.simappdialog com.android.smspush com.android.emergency
-com.android.quickaccesswallet com.android.printspooler com.android.bips com.android.printservice.recommendation
+SOBRAS="com.android.mms.service com.android.simappdialog com.android.smspush
+com.android.printspooler com.android.bips com.android.printservice.recommendation
 com.android.DeviceAsWebcam com.android.egg com.android.wallpaper.livepicker com.android.wallpaperbackup
 com.android.dreams.basic com.android.dreams.phototable com.android.calllogbackup com.android.managedprovisioning
-com.android.privatespace com.stevesoltys.seedvault org.lineageos.audiofx org.lineageos.recorder org.lineageos.etar
+com.android.privatespace org.lineageos.audiofx org.lineageos.recorder org.lineageos.etar
 org.lineageos.twelve org.lineageos.glimpse org.lineageos.jelly com.android.deskclock org.lineageos.exactcalculator"
 s() { "$ADB" $ALVO shell "$@" </dev/null | tr -d '\r'; }
 livre() { s cat /proc/meminfo | awk '/^MemAvailable/ {print int($2/1024)}'; }

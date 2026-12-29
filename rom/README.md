@@ -71,6 +71,9 @@ pacote e da ROM: neste aparelho ele derruba os jogos para cerca de 1 FPS.
 | Tema claro | escuro a cada partida, por `valhalla.rc` |
 | Menu do botão de ligar | `console/PowerMenu.kt`, também sobre os jogos |
 | Assistentes da LineageOS e do Google | fora do pacote; `ui/WelcomeScreen.kt` recebe a pessoa e `console/FirstRun.kt` avisa o Android que a configuração acabou |
+| Atualizador, cartão de emergência, carteira, papéis de parede e backup de celular | fora do pacote (`NOT_HERE` em `package.py`) |
+| SMS, impressão, agenda, gravador e efeitos de som da LineageOS | desligados uma vez, na primeira partida, por `enxuto.sh` |
+| Launcher que não abre | `lock/SafeStart.kt`: depois de três quedas, uma tela simples para tentar de novo ou usar a da LineageOS |
 | Cores do Android em pedidos, avisos e ajustes | a paleta inteira sai da nossa cor (`console/FirstRun.kt`); `overlay/permission` cobre o fundo do pedido de permissão |
 | Faixa cinza entre duas telas | `overlay/framework`, `overview_background` |
 | Inglês e hora de Londres na primeira partida | português e Brasília até a pessoa escolher, por `valhalla.rc` |
