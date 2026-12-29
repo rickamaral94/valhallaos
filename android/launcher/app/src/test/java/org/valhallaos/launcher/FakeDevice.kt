@@ -61,7 +61,7 @@ class FakeStorage : ContentProvider() {
 }
 
 /** A Portal with a controller in use, some apps, two emulators and ROMs. */
-class FakeDevice(private val withGames: Boolean = true) : ExternalResource() {
+class FakeDevice(private val withGames: Boolean = true, private val holder: Boolean = false) : ExternalResource() {
     override fun before() {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         Robolectric.buildContentProvider(FakeStorage::class.java).create(FakeStorage.AUTHORITY)
@@ -80,7 +80,13 @@ class FakeDevice(private val withGames: Boolean = true) : ExternalResource() {
         install("org.mozilla.firefox", "Firefox")
         install("xyz.aethersx2.android", "NetherSX2", "xyz.aethersx2.android.EmulationActivity", game = true)
         install("com.retroarch.aarch64", "RetroArch", "com.retroarch.browser.retroactivity.RetroActivityFuture")
+        if (holder) install(HOLDER, "Peanuts Native", game = true)
         if (withGames) install("com.exemplo.corrida", "Ágil Corrida", game = true)
+    }
+
+    companion object {
+        /** Holds several native ports. */
+        const val HOLDER = "dev.nxnative.android.peanuts"
     }
 
     @Suppress("DEPRECATION") // the replacement drops activities added by installPackage

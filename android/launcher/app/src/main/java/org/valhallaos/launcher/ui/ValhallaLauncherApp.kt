@@ -146,16 +146,18 @@ fun ValhallaLauncherApp(
 
     fun showSection(target: Section) {
         message = null // a notice belongs to the page it was given on
+        // Cards leaving the screen do not report losing focus; the ones that stay do not report it again.
+        if (target != section || platform != null || detailId != null || query != null) focused = null
         section = target
         platform = null
         detailId = null
         query = null
         returnTo = null
-        focused = null // cards leaving the screen do not report losing focus
     }
 
     fun showLibrary(tab: LibraryTab, only: String? = null) {
         showSection(Section.LIBRARY)
+        if (tab != libraryTab || only != null) focused = null
         libraryTab = tab
         platform = only
     }
@@ -195,6 +197,7 @@ fun ValhallaLauncherApp(
             Section.HOME -> homeTab = HomeTab.entries.beside(homeTab)
             Section.LIBRARY -> {
                 platform = null
+                focused = null
                 libraryTab = libraryTabs(library, libraryTab).beside(libraryTab)
             }
             Section.SETTINGS -> settingsTab = settingsTabs(lights, isConsole(context)).beside(settingsTab)
@@ -247,7 +250,7 @@ fun ValhallaLauncherApp(
 
     /** The open game that opening [item] would close, if any. */
     fun closedBy(item: LibraryItem): LibraryItem? = library.openGame
-        ?.takeIf { it.id != item.id && item.packageName == null }
+        ?.takeIf { it.id != item.id && (item.packageName == null || item.shortcut != null) }
         ?.takeIf { it.packageName == launcher.packageFor(item, library.preferredEmulator(item.system)) }
         ?.let { library.find(it.id) }
 

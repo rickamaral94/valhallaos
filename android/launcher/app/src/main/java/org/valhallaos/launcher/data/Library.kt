@@ -47,6 +47,7 @@ class Library(private val context: Context) {
     private val coverLock = Mutex()
 
     private var androidApps by mutableStateOf<List<LibraryItem>>(emptyList())
+    private var gamesInside by mutableStateOf<List<LibraryItem>>(emptyList())
     private var roms by mutableStateOf<List<LibraryItem>>(emptyList())
 
     /** False until the first load, so the UI does not flash "no games". */
@@ -85,7 +86,9 @@ class Library(private val context: Context) {
 
     // Normalize once per title. A cover or category change does not change order.
     private val sorted by derivedStateOf {
-        (androidApps + roms).map { RomFiles.searchable(it.title) to it }
+        // An app whose games have their own cards is only the place to manage them.
+        val holders = gamesInside.map { it.packageName }.toSet()
+        (androidApps.map { if (it.packageName in holders) it.copy(isGame = false) else it } + gamesInside + roms).map { RomFiles.searchable(it.title) to it }
             .sortedBy { it.first }.map { it.second }
     }
 
@@ -100,7 +103,7 @@ class Library(private val context: Context) {
     }
     private var storedIds by mutableStateOf(prefs.getStringSet("stored", null).orEmpty().toSet())
 
-    /** ROMs kept only as files, because the native version is the one played. Nothing is moved or deleted. */
+    /** Out of the library: ROMs kept only as files, because the native version is the one played. Nothing is moved or deleted. */
     val stored by derivedStateOf { everything.filter { it.isGame && isStored(it) } }
     val games by derivedStateOf { everything.filter { it.isGame && !isStored(it) } }
     val apps by derivedStateOf { everything.filter { !it.isGame } }
@@ -114,7 +117,11 @@ class Library(private val context: Context) {
             timed("lista de programas") { if (changes == null && loaded) androidApps else installed.launchableApps() }
         }
         if (!loaded) roms = withContext(Dispatchers.IO) { readCache() }
+        val inside = withContext(Dispatchers.IO) {
+            installed.gamesInside(apps.mapNotNull { it.packageName }.filter(HeavyGames::holdsGames))
+        }
         androidApps = apps
+        gamesInside = inside
         installed.seen(changes) // only now: a cancelled read must be made again
         loaded = true
     }
@@ -275,7 +282,7 @@ class Library(private val context: Context) {
         prefs.edit().putStringSet("favorites", favorites).apply()
     }
 
-    fun isStored(item: LibraryItem) = item.uri != null && item.id in storedIds
+    fun isStored(item: LibraryItem) = (item.uri != null || item.shortcut != null) && item.id in storedIds
 
     fun setStored(item: LibraryItem, stored: Boolean) {
         storedIds = if (stored) storedIds + item.id else storedIds - item.id

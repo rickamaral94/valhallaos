@@ -377,12 +377,15 @@ fun LibraryScreen(
             if (focused) marked = item
             actions.onFocus(item, card, focused)
         }
-        LibraryGrid(GAME_COLUMNS, grid) {
-            items(shown, key = { it.id }) { item ->
-                Tile(
-                    item, item.id, pageFocus.takeIf { item.id == target }, marking, item.id in library.favorites,
-                    Modifier.fillMaxWidth().aspectRatio(.72f),
-                )
+        // New cards for each tab: one that stayed would not say again that it has the focus.
+        androidx.compose.runtime.key(tab, platform) {
+            LibraryGrid(GAME_COLUMNS, grid) {
+                items(shown, key = { it.id }) { item ->
+                    Tile(
+                        item, item.id, pageFocus.takeIf { item.id == target }, marking, item.id in library.favorites,
+                        Modifier.fillMaxWidth().aspectRatio(.72f),
+                    )
+                }
             }
         }
     }

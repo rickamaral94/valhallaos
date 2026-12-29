@@ -22,6 +22,7 @@ class CoverSources(private val context: Context) {
 
     /** The console and title to look for; null when there is nothing to ask. */
     fun question(item: LibraryItem): Pair<String, String>? = when {
+        item.shortcut != null -> "switch" to item.title // the apps that hold games only hold Switch ones
         item.packageName != null -> PORTS[item.packageName]
         item.system != null && (item.system in LIBRETRO || item.system in GAMETDB) -> item.system to item.title
         else -> null

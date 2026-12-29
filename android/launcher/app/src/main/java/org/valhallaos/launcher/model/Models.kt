@@ -85,6 +85,8 @@ data class LibraryItem(
     val isGame: Boolean,
     /** Installed Android app; null for ROMs. */
     val packageName: String? = null,
+    /** One game inside [packageName], when the app holds several and offers each one. */
+    val shortcut: String? = null,
     /** Console id from RomSystems; null for Android apps. */
     val system: String? = null,
     /** Content URI of the ROM file. */

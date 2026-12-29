@@ -6,8 +6,10 @@ import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Process
 import android.provider.DocumentsContract
 import org.valhallaos.launcher.model.LibraryItem
 
@@ -48,6 +50,18 @@ class GameLauncher(private val context: Context) {
 
     /** Null when it opened, otherwise a message for the user. [displayId]: a TV to open it on. */
     fun launch(item: LibraryItem, preferredEmulator: String?, displayId: Int? = null): String? {
+        val options = displayId?.let { ActivityOptions.makeBasic().setLaunchDisplayId(it).toBundle() }
+        if (item.packageName != null && item.shortcut != null) return try {
+            context.getSystemService(LauncherApps::class.java)
+                .startShortcut(item.packageName, item.shortcut, null, options, Process.myUserHandle())
+            null
+        } catch (e: ActivityNotFoundException) {
+            "Não foi possível abrir ${item.title}."
+        } catch (e: IllegalStateException) {
+            "Não foi possível abrir ${item.title}."
+        } catch (e: SecurityException) {
+            "Para abrir ${item.title} daqui, o Valhalla precisa ser a tela inicial."
+        }
         val intent = if (item.packageName != null) {
             packageManager.getLaunchIntentForPackage(item.packageName)
                 ?: return "${item.title} não está mais instalado."
@@ -60,7 +74,6 @@ class GameLauncher(private val context: Context) {
                 ?: return "${emulator.label} não consegue abrir jogos desta pasta."
         }
         return try {
-            val options = displayId?.let { ActivityOptions.makeBasic().setLaunchDisplayId(it).toBundle() }
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options)
             null
         } catch (e: ActivityNotFoundException) {

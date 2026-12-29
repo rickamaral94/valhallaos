@@ -17,6 +17,9 @@ object HeavyGames {
     fun isPort(packageName: String?): Boolean =
         packageName != null && (packageName.startsWith("dev.nxnative.") || "recomp" in packageName)
 
+    /** Apps that hold several ports and offer each game by itself. */
+    fun holdsGames(packageName: String?): Boolean = packageName?.startsWith("dev.nxnative.") == true
+
     fun isHeavy(item: LibraryItem): Boolean = item.system in SYSTEMS || isPort(item.packageName)
 
     /** What each one needs, measured on the Odin 2 Portal on 28 and 29/12/2026: the least that keeps its speed. */

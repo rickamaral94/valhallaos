@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.ChangedPackages
+import android.content.pm.LauncherApps
 import android.content.pm.ResolveInfo
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import org.valhallaos.launcher.model.LibraryItem
@@ -36,6 +38,32 @@ class InstalledAppsRepository(private val context: Context) {
                 packageName = app.packageName,
             )
         }
+    }
+
+    /**
+     * The games inside an app that holds several native ports (Peanuts, Cherry),
+     * by the shortcuts it gives to the home screen. The app only offers the last
+     * few played; pinning keeps the others. Empty when Valhalla is not the home.
+     */
+    fun gamesInside(packages: List<String>): List<LibraryItem> = try {
+        val service = context.getSystemService(LauncherApps::class.java)
+        if (packages.isEmpty() || !service.hasShortcutHostPermission()) emptyList() else packages.flatMap { name ->
+            val query = LauncherApps.ShortcutQuery().setPackage(name)
+                .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+            val games = service.getShortcuts(query, Process.myUserHandle()).orEmpty()
+                .filter { it.id.startsWith("game-") && it.isEnabled }.distinctBy { it.id }
+            if (games.any { !it.isPinned }) service.pinShortcuts(name, games.map { it.id }, Process.myUserHandle())
+            games.map {
+                LibraryItem(
+                    id = "app:$name#${it.id}", title = (it.longLabel ?: it.shortLabel ?: it.id).toString().trim(),
+                    isGame = true, packageName = name, shortcut = it.id,
+                )
+            }
+        }
+    } catch (e: IllegalStateException) {
+        emptyList() // the console is still locked
+    } catch (e: SecurityException) {
+        emptyList() // stopped being the home meanwhile
     }
 
     /** Packages that are not games, without reading each app's name (slow: it opens the app's file). */

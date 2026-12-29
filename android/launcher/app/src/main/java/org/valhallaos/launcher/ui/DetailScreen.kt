@@ -87,7 +87,7 @@ fun DetailScreen(
                         play = true,
                     )
                     // Apps decide by themselves what a new start means; ROMs restart.
-                    if (isOpen && item.packageName == null) PadButton("Começar de novo", onRestart)
+                    if (isOpen && (item.packageName == null || item.shortcut != null)) PadButton("Começar de novo", onRestart)
                     if (item.isGame) PadButton(if (favorite) "★ Favorito" else "☆ Favoritar", onFavorite)
                 }
             }
@@ -114,6 +114,12 @@ fun DetailScreen(
             )
             if (saved != null) OptionRow("Taxa da tela", onRefresh, "${saved.refreshHz} Hz", glyph = Glyph.TV, opens = true)
             if (item.system != null) OptionRow("Emulador", onEmulator, emulator ?: "Falta instalar", glyph = Glyph.PAD, opens = true)
+            if (item.shortcut != null) {
+                OptionRow(
+                    if (stored) "Voltar para a biblioteca" else "Tirar da biblioteca", { onStored(!stored) },
+                    detail = "O jogo continua instalado no aplicativo dele.", glyph = Glyph.FOLDER,
+                )
+            }
             if (item.uri != null) {
                 OptionRow(
                     if (stored) "Voltar para a biblioteca" else "Guardar só o arquivo", { onStored(!stored) },
@@ -123,7 +129,7 @@ fun DetailScreen(
                 )
             }
             OptionRow("Trocar capa", onCover, glyph = Glyph.IMAGE, opens = true)
-            if (item.packageName != null) {
+            if (item.packageName != null && item.shortcut == null) {
                 OptionRow(if (item.isGame) "Mover para Aplicativos" else "Mover para Jogos", { onIsGame(!item.isGame) }, glyph = Glyph.APPS)
                 OptionRow("Desinstalar", onAppInfo, glyph = Glyph.SLIDERS, opens = true)
             }

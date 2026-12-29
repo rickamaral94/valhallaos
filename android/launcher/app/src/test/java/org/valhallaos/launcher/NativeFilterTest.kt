@@ -68,15 +68,28 @@ class NativeFilterTest {
         press(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_A)
         settle { shows("Emulados") && card("Okami") && card("Ágil Corrida") }
         assertEquals("only the Android game is marked", 1, marked())
+        assertTrue("the name of the focused one", shows("Ágil Corrida  ·  Nativos"))
 
         press(KeyEvent.KEYCODE_BUTTON_R1)
         settle { !card("Okami") }
         assertTrue(card("Ágil Corrida"))
+        settle { shows("Ágil Corrida  ·  Nativos") } // the same card, in another tab, says its name again
+        assertTrue(shows("Opções"))
 
         press(KeyEvent.KEYCODE_BUTTON_R1)
         settle { card("Okami") }
         assertFalse(card("Ágil Corrida"))
         assertEquals(0, marked())
+    }
+
+    @Test
+    fun choosingThePageAlreadyShowingKeepsItsButtons() {
+        settle { card("Ágil Corrida") }
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        settle { shows("Opções") }
+        press(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_A) // Início, being there
+        settle { !shows("Configurações") }
+        assertTrue(shows("Opções"))
     }
 
     private fun focused() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().joinToString { it.config.toString() }
