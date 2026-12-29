@@ -1,0 +1,32 @@
+# Valhalla OS com Android 17 no Odin 2 Portal
+
+Decisão de 29/12/2026: a base volta a ser o LineageOS 24.0 (Android 17), que é
+oficial para `odin2portal`. O sistema da AYN deixa de receber ajustes.
+**Nada desta lista foi testado no aparelho.** Lido no código `lineage-24.0` em 29/12/2026.
+
+## Hardware
+| Parte | Na LineageOS | Falta no Valhalla |
+|---|---|---|
+| Ventoinha | `pwm-fan`, 9 níveis (0 a 8); o kernel sobe um degrau a cada 5 °C, de 55 a 85 °C | `valhallad` já lê e aceita curva própria; testar no aparelho e pôr a curva no menu |
+| Luzes dos analógicos | `htr3212`; app AynParts com modo global, por lado e por LED | atalho no menu do Valhalla e cor por modo |
+| Controles | driver próprio, M1/M2, Xbox/Nintendo, gatilhos, calibração | conferir em cada emulador |
+| Wi-Fi e Bluetooth | incluídos | manter; conferir controle e fone |
+| Launcher | falava com a Ponte (sistema da AYN) | usar o `valhallad` no lugar dela |
+
+## Celular
+O Portal não tem modem ativo: o chip se declara `apq`, o modem fica desligado e os
+serviços de rádio param sozinhos. A LineageOS dele já usa a configuração só Wi-Fi e
+não traz os arquivos de rádio. Tirar o resto limpa menus e aplicativos; o ganho de
+memória e bateria só pode ser dito depois de medido.
+
+- Tirar ou desligar: telefone, mensagens, chamadas, alertas de emergência, chip/SIM, operadora, NFC.
+- Avaliar antes: GPS (a localização por Wi-Fi é usada por aplicativos), câmera (o Portal tem o recurso declarado).
+- Manter: Wi-Fi, Bluetooth, som, TV por USB-C, sensores, cartão, atualizações, DRM.
+- Não remover às cegas a base de telefonia do Android: aplicativos e o próprio sistema a consultam.
+
+## Etapas
+1. Montar o pacote sobre a imagem oficial (`rom/package`), conferir no PC. Não toca no Odin.
+2. Copiar os dados do Odin: salvamentos, configurações, jogos compilados, aplicativos. Conferir arquivo por arquivo.
+3. Ter o caminho de volta: firmware da AYN conferido, driver USB da Qualcomm, cópia do `persist`.
+4. Instalar, com a pessoa ao lado do aparelho, cabo USB e um sim na hora. Apaga a memória interna.
+5. Testar a lista de `comparacao-ayn-x-lineageos.md` e só então ajustar desempenho.
