@@ -17,6 +17,8 @@ public class ValhallaSom {
     static final Set<Integer> FONE = new HashSet<>(Arrays.asList(3, 4, 7, 8, 11, 22, 23, 26, 30)); // fio, usb, bluetooth, aparelho auditivo, BLE
     static final Set<Integer> TV = new HashSet<>(Arrays.asList(5, 6, 9, 10, 13, 27, 29));          // linha, hdmi, dock, BLE caixa
     static final int FAIXAS = 32;
+    // O efeito guarda 4 blocos. Video sai de 3840 em 3840 amostras: com 5 ms (4 x 256) o resto era jogado fora e picotava.
+    static final float QUADRO_MS = 21f; // blocos de 1024, guarda 4096
 
     static class Cfg { boolean fino = true; TreeMap<Double, Double> alto, fone; }
 
@@ -55,7 +57,7 @@ public class ValhallaSom {
             e.setEnabled(true); return e;
         }
         DynamicsProcessing.Config cfg = new DynamicsProcessing.Config.Builder(
-                DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2, true, FAIXAS, false, 0, false, 0, false).setPreferredFrameDuration(5f).build();
+                DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2, true, FAIXAS, false, 0, false, 0, false).setPreferredFrameDuration(QUADRO_MS).build();
         DynamicsProcessing.Eq eq = new DynamicsProcessing.Eq(true, true, FAIXAS);
         for (int i = 0; i < FAIXAS; i++)
             eq.setBand(i, new DynamicsProcessing.EqBand(true, (float) corte(i + 1), (float) ganho(m, Math.sqrt(corte(i) * corte(i + 1)))));
