@@ -373,12 +373,14 @@ fun ValhallaLauncherApp(
         message = "Este aparelho não tem essa tela de configuração."
     }
 
-    /** AYN's own page on its stock firmware, Android's display page elsewhere. */
+    /** AYN's own page on its stock firmware, LineageOS's page for the Odin, or Android's display page. */
     fun openVendorSettings() = try {
-        context.startActivity(
+        val page = if (power.isVendor) {
             Intent().setClassName("com.odin.settings", "com.ro.settings.activity.MainSettingsActivity")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
+        } else {
+            Intent().setClassName("org.lineageos.settings.ayn", "org.lineageos.settings.ayn.AynSettingsActivity")
+        }
+        context.startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (e: ActivityNotFoundException) {
         openSettings(Intent(Settings.ACTION_DISPLAY_SETTINGS))
     } catch (e: SecurityException) {

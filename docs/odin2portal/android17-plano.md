@@ -7,8 +7,8 @@ oficial para `odin2portal`. O sistema da AYN deixa de receber ajustes.
 ## Hardware
 | Parte | Na LineageOS | Falta no Valhalla |
 |---|---|---|
-| Ventoinha | `pwm-fan`, 9 níveis (0 a 8); o kernel sobe um degrau a cada 5 °C, de 55 a 85 °C | `valhallad` já lê e aceita curva própria; testar no aparelho e pôr a curva no menu |
-| Luzes dos analógicos | `htr3212`; app AynParts com modo global, por lado e por LED | atalho no menu do Valhalla e cor por modo |
+| Ventoinha | `pwm-fan`, 9 níveis (0 a 8); o kernel sobe um degrau a cada 5 °C, de 55 a 85 °C | curva própria pronta no `valhallad` e em Energia, no launcher; falta testar no aparelho |
+| Luzes dos analógicos | `htr3212`; app AynParts com modo global, por lado e por LED | prontas no `valhallad` e em Configurações > Luzes: liga, brilho, cor do jogo, do modo ou da pessoa; falta testar no aparelho |
 | Controles | driver próprio, M1/M2, Xbox/Nintendo, gatilhos, calibração | conferir em cada emulador |
 | Wi-Fi e Bluetooth | incluídos | manter; conferir controle e fone |
 | Launcher | falava com a Ponte (sistema da AYN) | usar o `valhallad` no lugar dela |

@@ -2,10 +2,12 @@ on post-fs-data
     mkdir /data/misc/valhalla 0700 root root
 
 # root only because the kernel's nodes belong to root: every capability is
-# dropped and SELinux limits it to those nodes (rom/sepolicy).
+# dropped and SELinux limits it to those nodes (rom/sepolicy). Group system:
+# ueventd gives it scaling_max_freq and the stick lights, and without
+# capabilities root could not write there.
 service valhallad /system_ext/bin/valhallad
     class late_start
     user root
-    group root package_info
+    group root system package_info
     capabilities
     socket valhallad stream 0666 root root

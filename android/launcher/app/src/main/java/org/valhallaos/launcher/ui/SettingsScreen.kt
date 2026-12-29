@@ -139,13 +139,18 @@ fun SettingsScreen(
                     }
                     SettingsTab.IN_GAME -> InGame(tools, pageFocus, onOverlayPermission)
                     SettingsTab.LIGHTS -> {
-                        Help("Os analógicos e os detalhes do launcher usam a mesma cor. O brilho se ajusta no menu da AYN.")
+                        val level = lights?.state?.level
+                        Help(
+                            "Os analógicos e os detalhes do launcher usam a mesma cor." +
+                                if (level == null) " O brilho se ajusta no menu da AYN." else "",
+                        )
                         val lit = lights?.state?.lit == true
                         OptionRow("Luz dos analógicos", { onLights { toggle() } }, if (lit) "Ligada" else "Desligada", focus = pageFocus)
                         LightMode.entries.forEach { mode ->
                             OptionRow(mode.label, { onLights { choose(mode) } }, if (lit && mode == lights?.mode) "✓ Em uso" else "", mode.detail)
                         }
-                        OptionRow("Brilho e cor no menu da AYN", onVendorSettings, opens = true)
+                        if (level != null) OptionRow("Brilho da luz", { onLights { brighten() } }, "$level%")
+                        OptionRow(if (level == null) "Brilho e cor no menu da AYN" else "Mais ajustes dos controles e da luz", onVendorSettings, opens = true)
                     }
                     SettingsTab.TV -> {
                         Help(rememberTv()?.let { "Ligada: $it" } ?: "Nenhuma TV conectada. Ligue pelo USB-C ou transmita sem fio.")

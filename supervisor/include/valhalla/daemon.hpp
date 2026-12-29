@@ -13,6 +13,7 @@ struct Settings {
   ProfileId mode = ProfileId::Balanced;
   int refresh_hz = 60;
   FanCurve fan;        // empty: each mode's own
+  std::optional<Lights> lights;  // back after a restart; empty: never chosen here
   PolicyState policy;  // a cooldown also survives a restart
 
   std::string serialize() const;
@@ -63,6 +64,8 @@ class Daemon {
   bool apply(double now, std::int64_t epoch, int uid, bool from_launcher);
   std::string explain(const PolicyDecision& decision) const;
   std::string error(const std::string& why) const;
+  void restore_lights();
+  std::string lights();
 
   PortalBackend& backend_;
   Supervisor supervisor_;
@@ -79,10 +82,14 @@ class Daemon {
   bool verified_ = false;
   bool panel_off_ = false;
   bool panel_checked_ = false;
+  bool lights_restored_ = false;
 };
 
 // "45:20,60:50": 1 to 8 points, 30 to 95 °C, never slower when hotter.
 std::optional<FanCurve> parse_fan_curve(const std::string& text);
 std::string to_string(const FanCurve& curve);
+/** "1:33:2BE0D8:FF8800": on, level in percent, left and right. */
+std::optional<Lights> parse_lights(const std::string& text);
+std::string to_string(const Lights& lights);
 
 }  // namespace valhalla

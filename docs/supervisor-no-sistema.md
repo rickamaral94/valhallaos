@@ -53,6 +53,7 @@ Uma linha de pedido, uma linha JSON de resposta.
 status
 meters
 fan curve=<°C>:<%>,...   (ou curve=auto)
+light                    (lê) ou light set=<0|1>:<brilho %>:<RRGGBB esquerdo>:<RRGGBB direito>
 screen panel=<on|off>
 global mode=<eco|balanced|performance> hz=<n>
 session id=<jogo> mode=<eco|balanced|performance|ultra> hz=<n> confirm=<0|1>

@@ -26,6 +26,7 @@ constexpr const char* kKgsl = "sys/class/kgsl/kgsl-3d0";
 constexpr const char* kThermal = "sys/class/thermal";
 constexpr const char* kDrm = "sys/class/drm";
 constexpr const char* kPanelPower = "sys/class/backlight/panel0-backlight/bl_power";
+constexpr const char* kLeds = "sys/class/leds";
 constexpr const char* kBattery = "sys/class/power_supply/battery";
 
 // pwm-fan "cooling-levels" of the Portal's device tree.
@@ -441,6 +442,50 @@ bool PortalBackend::panel_light(bool on) {
   if (!now) return false;
   std::string error;
   return *now == value || (put(path, value, &error) && get(path).value_or("") == value);
+}
+
+// "left:stick:0" to "left:stick:3", each with one intensity for red, green and
+// blue. The first of each side speaks for it: we always paint them all.
+std::optional<Lights> PortalBackend::lights() const {
+  Lights out;
+  bool found = false;
+  auto side = [&](const char* prefix, int* color) {
+    const auto leds = list(root_ + kLeds, prefix);
+    if (leds.empty()) return;
+    std::istringstream text(get(leds[0] + "/multi_intensity").value_or(""));
+    int r, g, b;
+    if (!(text >> r >> g >> b)) return;
+    found = true;
+    auto byte = [](int v) { return std::clamp(v, 0, 255); };
+    *color = byte(r) << 16 | byte(g) << 8 | byte(b);
+    const long now = number(leds[0] + "/brightness").value_or(0);
+    const long top = std::max(1L, number(leds[0] + "/max_brightness").value_or(255));
+    if (now > 0) {
+      out.on = true;
+      out.level = static_cast<int>(std::clamp((now * 100 + top / 2) / top, 1L, 100L));
+    }
+  };
+  side("left:", &out.left);
+  side("right:", &out.right);
+  return found ? std::optional<Lights>(out) : std::nullopt;
+}
+
+bool PortalBackend::set_lights(const Lights& wanted) {
+  bool found = false, ok = true;
+  for (const auto& [prefix, color] : {std::pair("left:", wanted.left), std::pair("right:", wanted.right)}) {
+    const std::string rgb = std::to_string(color >> 16 & 255) + " " + std::to_string(color >> 8 & 255) +
+                            " " + std::to_string(color & 255);
+    for (const auto& led : list(root_ + kLeds, prefix)) {
+      if (!get(led + "/multi_intensity")) continue;
+      found = true;
+      const long top = std::max(1L, number(led + "/max_brightness").value_or(255));
+      const long level = wanted.on ? std::max(1L, (top * wanted.level + 50) / 100) : 0;
+      std::string error;
+      ok = put(led + "/multi_intensity", rgb, &error) && ok;
+      ok = put(led + "/brightness", std::to_string(level), &error) && ok;
+    }
+  }
+  return found && ok;
 }
 
 }  // namespace valhalla

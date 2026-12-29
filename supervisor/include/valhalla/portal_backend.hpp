@@ -29,6 +29,16 @@ struct Meters {
 };
 
 // Percent of the fan's top level from each temperature on, in °C.
+// The lights around the sticks. Colours are 0xRRGGBB, level is a percentage.
+struct Lights {
+  bool on = false;
+  int level = 33;
+  int left = 0, right = 0;
+  bool operator==(const Lights& o) const {
+    return on == o.on && level == o.level && left == o.left && right == o.right;
+  }
+};
+
 using FanCurve = std::vector<std::pair<int, int>>;
 
 // The real nodes of the AYN Odin 2 Portal, taken from the LineageOS sources:
@@ -80,6 +90,9 @@ class PortalBackend : public ISysfsBackend {
   // Backlight power only: Android's own brightness is left as it is, and comes
   // back by itself. False when this kernel has no such node.
   bool panel_light(bool on);
+
+  std::optional<Lights> lights() const;  // nothing: this device has none
+  bool set_lights(const Lights& wanted);
 
   static int stock_fan_level(double cpu_c, double gpu_c, double usb_c);
   static int fan_level_for(int percent);

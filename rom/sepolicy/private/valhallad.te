@@ -9,7 +9,7 @@ type valhalla_sysfs_tv, fs_type, sysfs_type;
 
 init_daemon_domain(valhallad)
 
-# CPU and GPU ceilings, fan, panel light. Nothing else in the system can be written.
+# CPU and GPU ceilings, fan, panel and stick lights. Nothing else in the system can be written.
 allow valhallad sysfs:dir r_dir_perms;
 allow valhallad sysfs:lnk_file r_file_perms;
 r_dir_file(valhallad, sysfs_devices_system_cpu)
@@ -24,6 +24,12 @@ r_dir_file(valhallad, vendor_sysfs_valhalla_battery_type)
 r_dir_file(valhallad, vendor_sysfs_valhalla_graphics_type)
 allow valhallad vendor_sysfs_valhalla_graphics_type:file w_file_perms;
 allow valhallad valhalla_sysfs_tv:file r_file_perms;
+
+# The lights around the sticks (attribute from hardware/ayn).
+allow valhallad sysfs_leds:dir r_dir_perms;
+allow valhallad sysfs_leds:lnk_file r_file_perms;
+r_dir_file(valhallad, vendor_sysfs_ayn_leds_type)
+allow valhallad vendor_sysfs_ayn_leds_type:file w_file_perms;
 
 # Chosen mode and audit log.
 allow valhallad valhallad_data_file:dir rw_dir_perms;

@@ -107,6 +107,49 @@ static bool has(const std::string& text, const std::string& part) {
   return text.find(part) != std::string::npos;
 }
 
+static void the_stick_lights() {
+  CHECK(!parse_lights("") && !parse_lights("1:33:2BE0D8") && !parse_lights("2:33:2BE0D8:FF8800"));
+  CHECK(!parse_lights("1:0:2BE0D8:FF8800") && !parse_lights("1:101:2BE0D8:FF8800"));
+  CHECK(!parse_lights("1:33:2BE0D8:FF8800:1") && !parse_lights("1:33:+BE0D8:FF8800"));
+  {
+    Rig none;
+    CHECK(has(none.ask("light"), "\"ok\":false") && has(none.ask("light set=1:50:2BE0D8:FF8800"), "\"ok\":false"));
+  }
+  Settings kept;
+  Rig r;
+  for (const char* led : {"left:stick:0", "left:stick:3", "right:stick:0", "right:stick:3"}) {
+    const std::string dir = std::string("sys/class/leds/") + led;
+    r.portal.set(dir + "/multi_intensity", "0 0 0");
+    r.portal.set(dir + "/brightness", "0");
+    r.portal.set(dir + "/max_brightness", "255");
+  }
+  r.portal.set("sys/class/leds/blue/brightness", "7");
+  CHECK(has(r.ask("light"), "\"light\":\"0:33:000000:000000\""));
+  CHECK(has(r.ask("light set=1:50:2BE0D8:FF8800", 10999), "recusado"));
+  CHECK(has(r.ask("light set=1:50:2BE0D8:FF8800"), "\"light\":\"1:50:2BE0D8:FF8800\""));
+  CHECK(r.portal.get("sys/class/leds/left:stick:3/multi_intensity") == "43 224 216");
+  CHECK(r.portal.get("sys/class/leds/right:stick:0/multi_intensity") == "255 136 0");
+  CHECK(r.portal.get("sys/class/leds/right:stick:3/brightness") == "128");
+  CHECK(r.portal.get("sys/class/leds/blue/brightness") == "7");  // the charging light is not ours
+  // Off keeps the colour and the level for the next time.
+  CHECK(has(r.ask("light set=0:50:2BE0D8:FF8800"), "\"light\":\"0:50:2BE0D8:FF8800\""));
+  CHECK(r.portal.get("sys/class/leds/left:stick:0/brightness") == "0");
+  r.ask("light set=1:50:2BE0D8:FF8800");
+  kept = Settings::parse(r.daemon.settings().serialize());
+  CHECK(kept.lights && *kept.lights == (Lights{true, 50, 0x2BE0D8, 0xFF8800}));
+  // Restarted: the kernel has them off, the first tick brings them back, once.
+  for (const char* led : {"left:stick:0", "left:stick:3", "right:stick:0", "right:stick:3"})
+    r.portal.set(std::string("sys/class/leds/") + led + "/brightness", "0");
+  Daemon again(r.backend, r.audit, kept);
+  again.tick(200, 2000);
+  CHECK(r.portal.get("sys/class/leds/left:stick:0/brightness") == "128");
+  r.portal.set("sys/class/leds/left:stick:0/multi_intensity", "1 2 3");  // Android's own settings
+  again.tick(205, 2005);
+  CHECK(r.portal.get("sys/class/leds/left:stick:0/multi_intensity") == "1 2 3");
+  CHECK(has(again.handle("light", kLauncher, kLauncher, 206, 2006), "1:50:010203:FF8800"));
+  CHECK(again.settings().lights->left == 0x010203);
+}
+
 static void every_mode_reaches_the_hardware() {
   Rig r;
   r.run(1);
@@ -477,6 +520,7 @@ static void hot_entry_and_fresh_fan_samples() {
 int main() {
   hot_entry_and_fresh_fan_samples();
   clock_samples_are_optional_and_read_only();
+  the_stick_lights();
   every_mode_reaches_the_hardware();
   a_game_has_its_own_mode_until_it_ends();
   only_the_launcher_and_only_known_requests();

@@ -11,6 +11,7 @@ import org.robolectric.RuntimeEnvironment
 import org.valhallaos.launcher.supervisor.LightMode
 import org.valhallaos.launcher.supervisor.StickLights
 import org.valhallaos.launcher.supervisor.StickState
+import org.valhallaos.launcher.supervisor.valhallad
 
 @RunWith(RobolectricTestRunner::class)
 class StickLightsTest {
@@ -62,6 +63,38 @@ class StickLightsTest {
         lights.refresh()
         assertEquals(LightMode.GAME, lights.mode)
         assertEquals(mine, odin?.colors)
+    }
+
+    @Test fun `on Valhalla OS the service paints, and keeps the brightness`() = runBlocking {
+        val original = valhallad
+        val asked = mutableListOf<String>()
+        var light = "1:33:2BE0D8:FF0000"
+        valhallad = { line ->
+            asked += line
+            if (line.startsWith("light set=")) light = line.removePrefix("light set=")
+            """{"ok":true,"light":"$light"}"""
+        }
+        try {
+            val sticks = StickLights(StickLights::askSystem, prefs)
+            sticks.paint(0x112233)
+            assertEquals("light set=1:33:112233:112233", asked.last())
+            sticks.brighten()
+            assertEquals("1:50:112233:112233", light)
+            sticks.toggle()
+            assertEquals("0:50:112233:112233", light)
+            sticks.choose(LightMode.DEVICE)
+            assertEquals("1:50:2BE0D8:FF0000", light)
+            repeat(3) { sticks.brighten() } // 75, 100 and round again
+            assertEquals(10, sticks.state?.level)
+            valhallad = { """{"ok":false,"error":"este aparelho não tem luzes nos analógicos"}""" }
+            sticks.refresh()
+            assertNull(sticks.state)
+            valhallad = { throw java.io.IOException("parado") }
+            sticks.toggle()
+            assertNull(sticks.state)
+        } finally {
+            valhallad = original
+        }
     }
 
     @Test fun `an old Ponte offers nothing`() = runBlocking {

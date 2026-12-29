@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <map>
 #include <sstream>
@@ -37,7 +38,7 @@ std::optional<std::map<std::string, std::string>> parse_args(std::istringstream&
     const auto eq = w.find('=');
     if (eq == std::string::npos) return std::nullopt;
     const std::string key = w.substr(0, eq);
-    if (key != "id" && key != "mode" && key != "hz" && key != "confirm" && key != "curve" && key != "panel") return std::nullopt;
+    if (key != "id" && key != "mode" && key != "hz" && key != "confirm" && key != "curve" && key != "panel" && key != "set") return std::nullopt;
     if (!out.emplace(key, w.substr(eq + 1)).second) return std::nullopt;
   }
   return out;
@@ -83,11 +84,35 @@ std::string to_string(const FanCurve& curve) {
   return out;
 }
 
+std::optional<Lights> parse_lights(const std::string& text) {
+  std::istringstream parts(text);
+  std::string on, level, left, right, extra;
+  std::getline(parts, on, ':');
+  std::getline(parts, level, ':');
+  std::getline(parts, left, ':');
+  std::getline(parts, right, ':');
+  auto color = [](const std::string& hex) -> std::optional<int> {
+    if (hex.size() != 6 || hex.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) return std::nullopt;
+    return static_cast<int>(std::strtol(hex.c_str(), nullptr, 16));
+  };
+  const auto percent = to_int(level), l = color(left), r = color(right);
+  if ((on != "0" && on != "1") || !percent || *percent < 1 || *percent > 100 || !l || !r || std::getline(parts, extra))
+    return std::nullopt;
+  return Lights{on == "1", *percent, *l, *r};
+}
+
+std::string to_string(const Lights& lights) {
+  char out[32];
+  std::snprintf(out, sizeof out, "%d:%d:%06X:%06X", lights.on ? 1 : 0, lights.level, lights.left, lights.right);
+  return out;
+}
+
 std::string Settings::serialize() const {
   return "mode=" + to_string(mode) + " hz=" + std::to_string(refresh_hz) +
          " locked=" + (policy.ultra_locked ? "1" : "0") +
          " hold=" + (policy.abort_hold ? "1" : "0") +
-         (fan.empty() ? "" : " fan=" + to_string(fan)) + "\n";
+         (fan.empty() ? "" : " fan=" + to_string(fan)) +
+         (lights ? " light=" + to_string(*lights) : "") + "\n";
 }
 
 Settings Settings::parse(const std::string& text) {
@@ -99,6 +124,7 @@ Settings Settings::parse(const std::string& text) {
     if (w.rfind("mode=", 0) == 0) mode = parse_profile(w.substr(5));
     if (w.rfind("hz=", 0) == 0) hz = to_int(w.substr(3));
     if (w.rfind("fan=", 0) == 0) s.fan = parse_fan_curve(w.substr(4)).value_or(FanCurve{});
+    if (w.rfind("light=", 0) == 0) s.lights = parse_lights(w.substr(6));
     if (w == "locked=1") s.policy.ultra_locked = true;
     if (w == "hold=1") s.policy.abort_hold = true;
   }
@@ -118,6 +144,22 @@ Settings Daemon::settings() const {
   Settings s = settings_;
   s.policy = supervisor_.state();
   return s;
+}
+
+/** The kernel starts with the lights off: once, what was chosen comes back. */
+void Daemon::restore_lights() {
+  if (lights_restored_) return;
+  lights_restored_ = !settings_.lights || !backend_.lights() || backend_.set_lights(*settings_.lights);
+}
+
+/** What the hardware says: a colour chosen in Android's own settings counts too. */
+std::string Daemon::lights() {
+  auto now = backend_.lights();
+  if (!now) return error("este aparelho não tem luzes nos analógicos");
+  if (!now->on && settings_.lights) now->level = settings_.lights->level;
+  settings_.lights = now;
+  const std::string text = to_string(*now);
+  return "{\"ok\":true,\"light\":\"" + text + "\"}";
 }
 
 void Daemon::sense(double now) {
@@ -188,6 +230,7 @@ bool Daemon::apply(double now, std::int64_t epoch, int uid, bool from_launcher) 
 }
 
 void Daemon::tick(double now, std::int64_t epoch) {
+  restore_lights();
   if (!backend_.discover()) return;
   // A previous run may have ended with the panel off. And without a TV nobody
   // could see how to turn it back on.
@@ -261,6 +304,16 @@ std::string Daemon::handle(const std::string& line, int uid, std::optional<int> 
     if (!backend_.panel_light(want == "on")) return error("a tela não respondeu");
     panel_off_ = want == "off";
     return meters();
+  }
+  if (verb == "light" && args->size() <= 1) {
+    restore_lights();
+    if (args->empty()) return lights();
+    const auto wanted = parse_lights(arg("set"));
+    if (!wanted) return error("luz inválida");
+    if (!backend_.lights()) return lights();
+    if (!backend_.set_lights(*wanted)) return error("as luzes não responderam");
+    settings_.lights = wanted;
+    return lights();
   }
   if (verb == "fan" && args->size() == 1 && args->count("curve")) {
     const auto curve = arg("curve") == "auto" ? std::optional<FanCurve>(FanCurve{}) : parse_fan_curve(arg("curve"));
