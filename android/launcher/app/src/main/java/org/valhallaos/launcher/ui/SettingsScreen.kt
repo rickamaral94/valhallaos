@@ -1,6 +1,7 @@
 package org.valhallaos.launcher.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -52,16 +53,24 @@ import org.valhallaos.launcher.game.tvOf
 import org.valhallaos.launcher.lock.LockScreen
 import org.valhallaos.launcher.lock.ValhallaApplication
 import org.valhallaos.launcher.supervisor.LightMode
+import org.valhallaos.launcher.supervisor.SUPERVISOR_FEATURE
 import org.valhallaos.launcher.supervisor.ScreenLight
 import org.valhallaos.launcher.supervisor.StickLights
 
 enum class SettingsTab(val label: String, val glyph: Glyph) {
     LIBRARY("Biblioteca", Glyph.FOLDER), COVERS("Capas", Glyph.IMAGE), EMULATORS("Emuladores", Glyph.PAD),
-    IN_GAME("No jogo", Glyph.GAUGE), LIGHTS("Luzes", Glyph.BULB), TV("TV", Glyph.TV), LOCK("Bloqueio", Glyph.LOCK), SYSTEM("Sistema", Glyph.SLIDERS),
+    IN_GAME("No jogo", Glyph.GAUGE), LIGHTS("Luzes", Glyph.BULB), TV("TV", Glyph.TV), LOCK("Bloqueio", Glyph.LOCK),
+    WIFI("Wi-Fi", Glyph.WIFI), BLUETOOTH("Bluetooth", Glyph.BLUETOOTH), SOUND("Som", Glyph.SOUND), SCREEN("Tela", Glyph.SUN), SYSTEM("Sistema", Glyph.SLIDERS),
 }
 
-/** Without lights to change, their page does not show. */
-fun settingsTabs(lights: StickLights?) = SettingsTab.entries.filter { it != SettingsTab.LIGHTS || lights?.state != null }
+private val CONSOLE_TABS = setOf(SettingsTab.WIFI, SettingsTab.BLUETOOTH, SettingsTab.SOUND, SettingsTab.SCREEN)
+
+/** True as part of Valhalla OS, where the launcher does what Android's settings do elsewhere. */
+fun isConsole(context: Context) = Build.VERSION.SDK_INT >= 31 && context.packageManager.hasSystemFeature(SUPERVISOR_FEATURE)
+
+/** Without lights to change, their page does not show; nor the console's own ones outside Valhalla OS. */
+fun settingsTabs(lights: StickLights?, console: Boolean) =
+    SettingsTab.entries.filter { (it != SettingsTab.LIGHTS || lights?.state != null) && (console || it !in CONSOLE_TABS) }
 
 /** Subjects on the left (LB and RB change them), what each one has on the right. */
 @Composable
@@ -84,10 +93,12 @@ fun SettingsScreen(
     onEmulator: (RomSystem) -> Unit,
     ask: (Question) -> Unit,
 ) = Column(Modifier.fillMaxSize()) {
+    val context = LocalContext.current
+    val console = remember { isConsole(context) }
     PageTitle("Configurações", modifier = Modifier.padding(horizontal = PAGE_MARGIN).padding(bottom = 6.dp))
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(210.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = PAGE_MARGIN, end = 4.dp, top = 3.dp)) {
-            settingsTabs(lights).forEach { entry -> Subject(entry, entry == tab) { onTab(entry) } }
+            settingsTabs(lights, console).forEach { entry -> Subject(entry, entry == tab) { onTab(entry) } }
         }
         key(tab) {
             Column(
@@ -174,7 +185,15 @@ fun SettingsScreen(
                             OptionRow("Permitir aparecer sobre outras telas", onOverlayPermission, focus = pageFocus, opens = true)
                         }
                     }
-                    SettingsTab.SYSTEM -> {
+                    SettingsTab.WIFI -> if (Build.VERSION.SDK_INT >= 31) WifiPage(pageFocus, ask)
+                    SettingsTab.BLUETOOTH -> BluetoothPage(pageFocus, ask)
+                    SettingsTab.SOUND -> SoundPage(pageFocus)
+                    SettingsTab.SCREEN -> ScreenPage(pageFocus)
+                    SettingsTab.SYSTEM -> if (console) {
+                        Help("Atualização, idioma, data e armazenamento ainda ficam nos ajustes do Android.")
+                        OptionRow("Ajustes avançados", { onSystem(Settings.ACTION_SETTINGS) }, focus = pageFocus, opens = true)
+                        OptionRow("Ajustes do Odin", onVendorSettings, opens = true)
+                    } else {
                         val dims = brightnessRow(pageFocus)
                         BackdropRow()
                         Help("Páginas do próprio Android e da AYN.")

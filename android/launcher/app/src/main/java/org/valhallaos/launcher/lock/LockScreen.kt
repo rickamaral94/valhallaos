@@ -10,7 +10,9 @@ import android.content.SharedPreferences
 import android.os.UserManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import org.valhallaos.launcher.console.hideAndroidBars
 import org.valhallaos.launcher.supervisor.ScreenLight
+import org.valhallaos.launcher.ui.isConsole
 
 /**
  * Valhalla's own screen in front of Android's lock. It only covers the lock:
@@ -70,5 +72,6 @@ class ValhallaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         LockScreen.watch(this)
+        if (isConsole(this)) hideAndroidBars(this)
     }
 }

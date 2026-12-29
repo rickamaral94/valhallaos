@@ -5,5 +5,7 @@
          permission that is not here keeps the device from finishing its boot. -->
     <privapp-permissions package="org.valhallaos.launcher">
         <permission name="android.permission.DUMP" />
+        <permission name="android.permission.BLUETOOTH_PRIVILEGED" />
+        <permission name="android.permission.STATUS_BAR" />
     </privapp-permissions>
 </permissions>

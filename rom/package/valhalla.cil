@@ -92,6 +92,7 @@
 (typeattributeset mlstrustedsubject (valhalla_input))
 (typeattributeset system_file_type (valhalla_input_exec))
 (typetransition init valhalla_input_exec process valhalla_input)
+(allow init system_file (file (mounton)))
 (allow init valhalla_input (process (siginh rlimitinh)))
 (allow init valhalla_input (process (transition)))
 (allow init valhalla_input_exec (file (read getattr map execute open)))

@@ -160,4 +160,86 @@ class OsScreensTest {
         settle("off") { light.startsWith("0:") }
         assertEquals("0:50:2BE0D8:FF8800", light)
     }
+
+    private fun openSettings(tab: String) {
+        settle("the library") { focused().isNotEmpty() }
+        press(KeyEvent.KEYCODE_BUTTON_START)
+        repeat(5) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        repeat(13) { if (tab !in focused()) press(KeyEvent.KEYCODE_BUTTON_R1) }
+        settle("the page of $tab") { tab in focused() }
+    }
+
+    private fun air(name: String, dbm: Int, protection: String) = android.net.wifi.ScanResult().apply {
+        SSID = name
+        BSSID = "02:00:00:00:00:%02x".format(-dbm)
+        level = dbm
+        capabilities = protection
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wifi() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val manager = app.getSystemService(android.net.wifi.WifiManager::class.java)
+        shadowOf(manager).setScanResults(
+            listOf(
+                air("Casa", -48, "[WPA2-PSK-CCMP][ESS]"), air("Casa", -70, "[WPA2-PSK-CCMP][ESS]"),
+                air("Praça", -60, "[ESS]"), air("Trabalho", -65, "[WPA2-EAP-CCMP][ESS]"), air("", -40, "[ESS]"),
+            ),
+        )
+        openSettings("Text : [Wi-Fi")
+        settle("the networks") { shows("Casa") && shows("Praça") && shows("Trabalho") }
+        assertEquals("one line per name", 1, rule.onAllNodes(hasText("Casa")).fetchSemanticsNodes().size)
+        frame("42-wifi")
+        goTo("Trabalho", KeyEvent.KEYCODE_DPAD_DOWN)
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        settle("why it cannot") { shows("Esta rede pede usuário") }
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        goTo("Casa", KeyEvent.KEYCODE_DPAD_UP)
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        settle("the keyboard") { "Tecla 1" in focused() }
+        repeat(7) { press(KeyEvent.KEYCODE_BUTTON_A) }
+        press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_A)
+        settle("what was typed") { shows("1111111q") }
+        frame("43-teclado")
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        settle("B only leaves the keyboard") { shows("Casa") && !shows("Senha de") }
+        assertTrue(manager.configuredNetworks.isEmpty())
+        goTo("Casa", KeyEvent.KEYCODE_DPAD_DOWN)
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        settle("the keyboard again") { "Tecla 1" in focused() }
+        repeat(8) { press(KeyEvent.KEYCODE_BUTTON_A) }
+        goTo("Maiúsculas", KeyEvent.KEYCODE_DPAD_DOWN)
+        goTo("Conectar", KeyEvent.KEYCODE_DPAD_RIGHT)
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        settle("the network saved") { manager.configuredNetworks.singleOrNull()?.SSID == "\"Casa\"" }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun soundAndScreen() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val audio = app.getSystemService(android.media.AudioManager::class.java)
+        audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 5, 0)
+        openSettings("Jogos e vídeos")
+        val before = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(before + 1, audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC))
+        press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_LEFT)
+        assertEquals(before - 1, audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC))
+        frame("44-som")
+        press(KeyEvent.KEYCODE_BUTTON_R1)
+        settle("the screen page") { "Brilho" in focused() }
+        fun setting(name: String) = android.provider.Settings.System.getInt(app.contentResolver, name, -1)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(140, setting("screen_brightness")) // 50% to 55%
+        goTo("Apagar a tela sem uso", KeyEvent.KEYCODE_DPAD_DOWN)
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals(120_000, setting("screen_off_timeout"))
+        frame("45-tela")
+        press(KeyEvent.KEYCODE_BUTTON_R1)
+        settle("the system page") { "Ajustes avançados" in focused() }
+        assertTrue("those have pages of their own now", !shows("Todos os ajustes do Android"))
+    }
 }

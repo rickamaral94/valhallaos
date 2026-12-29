@@ -1,0 +1,2 @@
+# valhalla.rc puts our boot animation over the original one.
+allow init system_file:file mounton;

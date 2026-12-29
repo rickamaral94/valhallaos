@@ -29,7 +29,8 @@ ROOT = Path(__file__).resolve().parents[2]
 VENDOR_API = "202604"
 
 
-PRIVILEGED = {"android.permission.DUMP"}  # what the launcher asks for, see its manifest
+PRIVILEGED = {"android.permission.DUMP", "android.permission.BLUETOOTH_PRIVILEGED",
+              "android.permission.STATUS_BAR"}  # what the launcher asks for, see its manifest
 
 
 class Refused(Exception):
@@ -251,6 +252,14 @@ def add_valhalla(work: Path, daemon: bytes, controls: bytes, apk: bytes, google:
     need(all(f'<permission name="{p}"'.encode() in allowed for p in PRIVILEGED),
          "o launcher pede permissão privilegiada sem declaração: o aparelho não terminaria de ligar")
     fs.write(f"/etc/permissions/{feature}", allowed)
+    for folder, source in (("/etc/default-permissions", "default-permissions.xml"), ("/etc/sysconfig", "sysconfig.xml")):
+        if not fs.exists(folder):
+            fs.mkdir(folder)
+        fs.write(f"{folder}/org.valhallaos.launcher.xml", text(ROOT / "rom/package" / source))
+    fs.write("/etc/init/valhalla.rc", text(ROOT / "rom/package/valhalla.rc"))
+    if not fs.exists("/media"):
+        fs.mkdir("/media")
+    fs.write("/media/bootanimation.zip", (ROOT / "rom/package/bootanimation.zip").read_bytes())
     fs.mkdir("/priv-app/ValhallaLauncher")
     fs.write("/priv-app/ValhallaLauncher/ValhallaLauncher.apk", apk)
     for path, content in google.items():

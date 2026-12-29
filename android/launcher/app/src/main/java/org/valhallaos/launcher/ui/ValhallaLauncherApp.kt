@@ -192,7 +192,7 @@ fun ValhallaLauncherApp(
                 platform = null
                 libraryTab = LibraryTab.entries.beside(libraryTab)
             }
-            Section.SETTINGS -> settingsTab = settingsTabs(lights).beside(settingsTab)
+            Section.SETTINGS -> settingsTab = settingsTabs(lights, isConsole(context)).beside(settingsTab)
             Section.APPS, Section.POWER -> Unit
         }
     }
@@ -613,6 +613,7 @@ fun ValhallaLauncherApp(
                         )
                     }
                 }
+                if (remember { isConsole(context) }) VolumeBar(gamepad, Modifier.align(Alignment.CenterEnd))
                 message?.let { text ->
                     Text(
                         text = text,

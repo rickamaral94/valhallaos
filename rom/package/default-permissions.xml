@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Given on the first boot, so the console's own Wi-Fi and Bluetooth pages
+     never show Android's permission box. Android ties the list of Wi-Fi
+     networks to the location permission; the launcher does not read a position. -->
+<exceptions>
+    <exception package="org.valhallaos.launcher">
+        <permission name="android.permission.ACCESS_COARSE_LOCATION" fixed="false" />
+        <permission name="android.permission.ACCESS_FINE_LOCATION" fixed="false" />
+        <permission name="android.permission.BLUETOOTH_CONNECT" fixed="false" />
+        <permission name="android.permission.BLUETOOTH_SCAN" fixed="false" />
+        <permission name="android.permission.POST_NOTIFICATIONS" fixed="false" />
+    </exception>
+</exceptions>

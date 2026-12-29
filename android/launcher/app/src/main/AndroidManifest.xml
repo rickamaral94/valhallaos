@@ -27,6 +27,19 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- The Wi-Fi and Bluetooth pages (console/), only on Valhalla OS: the
+         system gives these there, and nothing asks for them anywhere else.
+         Android ties the list of Wi-Fi networks to the location permission. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_PRIVILEGED" />
+    <!-- Only on Valhalla OS: Android's bars out of the way (console/AndroidBars.kt). -->
+    <uses-permission android:name="android.permission.STATUS_BAR" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -81,6 +94,23 @@
             android:screenOrientation="sensorLandscape"
             android:showWhenLocked="true"
             android:taskAffinity="org.valhallaos.launcher.lock" />
+
+        <!-- Home only while no real one can run, in place of Android's "starting" text. -->
+        <activity
+            android:name=".lock.BootScreen"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:directBootAware="true"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:screenOrientation="sensorLandscape"
+            android:taskAffinity="org.valhallaos.launcher.boot"
+            android:theme="@style/Theme.ValhallaLauncher.Boot">
+            <intent-filter android:priority="-900">
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
         <!-- Before the first PIN, while the rest of the launcher cannot run yet. -->
         <receiver

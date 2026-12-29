@@ -7,4 +7,9 @@
         <item name="android:statusBarColor">#07090E</item>
         <item name="android:navigationBarColor">#07090E</item>
     </style>
+    <!-- lock/BootScreen.kt: black, as the boot animation that comes before it. -->
+    <style name="Theme.ValhallaLauncher.Boot">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

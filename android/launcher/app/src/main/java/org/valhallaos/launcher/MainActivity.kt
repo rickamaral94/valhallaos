@@ -32,6 +32,7 @@ import org.valhallaos.launcher.supervisor.supervisorFor
 import org.valhallaos.launcher.ui.ArtLoader
 import org.valhallaos.launcher.ui.GamepadRouter
 import org.valhallaos.launcher.ui.ValhallaLauncherApp
+import org.valhallaos.launcher.ui.isConsole
 import org.valhallaos.launcher.ui.theme.ValhallaLauncherTheme
 
 /**
@@ -130,7 +131,7 @@ class MainActivity : ComponentActivity() {
         if (!hasFocus) return
         WindowCompat.getInsetsController(window, window.decorView).run {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(WindowInsetsCompat.Type.statusBars())
+            hide(if (isConsole(this@MainActivity)) WindowInsetsCompat.Type.systemBars() else WindowInsetsCompat.Type.statusBars())
         }
     }
 
