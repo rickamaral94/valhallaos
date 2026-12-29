@@ -263,7 +263,8 @@ def add_valhalla(work: Path, daemon: bytes, controls: bytes, apk: bytes, google:
     fs.write("/media/bootanimation.zip", (ROOT / "rom/package/bootanimation.zip").read_bytes())
     if not fs.exists("/overlay"):
         fs.mkdir("/overlay")
-    fs.write("/overlay/ValhallaFramework.apk", (ROOT / "rom/package/ValhallaFramework.apk").read_bytes())
+    for overlay in ("ValhallaFramework.apk", "ValhallaSystemUI.apk"):
+        fs.write(f"/overlay/{overlay}", (ROOT / "rom/package" / overlay).read_bytes())
     fs.mkdir("/priv-app/ValhallaLauncher")
     fs.write("/priv-app/ValhallaLauncher/ValhallaLauncher.apk", apk)
     for path, content in google.items():

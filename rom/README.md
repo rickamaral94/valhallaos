@@ -65,7 +65,10 @@ pacote e da ROM: neste aparelho ele derruba os jogos para cerca de 1 FPS.
 | Animação de ligar | `bootanimation.zip`, posta por `valhalla.rc` |
 | "O telefone está iniciando" | `lock/BootScreen.kt` |
 | Barras, painel de cima e recentes | desligados por `console/AndroidBars.kt`, também dentro dos jogos |
-| Painel de volume | `console/VolumeOverlay.kt` assume as teclas, também nos jogos; `overlay/` faz o Android entregá-las |
+| Painel de volume | `console/VolumeOverlay.kt` assume as teclas, também nos jogos; `overlay/framework` faz o Android entregá-las |
+| Tela branca antes do launcher | `lock/BootScreen.kt` fica até ele aparecer; `values-v31/themes.xml` |
+| Faíscas ao ligar na tomada | `overlay/systemui` joga o efeito para fora da tela |
+| Tema claro | escuro a cada partida, por `valhalla.rc` |
 | Menu do botão de ligar | `console/PowerMenu.kt`, também sobre os jogos |
 | Ajustes de Wi-Fi, Bluetooth, som e tela | páginas do launcher, com teclado para o controle |
 
@@ -77,8 +80,8 @@ outro aplicativo e, sem o launcher, a do Android volta. Não esconda o painel do
 Android (`enable_volume_ui`): sem ele as teclas deixam de mudar o volume. A regra nova de SELinux foi aceita
 pelo `secilc` com a política completa da LineageOS de 28/12.
 
-Ainda aparece Android em: ajustes avançados, pedidos de permissão, login do Google e um relance ao abrir o launcher na
-partida. **Falta testar:** rede com senha, parear um controle e tudo no Odin.
+Ainda aparece Android em: ajustes avançados, pedidos de permissão, login do Google e a faixa
+cinza que passa entre duas telas. **Falta testar:** rede com senha, parear um controle e tudo no Odin.
 
 ## Compilar
 

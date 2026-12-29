@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12 puts its own opening screen before every app, white with the
+         icon. Coming from lock/BootScreen.kt there is none: that screen stays
+         until the launcher is drawn. Where Android insists, ours is dark. -->
+    <style name="Theme.ValhallaLauncher.Home">
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowSplashScreenBackground">#07090E</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+    </style>
+</resources>

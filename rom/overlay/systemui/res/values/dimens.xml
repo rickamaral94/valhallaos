@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 17 has no working switch for the effect (flag_charging_ripple and
+     persist.debug.suppress-charging-ripple are read and ignored). It starts at
+     the charger port, given as a fraction of the screen: 20 screens away. -->
+<resources>
+    <item name="physical_charger_port_location_normalized_x" format="float" type="dimen">20</item>
+    <item name="physical_charger_port_location_normalized_y" format="float" type="dimen">20</item>
+</resources>

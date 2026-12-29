@@ -10,6 +10,7 @@ on post-fs
     mount none /system_ext/media/bootanimation.zip /product/media/bootanimation.zip bind
 
 # The FPS panel, the side menu and the volume bar show over the games without a
-# trip to Android's settings. Only this command, as the shell that adb gives.
+# trip to Android's settings, and what is left of Android is dark, with no light
+# strip between two screens. Only these commands, as the shell that adb gives.
 on property:sys.boot_completed=1
-    exec_background u:r:shell:s0 shell shell -- /system/bin/sh -c "cmd appops set org.valhallaos.launcher SYSTEM_ALERT_WINDOW allow"
+    exec_background u:r:shell:s0 shell shell -- /system/bin/sh -c "cmd appops set org.valhallaos.launcher SYSTEM_ALERT_WINDOW allow; cmd uimode night yes"
