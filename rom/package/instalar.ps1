@@ -18,11 +18,15 @@ function Var($nome) {
 
 $etapas = [ordered]@{
     "sistema"      = @("system_ext=system_ext.img")
+    "gpu"          = @("vendor_boot=vendor_boot-692.img")
+    "gpu-volta"    = @("vendor_boot=vendor_boot-original.img")
 }
 if (-not $Etapa) {
     Write-Host "Valhalla OS - Odin 2 Portal`n"
-    Write-Host "  1  Launcher e serviço de energia`n"
-    $Etapa = @{ "1" = "sistema" }["$(Read-Host 'Número')".Trim()]
+    Write-Host "  1  Launcher e serviço de energia"
+    Write-Host "  2  GPU a 692 MHz, só no Ultra (depois do 1)"
+    Write-Host "  3  Voltar a GPU ao original`n"
+    $Etapa = @{ "1" = "sistema"; "2" = "gpu"; "3" = "gpu-volta" }["$(Read-Host 'Número')".Trim()]
 }
 if (-not $Etapa -or -not $etapas.Contains($Etapa)) { Parar "opção inválida; nada foi gravado" }
 
@@ -58,6 +62,9 @@ $google = if (Rodar "adb shell pm path com.google.android.gsf" | Where-Object { 
 $noPacote = (Get-Content google.txt | Select-Object -First 1).Trim()
 if ($google -ne $noPacote) {
     Parar "Play Store no aparelho: $google; no pacote: $noPacote. Precisam ser iguais, senão a Play Store para de funcionar"
+}
+if ($Etapa -eq "gpu" -and -not (Rodar "adb shell pm list features" | Where-Object { $_ -eq "feature:org.valhallaos.supervisor" })) {
+    Parar "instale primeiro a opção 1 e confira que o Odin liga"
 }
 $bateria = 0
 foreach ($l in Rodar "adb shell dumpsys battery") { if ($l -match "^level: (\d+)") { $bateria = [int]$Matches[1] } }

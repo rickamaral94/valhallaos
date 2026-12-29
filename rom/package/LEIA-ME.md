@@ -53,9 +53,13 @@ uma linha. Volte com `.\fastboot reboot`.
    ```
    Depois escolha Valhalla OS em Configurações → Apps → Apps padrão → App de
    tela inicial. Teste Econômico, Balanceado e Performance.
-A GPU fica no clock de fábrica (680 MHz). O 719 foi testado neste aparelho em
-26 e 27/12/2026 e não funciona: o jogo cai para cerca de 1 FPS. No Ultra, o jogo
-abre em Performance.
+4. **GPU a 692 MHz (opcional).** Só depois de o passo 3 ligar e funcionar: rode o
+   instalador e escolha **2**. Grava a `vendor_boot`, que participa da partida. O
+   692 vale só no Ultra, escolhido por jogo; os outros modos param em 680. Sem este
+   passo, um jogo em Ultra abre em Performance. Medido na AYN: +1,76% em conta pura.
+   Na LineageOS **ainda não foi ligado**. Para voltar, opção **3**.
+
+700 MHz ou mais não funciona neste aparelho: a GPU cai para 19,2 MHz.
 
 ## Voltar atrás
 

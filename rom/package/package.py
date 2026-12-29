@@ -3,8 +3,8 @@
 
   package.py lineage-24.0-...-odin2portal-signed.zip valhallad valhalla-input launcher.apk saida/ [MindTheGapps.zip]
 
-Gera system_ext.img (serviço, launcher e regras SELinux). O kernel e os clocks
-ficam os da LineageOS. Com o pacote do Google que já está no aparelho, leva
+Gera system_ext.img (serviço, launcher e regras SELinux) e, à parte, vendor_boot-692.img
+(só a tabela da GPU, para o Ultra) com a original para voltar. O kernel fica o da LineageOS. Com o pacote do Google que já está no aparelho, leva
 também os arquivos que ele pôs nesta partição, que a gravação apagaria. Só cria arquivos em saida/; não fala com o aparelho.
 Qualquer diferença do que foi verificado na imagem oficial interrompe tudo.
 Precisa de debugfs e e2fsck (e2fsprogs; no Windows, os do Cygwin) no PATH e de
@@ -26,6 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 VENDOR_API = "202604"
 
 
@@ -311,7 +312,7 @@ def main():
     need(zipfile.is_zipfile(apk), "launcher.apk inválido")
     with tempfile.TemporaryDirectory(dir=out) as d:
         work = Path(d)
-        extract(ota, ["system_ext", "odm", "vbmeta"], work)
+        extract(ota, ["system_ext", "odm", "vbmeta", "vendor_boot"], work)
         flags, = struct.unpack(">I", (work / "vbmeta.img").read_bytes()[120:124])
         need(flags == 3, "a verificação de partições está ligada: imagem modificada não iniciaria")
         props = dict(re.findall(r"^ro\.system_ext\.build\.version\.(\w+)=(\w+)$",
@@ -320,6 +321,12 @@ def main():
         extra = google_files(google[0], props["sdk"]) if google else {}
         add_valhalla(work, daemon.read_bytes(), controls.read_bytes(), apk.read_bytes(), extra)
         os.replace(work / "system_ext.img", out / "system_ext.img")
+        import gpu_lineage
+        try:
+            (out / "vendor_boot-692.img").write_bytes(gpu_lineage.patch((work / "vendor_boot.img").read_bytes()))
+        except gpu_lineage.g.Refused as e:
+            raise Refused(f"GPU: {e}")
+        os.replace(work / "vendor_boot.img", out / "vendor_boot-original.img")
     (out / "build.txt").write_text(build + "\n", newline="\n")
     (out / "google.txt").write_text(("sim" if google else "nao") + "\n", newline="\n")
     (out / "instalar.sh").write_bytes(text(ROOT / "rom/package/instalar.sh"))

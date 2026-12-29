@@ -76,6 +76,25 @@ fun PowerScreen(
                     detail = power.describe(mode), chip = colorOf(mode), focus = pageFocus.takeIf { mode == choice.mode },
                 )
             }
+            if (!power.isVendor) {
+                val ultra = PowerProfile.ULTRA
+                val ready = state?.ultraAvailable != false
+                OptionRow(
+                    ultra.label,
+                    {
+                        ask(
+                            Question(
+                                ultra.label,
+                                if (ready) "Vale por jogo: na biblioteca, aperte X sobre o jogo e escolha Ultra."
+                                else "A GPU deste sistema está na tabela original. Sem a de 692 MHz, um jogo em Ultra abre em Performance.",
+                                listOf(Choice("Entendi") {}),
+                            ),
+                        )
+                    },
+                    value = if (ready) listOfNotNull(power.ceiling(ultra), "Só por jogo").joinToString("   ·   ") else "Não instalado",
+                    detail = power.describe(ultra), chip = colorOf(ultra),
+                )
+            }
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             OptionRow("Taxa da tela", { ask(askRefresh(choice, rates, onChoice)) }, "${choice.refreshHz} Hz", glyph = Glyph.TV, opens = true)

@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,6 +17,7 @@ case "$*" in
   *ro.product.device) echo "${DEVICE:-odin2portal}";;
   *incremental) echo "${BUILD:-abc}";;
   *com.google.android.gsf) [ -z "$GOOGLE" ] || echo "package:/system_ext/x.apk";;
+  *"list features") [ -n "$NO_SERVICE" ] || echo "feature:org.valhallaos.supervisor";;
   *capacity) echo "${BATTERY:-80}";;
   *"dumpsys battery") echo "  level: ${BATTERY:-80}";;
 esac
@@ -41,7 +43,7 @@ class InstallerTest(unittest.TestCase):
             (self.dir / name).write_text(text, newline="\n")
             (self.dir / name).chmod(0o755)
         sums = ""
-        for name in ("system_ext",):
+        for name in ("system_ext", "vendor_boot-692", "vendor_boot-original"):
             (self.dir / f"{name}.img").write_text(name)
             sums += f"{hashlib.sha256(name.encode()).hexdigest()}  {name}.img\n"
         (self.dir / "SHA256SUMS").write_text(sums, newline="\n")
@@ -61,11 +63,13 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(flashed, ["fastboot flash system_ext system_ext.img"])
 
-    def test_gpu_overclock_is_not_offered(self):
-        """719 MHz collapses to about 1 FPS on this device (27/12/2026)."""
-        r, flashed = self.install("gpu")
-        self.assertNotEqual(r.returncode, 0)
+    def test_gpu_692_comes_after_the_system_and_goes_back(self):
+        self.assertEqual(self.install("gpu")[1], ["fastboot flash vendor_boot vendor_boot-692.img"])
+        self.assertEqual(self.install("gpu-volta", NO_SERVICE="1")[1], ["fastboot flash vendor_boot vendor_boot-original.img"])
+        r, flashed = self.install("gpu", NO_SERVICE="1")
+        self.assertIn("PAROU", r.stderr)
         self.assertEqual(flashed, [])
+        self.assertEqual(self.install("gpu719")[1], [])
 
     def test_refuses_without_writing(self):
         for env in ({"VALHALLA_RESTORE_CONFIRMED": ""}, {"DEVICE": "odin2"}, {"BUILD": "outra"},
@@ -127,6 +131,34 @@ class WindowsInstallerTest(InstallerTest):
         self.assertTrue(ps1.startswith(b"\xef\xbb\xbf"))
         for data in (ps1, bat):
             self.assertEqual(data.count(b"\n"), data.count(b"\r\n"))
+
+
+class Gpu692Test(unittest.TestCase):
+    """On the real image when it is around: C:\\valhalla\\lineage, never in the repository."""
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "rom/package"))
+        import gpu_lineage
+        self.m = gpu_lineage
+
+    def test_only_two_levels_change(self):
+        image = ROOT.parent / "lineage/20261228/vendor_boot.img"
+        if not image.exists():
+            self.skipTest("sem a imagem da LineageOS")
+        old = image.read_bytes()
+        new = self.m.patch(old)
+        before, after = ([self.m.values(b, lv) for lv in self.m.ayn.table(b)] for b in (old, new))
+        self.assertEqual([lv["qcom,gpu-freq"] // 10**6 for lv in after], [692, 680, 550, 475, 401, 348, 295, 220, 124])
+        self.assertEqual(after[1], {**before[0], "reg": 1})
+        self.assertEqual({k for k in after[0] if after[0][k] != before[0][k]}, {"qcom,gpu-freq", "qcom,level"})
+        self.assertEqual(after[2:], before[2:])
+        self.assertLess(sum(x != y for i in range(0, len(old), 1 << 20) if old[i:i + (1 << 20)] != new[i:i + (1 << 20)]
+                            for x, y in zip(old[i:i + (1 << 20)], new[i:i + (1 << 20)])), 64)
+        with self.assertRaises(self.m.g.Refused):
+            self.m.patch(new)  # twice
+
+    def test_refuses_anything_else(self):
+        with self.assertRaises(self.m.g.Refused):
+            self.m.patch(b"ANDROID!" + bytes(8192))
 
 
 class PolicyTest(unittest.TestCase):

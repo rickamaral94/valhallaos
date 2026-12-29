@@ -2,7 +2,9 @@
 # Instala o Valhalla OS num Odin 2 Portal que já está rodando a LineageOS
 # oficial da versão indicada em build.txt. Leia LEIA-ME.md antes.
 #
-#   ./instalar.sh sistema   launcher e serviço de energia
+#   ./instalar.sh sistema     launcher e serviço de energia
+#   ./instalar.sh gpu         GPU a 692 MHz, só no Ultra (depois do sistema)
+#   ./instalar.sh gpu-volta   tabela original da GPU
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -10,7 +12,9 @@ fail() { echo "PAROU: $*" >&2; exit 1; }
 
 case ${1:-} in
     sistema) images=(system_ext:system_ext.img) ;;
-    *) sed -n '2,5p' "$0"; exit 1 ;;
+    gpu) images=(vendor_boot:vendor_boot-692.img) ;;
+    gpu-volta) images=(vendor_boot:vendor_boot-original.img) ;;
+    *) sed -n '2,7p' "$0"; exit 1 ;;
 esac
 
 [ "${VALHALLA_RESTORE_CONFIRMED:-}" = true ] ||
@@ -27,6 +31,10 @@ google=nao
 [ -z "$(adb shell pm path com.google.android.gsf 2>/dev/null | tr -d '\r')" ] || google=sim
 [ "$google" = "$(cat google.txt)" ] ||
     fail "Play Store no aparelho: $google; no pacote: $(cat google.txt). Precisam ser iguais, senão a Play Store para de funcionar"
+if [ "$1" = gpu ]; then # sem o serviço, nada segura os 692 MHz fora do Ultra
+    [ -n "$(adb shell pm list features 2>/dev/null | tr -d '\r' | grep -x feature:org.valhallaos.supervisor)" ] ||
+        fail "instale primeiro o sistema e confira que ele liga"
+fi
 battery=$(adb shell cat /sys/class/power_supply/battery/capacity 2>/dev/null | tr -d '\r' || true)
 [[ $battery =~ ^[0-9]+$ ]] || battery=$(adb shell dumpsys battery | tr -d '\r' | sed -n 's/^ *level: //p')
 [ "${battery:-0}" -ge 50 ] || fail "carregue a bateria até 50%"

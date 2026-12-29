@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.withLock
 import org.valhallaos.launcher.data.timed
 import org.valhallaos.launcher.model.CpuPlan
 import org.valhallaos.launcher.model.PowerChoice
+import org.valhallaos.launcher.model.PowerProfile
 
 /** The console's energy state for the UI. Call from the main thread. */
 class Power(private val client: SupervisorClient) {
@@ -20,7 +21,8 @@ class Power(private val client: SupervisorClient) {
     val isSimulated = client.isSimulated
     val isVendor = client.isVendor
     val hasCeilings get() = client.hasCeilings
-    val gpuTopMhz = client.gpuTopMhz
+    /** On Valhalla OS, only what the kernel really has: without the 692 table, Ultra is Performance. */
+    val gpuTopMhz get() = if (!isVendor && state?.ultraAvailable == false) PowerProfile.PERFORMANCE.gpuMaxMhz else client.gpuTopMhz
     fun cooling() = client.cooling()
 
     /** Counts the games asked for, so that a late "the game ended" never hits the next one. */

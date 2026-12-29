@@ -202,7 +202,7 @@ class AynSupervisorClient(
             PowerProfile.ECO -> AynSettings(0, VendorFan.QUIET.value, choice.refreshHz)
             PowerProfile.BALANCED -> AynSettings(0, VendorFan.SMART.value, choice.refreshHz)
             PowerProfile.PERFORMANCE -> AynSettings(1, VendorFan.SMART.value, choice.refreshHz)
-            PowerProfile.ULTRA -> AynSettings(2, VendorFan.SPORT.value, choice.refreshHz)
+            PowerProfile.ULTRA -> AynSettings(2, VendorFan.SMART.value, choice.refreshHz) // Sport starts at full speed on a cold chip
         }
 
         fun choiceFor(now: AynSettings): PowerChoice {

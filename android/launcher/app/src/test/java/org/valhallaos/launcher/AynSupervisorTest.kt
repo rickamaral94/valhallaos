@@ -48,7 +48,7 @@ class AynSupervisorTest {
     @Test fun `the console mode returns after two games`() {
         assertTrue(ask(game(PowerProfile.PERFORMANCE)).verified)
         val second = ask(game(PowerProfile.ULTRA, 60))
-        assertEquals(AynSettings(2, 5, 60), odin)
+        assertEquals(AynSettings(2, 4, 60), odin)
         assertEquals(PowerProfile.BALANCED, second.global.mode)
         ask(SupervisorRequest.EndGame)
         assertEquals(AynSettings(0, 4, 120), odin)
@@ -65,7 +65,7 @@ class AynSupervisorTest {
 
     @Test fun `a fan changed during the game does not leave the console in Ultra`() {
         ask(game(PowerProfile.ULTRA))
-        odin = odin.copy(fan = 4)
+        odin = odin.copy(fan = 5)
         assertEquals(PowerProfile.BALANCED, ask(SupervisorRequest.EndGame).global.mode)
         assertEquals(AynSettings(0, 4, 120), odin)
     }

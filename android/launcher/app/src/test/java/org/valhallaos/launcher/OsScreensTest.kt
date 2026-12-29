@@ -56,6 +56,8 @@ class OsScreensTest {
     @get:Rule(order = 2)
     val rule = createAndroidComposeRule<MainActivity>()
 
+    private var ultra = false
+
     private fun answer(line: String): String {
         asked += line
         if (line.startsWith("light")) {
@@ -66,7 +68,7 @@ class OsScreensTest {
         return """{"ok":true,"global":"balanced","global_hz":60,"session":"","requested":"balanced",
             "effective":"balanced","refresh_hz":60,"verified":true,"limited":false,"note":"","cpu_now_mhz":900,
             "gpu_now_mhz":220,"sensor_ok":true,"cpu_mhz":2726,"gpu_mhz":550,"fan_level":3,"fan_curve":"$curve",
-            "temp_c":52,"battery":80,"charging":false,"ultra":false}"""
+            "temp_c":52,"battery":80,"charging":false,"ultra":$ultra}"""
     }
 
     private fun press(vararg codes: Int) = codes.forEach { code ->
@@ -136,6 +138,29 @@ class OsScreensTest {
         goTo("Automática", KeyEvent.KEYCODE_DPAD_LEFT)
         press(KeyEvent.KEYCODE_BUTTON_A)
         settle("back to automatic") { curve.isEmpty() && asked.last { it.startsWith("fan") } == "fan curve=auto" }
+    }
+
+    /** What the person sees of the GPU's 692 MHz, with and without that table in the kernel. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun ultra() {
+        settle("the library") { focused().isNotEmpty() }
+        press(KeyEvent.KEYCODE_BUTTON_START)
+        repeat(4) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        settle("the power page") { shows("Não instalado") }
+        assertTrue(!shows("692 MHz"))
+        ultra = true
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        press(KeyEvent.KEYCODE_BUTTON_START)
+        repeat(4) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        settle("the overclock") { shows("GPU até 692 MHz") }
+        goTo("Ultra Performance", KeyEvent.KEYCODE_DPAD_DOWN)
+        frame("41-ultra-692")
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        settle("how to use it") { shows("aperte X sobre o jogo") }
+        assertTrue(asked.none { "ultra" in it })
     }
 
     @Test
