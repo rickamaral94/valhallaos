@@ -98,7 +98,11 @@ class Library(private val context: Context) {
             it.copy(isGame = isGame, cover = pictures[it.id] ?: it.cover ?: if (isGame) found[it.id] else null)
         }
     }
-    val games by derivedStateOf { everything.filter { it.isGame } }
+    private var storedIds by mutableStateOf(prefs.getStringSet("stored", null).orEmpty().toSet())
+
+    /** ROMs kept only as files, because the native version is the one played. Nothing is moved or deleted. */
+    val stored by derivedStateOf { everything.filter { it.isGame && isStored(it) } }
+    val games by derivedStateOf { everything.filter { it.isGame && !isStored(it) } }
     val apps by derivedStateOf { everything.filter { !it.isGame } }
 
     fun find(id: String): LibraryItem? = everything.firstOrNull { it.id == id }
@@ -269,6 +273,13 @@ class Library(private val context: Context) {
     fun toggleFavorite(item: LibraryItem) {
         favorites = if (item.id in favorites) favorites - item.id else favorites + item.id
         prefs.edit().putStringSet("favorites", favorites).apply()
+    }
+
+    fun isStored(item: LibraryItem) = item.uri != null && item.id in storedIds
+
+    fun setStored(item: LibraryItem, stored: Boolean) {
+        storedIds = if (stored) storedIds + item.id else storedIds - item.id
+        prefs.edit().putStringSet("stored", storedIds).apply()
     }
 
     fun setIsGame(item: LibraryItem, isGame: Boolean) {

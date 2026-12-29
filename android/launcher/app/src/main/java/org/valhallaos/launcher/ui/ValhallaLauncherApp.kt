@@ -195,7 +195,7 @@ fun ValhallaLauncherApp(
             Section.HOME -> homeTab = HomeTab.entries.beside(homeTab)
             Section.LIBRARY -> {
                 platform = null
-                libraryTab = LibraryTab.entries.beside(libraryTab)
+                libraryTab = libraryTabs(library, libraryTab).beside(libraryTab)
             }
             Section.SETTINGS -> settingsTab = settingsTabs(lights, isConsole(context)).beside(settingsTab)
             Section.APPS, Section.POWER -> Unit
@@ -573,6 +573,8 @@ fun ValhallaLauncherApp(
                             onFavorite = { library.toggleFavorite(detail) },
                             onCover = { pick(pickCover, arrayOf("image/*")) },
                             onIsGame = { library.setIsGame(detail, it) },
+                            stored = library.isStored(detail),
+                            onStored = { library.setStored(detail, it) },
                             onPower = { askPower(detail) },
                             onRefresh = { library.power(detail)?.let { ask(askRefresh(it, rates) { choice -> savePower(detail, choice) }) } },
                             onEmulator = { RomSystems.byId(detail.system)?.let(::askEmulator) },

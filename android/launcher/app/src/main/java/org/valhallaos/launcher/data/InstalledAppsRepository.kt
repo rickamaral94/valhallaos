@@ -66,6 +66,13 @@ class InstalledAppsRepository(private val context: Context) {
     }
 }
 
+/**
+ * Runs by itself: a port, a recompilation or an Android game. ROMs need an
+ * emulator, and an emulator moved to the games is still one.
+ */
+val LibraryItem.isNative: Boolean
+    get() = packageName != null && packageName !in InstalledAppsRepository.PLAYERS
+
 /** For measuring on the console: written only after `setprop log.tag.Valhalla DEBUG`. */
 internal inline fun debugNote(text: () -> String) {
     if (Log.isLoggable("Valhalla", Log.DEBUG)) Log.d("Valhalla", text())

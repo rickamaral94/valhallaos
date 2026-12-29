@@ -54,6 +54,8 @@ fun DetailScreen(
     onFavorite: () -> Unit,
     onCover: () -> Unit,
     onIsGame: (Boolean) -> Unit,
+    stored: Boolean,
+    onStored: (Boolean) -> Unit,
     onPower: () -> Unit,
     onRefresh: () -> Unit,
     onEmulator: () -> Unit,
@@ -112,6 +114,14 @@ fun DetailScreen(
             )
             if (saved != null) OptionRow("Taxa da tela", onRefresh, "${saved.refreshHz} Hz", glyph = Glyph.TV, opens = true)
             if (item.system != null) OptionRow("Emulador", onEmulator, emulator ?: "Falta instalar", glyph = Glyph.PAD, opens = true)
+            if (item.uri != null) {
+                OptionRow(
+                    if (stored) "Voltar para a biblioteca" else "Guardar só o arquivo", { onStored(!stored) },
+                    detail = if (stored) "Está guardado: o arquivo continua no lugar, sem aparecer entre os jogos."
+                    else "Para quem joga a versão nativa: sai da biblioteca e o arquivo continua no lugar.",
+                    glyph = Glyph.FOLDER,
+                )
+            }
             OptionRow("Trocar capa", onCover, glyph = Glyph.IMAGE, opens = true)
             if (item.packageName != null) {
                 OptionRow(if (item.isGame) "Mover para Aplicativos" else "Mover para Jogos", { onIsGame(!item.isGame) }, glyph = Glyph.APPS)

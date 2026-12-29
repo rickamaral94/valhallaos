@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -73,6 +74,7 @@ import androidx.compose.ui.zIndex
 import org.valhallaos.launcher.data.Library
 import org.valhallaos.launcher.data.RomFiles
 import org.valhallaos.launcher.data.RomSystems
+import org.valhallaos.launcher.data.isNative
 import org.valhallaos.launcher.model.LibraryItem
 import org.valhallaos.launcher.ui.theme.LocalAccent
 import org.valhallaos.launcher.ui.theme.ValhallaColors
@@ -87,20 +89,27 @@ class ItemActions(
 
 enum class HomeTab(val label: String) { FAVORITES("Favoritos"), PLATFORMS("Plataformas"), APPS("Aplicativos") }
 
-enum class LibraryTab(val label: String) { ALL("Todos"), FAVORITES("Favoritos"), PLATFORMS("Plataformas") }
+enum class LibraryTab(val label: String) {
+    ALL("Todos"), NATIVE("Nativos"), EMULATED("Emulados"), FAVORITES("Favoritos"), PLATFORMS("Plataformas"),
+    STORED("Guardados"),
+}
+
+/** The stored files get a tab only while there are any. */
+internal fun libraryTabs(library: Library, current: LibraryTab) =
+    LibraryTab.entries.filter { it != LibraryTab.STORED || it == current || library.stored.isNotEmpty() }
 
 val PAGE_MARGIN = 20.dp
 private const val GAME_COLUMNS = 7
 private const val APP_COLUMNS = 6
 private const val SHELF_MAX = 10
-private const val ANDROID = "Android"
+private const val NATIVE = "Nativos"
 
 /** The same game is on the shelf and in the strip: two cards, two names. */
 private fun shelfCard(item: LibraryItem) = "shelf:${item.id}"
 private fun stripCard(item: LibraryItem) = "strip:${item.id}"
 internal fun platformCard(name: String) = "platform:$name"
 
-internal fun groupOf(item: LibraryItem) = RomSystems.byId(item.system)?.label ?: ANDROID
+internal fun groupOf(item: LibraryItem) = RomSystems.byId(item.system)?.label ?: if (item.isNative) NATIVE else "Emuladores"
 
 private fun count(games: Int) = if (games == 1) "1 jogo" else "$games jogos"
 
@@ -312,19 +321,23 @@ fun LibraryScreen(
     onSetup: () -> Unit,
 ) {
     val games = library.games
-    if (games.isEmpty()) {
+    if (games.isEmpty() && library.stored.isEmpty()) {
         if (library.loaded) EmptyLibrary(pageFocus, onSetup)
         return
     }
-    val shown = remember(games, library.favorites, tab, platform) {
+    val shown = remember(games, library.stored, library.favorites, tab, platform) {
         when {
             platform != null -> games.filter { groupOf(it) == platform }
+            tab == LibraryTab.STORED -> library.stored
+            tab == LibraryTab.NATIVE -> games.filter { it.isNative }
+            tab == LibraryTab.EMULATED -> games.filter { !it.isNative }
             tab == LibraryTab.FAVORITES -> games.filter { it.id in library.favorites }
             else -> games
         }
     }
     var marked by remember(tab, platform) { mutableStateOf<LibraryItem?>(null) }
-    val listing = tab == LibraryTab.PLATFORMS && platform == null
+    val listing = tab == LibraryTab.PLATFORMS && platform == null && games.isNotEmpty()
+    val tabs = libraryTabs(library, tab)
     Column(Modifier.fillMaxSize()) {
         PageTitle(
             platform ?: "Biblioteca",
@@ -332,7 +345,7 @@ fun LibraryScreen(
             Modifier.padding(horizontal = PAGE_MARGIN),
         )
         TabStrip(
-            LibraryTab.entries.map { it.label }, tab.ordinal, { onTab(LibraryTab.entries[it]) },
+            tabs.map { it.label }, tabs.indexOf(tab), { onTab(tabs[it]) },
             Modifier.padding(start = PAGE_MARGIN, bottom = 3.dp),
         )
         if (listing) {
@@ -349,7 +362,15 @@ fun LibraryScreen(
             return@Column
         }
         if (shown.isEmpty()) {
-            Note("Nada aqui ainda. Aperte X em um jogo e escolha Favoritar.", Modifier.padding(horizontal = PAGE_MARGIN, vertical = 14.dp))
+            Note(
+                when (tab) {
+                    LibraryTab.NATIVE -> "Nada aqui ainda. Jogos que rodam direto no console, sem emulador, aparecem aqui."
+                    LibraryTab.EMULATED -> "Nada aqui ainda. Adicione sua pasta de jogos em Configurações, Biblioteca."
+                    LibraryTab.STORED -> "Nenhum jogo guardado."
+                    else -> "Nada aqui ainda. Aperte X em um jogo e escolha Favoritar."
+                },
+                Modifier.padding(horizontal = PAGE_MARGIN, vertical = 14.dp),
+            )
         }
         val target = shown.firstOrNull { it.id == returnTo }?.id ?: shown.firstOrNull()?.id
         val marking = ItemActions(actions.onPlay, actions.onOptions) { item, card, focused ->
@@ -429,9 +450,20 @@ private fun Tile(
                 onLongPress = { actions.onOptions(item, card) },
                 focusRequester = focus,
             ) { focused = it }
-            .semantics { contentDescription = if (favorite) "★ $says" else says },
+            .semantics {
+                contentDescription = if (favorite) "★ $says" else says
+                if (item.isNative) stateDescription = "Nativo"
+            },
     ) {
         Cover(item, art, Modifier.fillMaxSize().clip(RoundedCornerShape(CORNER)))
+        if (item.isNative) {
+            Text(
+                "NATIVO",
+                Modifier.align(Alignment.TopStart).padding(5.dp).background(Color(0xD9040D18), RoundedCornerShape(CORNER))
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                color = Color.White, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold,
+            )
+        }
         if (favorite) {
             GlyphIcon(
                 Glyph.STAR, 14.dp, LocalAccent.current,
