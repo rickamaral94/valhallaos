@@ -1,7 +1,7 @@
 package org.valhallaos.launcher.ui
 
 import android.view.KeyEvent
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -78,6 +78,7 @@ import org.valhallaos.launcher.data.isNative
 import org.valhallaos.launcher.model.LibraryItem
 import org.valhallaos.launcher.ui.theme.LocalAccent
 import org.valhallaos.launcher.ui.theme.ValhallaColors
+import kotlin.math.abs
 
 /** What a library page can do with an item. [card] says where focus returns. */
 class ItemActions(
@@ -219,6 +220,7 @@ private val BIG_H = 239.dp
 private val SMALL_W = 118.dp
 private val SMALL_H = 174.dp
 private val SMALL_TOP = 13.dp
+private val SHELF_GAP = 8.dp
 
 /** The selected card is the large one and always stands at the left; its name is beside it. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -234,19 +236,30 @@ private fun Shelf(
     actions: ItemActions,
 ) = BoxWithConstraints(Modifier.fillMaxWidth().height(BIG_H + 4.dp)) {
     val row = rememberLazyListState(selected)
-    LaunchedEffect(selected, shelf.getOrNull(selected)?.id) { row.animateScrollToItem(selected) }
+    // One movement for both the sizes and the scroll: a card that shrinks to the left of the selected
+    // one while the row scrolls by itself takes it past its place, and it jumps back at the end.
+    val place = remember { Animatable(selected.toFloat()) }
+    val density = LocalDensity.current
+    fun widthAt(near: Float) = lerp(SMALL_W, BIG_W, near)
+    LaunchedEffect(selected, shelf.getOrNull(selected)?.id) {
+        place.animateTo(selected.toFloat(), tween(220)) {
+            val first = value.toInt().coerceIn(0, shelf.lastIndex)
+            val gone = value - first
+            row.requestScrollToItem(first, with(density) { ((widthAt(1f - gone) + SHELF_GAP) * gone).roundToPx() })
+        }
+    }
     CompositionLocalProvider(LocalBringIntoViewSpec provides Still) {
         LazyRow(
             Modifier.fillMaxSize(), state = row,
             contentPadding = PaddingValues(start = PAGE_MARGIN, end = (maxWidth - PAGE_MARGIN - BIG_W).coerceAtLeast(PAGE_MARGIN), top = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(SHELF_GAP),
         ) {
             itemsIndexed(shelf, key = { _, item -> item.id }) { index, item ->
-                val size by animateFloatAsState(if (index == selected) 1f else 0f, tween(180), label = "size")
+                val size = (1f - abs(index - place.value)).coerceAtLeast(0f)
                 val card = shelfCard(item)
                 Tile(
                     item, card, pageFocus.takeIf { target == card }, actions, item.id in favorites,
-                    Modifier.padding(top = lerp(SMALL_TOP, 0.dp, size)).size(lerp(SMALL_W, BIG_W, size), lerp(SMALL_H, BIG_H, size)),
+                    Modifier.padding(top = lerp(SMALL_TOP, 0.dp, size)).size(widthAt(size), lerp(SMALL_H, BIG_H, size)),
                     says = if (item.id == openId) "${item.title}, jogo aberto: Voltar ao jogo" else item.title,
                 )
             }
