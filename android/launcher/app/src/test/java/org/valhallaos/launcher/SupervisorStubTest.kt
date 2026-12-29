@@ -32,11 +32,9 @@ class SupervisorStubTest {
 
     @Test
     fun ultraRequiresConfirmationBatteryAndValidSensor() {
-        assertNotNull(UltraGate.denialReason(false, 80, 55))
-        assertNotNull(UltraGate.denialReason(true, 39, 55))
-        assertNotNull(UltraGate.denialReason(true, 80, null))
-        assertNotNull(UltraGate.denialReason(true, 80, 71))
-        assertNull(UltraGate.denialReason(true, 40, 70)) // exactly at the gates
+        assertNotNull(UltraGate.denialReason(false, 80))
+        assertNotNull(UltraGate.denialReason(true, 19))
+        assertNull(UltraGate.denialReason(true, 20)) // exactly at the gate
     }
 
     @Test

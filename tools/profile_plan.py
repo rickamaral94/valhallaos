@@ -2,14 +2,15 @@
 """Dry-run dos modos de energia Valhalla OS. Não escreve no aparelho.
 
 Espelha supervisor/src/policy.cpp; supervisor/tests/test_parity.py compara os
-dois. Só o supervisor tem memória entre decisões (resfriamento e sessão).
+dois. Só o supervisor tem memória entre decisões (degraus de calor e sessão).
 """
 import argparse, json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ORDER = ["eco", "balanced", "performance", "ultra"]
-CEILINGS = ("cpu_prime_max_khz", "cpu_performance_max_khz", "gpu_max_mhz")
+CPU = ("cpu_prime_max_khz", "cpu_performance_max_khz", "cpu_efficiency_max_khz")
+CEILINGS = CPU + ("gpu_max_mhz",)
 
 
 def load_config(path=ROOT / "config" / "profiles.json"):
@@ -26,11 +27,10 @@ def load_profiles(path=ROOT / "config" / "profiles.json"):
         ceilings = [p[c] for c in CEILINGS]
         assert last is None or all(a >= b for a, b in zip(ceilings, last)), name
         last = ceilings
-        assert p["thermal_soft_c"] < p["thermal_hard_c"] <= p["thermal_abort_c"]
         assert p["default_refresh_hz"] in p["refresh_hz_options"]
         assert set(p["refresh_hz_options"]) <= set(silicon["refresh_hz_panel"]), name
         assert p["fan_curve"] == sorted(p["fan_curve"]) and p["fan_curve"][-1][1] == 100
-    top = [stock["cpu_prime_khz"], stock["cpu_performance_khz"]]
+    top = [stock["cpu_prime_khz"], stock["cpu_performance_khz"], stock["cpu_efficiency_khz"]]
     perf, ultra = profiles["performance"], profiles["ultra"]
     assert [perf[c] for c in CEILINGS] == top + [stock["gpu_mhz"]], "performance = topo do chip"
     assert [ultra[c] for c in CEILINGS] == top + [silicon["gpu_overclock"]["gpu_mhz"]], (
@@ -48,16 +48,40 @@ def fan_percent(profile, temp_c):
 
 
 def decide(profile, battery, temp_c, charging=False, sensor_ok=True, opt_in=False,
-           minutes=0, refresh_hz=None):
+           minutes=0, refresh_hz=None, cpu_plan=0, cpu_step=0, gpu_hot=False, gpu_top=0):
     profiles = load_profiles()
     if profile not in profiles:
         raise ValueError(f"modo desconhecido: {profile}")
+    config = load_config()
     req, running = profiles[profile], minutes > 0
+
+    def ceilings(effective):
+        cpu = [profiles[effective][c] for c in CPU]
+        of = {m: [profiles[m][c] for c in CPU] for m in ORDER}
+
+        def lower(*others):
+            return [min(v) for v in zip(cpu, *others)]
+        if effective == "ultra" and cpu_plan in (1, 2, 3):
+            cpu = lower([None, config["cpu_boost_max_khz"], of["balanced"], of["eco"]][cpu_plan])
+        if cpu_step == 1:
+            cpu = lower(of["balanced"] if cpu[1] > of["balanced"][1] else config["heat"]["half_step_khz"])
+        if cpu_step >= 2:
+            cpu = lower(of["eco"])
+        gpu = profiles[effective]["gpu_max_mhz"]
+        if gpu_hot:
+            gpu = min(gpu, profiles["balanced"]["gpu_max_mhz"])
+        return dict(zip(CEILINGS, cpu + [min(gpu, gpu_top or gpu)]))
 
     def result(effective, action, reason, fan=None):
         p = profiles[effective]
         hz = p["default_refresh_hz"]
         reasons = [reason] if reason else []
+        if cpu_step:
+            reasons.append(f"esfriando o processador (degrau {cpu_step})")
+        if gpu_hot:
+            reasons.append("esfriando a GPU")
+        if cpu_step or gpu_hot:
+            fan = 100
         if refresh_hz in p["refresh_hz_options"]:
             hz = refresh_hz
         elif refresh_hz is not None:
@@ -65,7 +89,7 @@ def decide(profile, battery, temp_c, charging=False, sensor_ok=True, opt_in=Fals
             action = "downgrade" if action == "allow" else action
         return {"requested": profile, "effective": effective, "label": p["label"],
                 "action": action, "reasons": reasons or ["dentro dos gates"],
-                **{c: p[c] for c in CEILINGS},
+                **ceilings(effective),
                 "fan_percent": fan_percent(p, temp_c) if fan is None else fan,
                 "refresh_hz": hz}
 
@@ -73,8 +97,6 @@ def decide(profile, battery, temp_c, charging=False, sensor_ok=True, opt_in=Fals
     safe = ORDER[min(ORDER.index(profile), ORDER.index("balanced"))]
     if not sensor_ok:
         return result(safe, "fallback", "sensor térmico inválido/ausente", 100)
-    if temp_c >= req["thermal_abort_c"]:
-        return result(safe, "thermal_abort", f"{temp_c}°C >= abort {req['thermal_abort_c']}°C", 100)
 
     if profile == "ultra":
         leave = "rollback" if running else "blocked"
@@ -84,20 +106,11 @@ def decide(profile, battery, temp_c, charging=False, sensor_ok=True, opt_in=Fals
             return result("performance", leave, "Ultra exige carregador conectado")
         if battery < req["min_battery_percent"]:
             return result("performance", leave, f"bateria {battery}% < {req['min_battery_percent']}%")
-        if not running and temp_c > req["max_start_temp_c"]:
-            return result("performance", "blocked", f"Ultra só inicia com <= {req['max_start_temp_c']}°C")
-        if temp_c >= req["thermal_soft_c"]:
-            return result("performance", "rollback",
-                          f"{temp_c}°C >= {req['thermal_soft_c']}°C; GPU volta ao original")
         return result("ultra", "allow", None)
 
     if battery < req["min_battery_percent"]:
         lower = ORDER[max(0, ORDER.index(profile) - 1)]
         return result(lower, "battery_downgrade", f"bateria {battery}% < {req['min_battery_percent']}%")
-    if temp_c >= req["thermal_hard_c"]:
-        return result(profile, "downgrade", f"{temp_c}°C >= limite duro {req['thermal_hard_c']}°C")
-    if temp_c >= req["thermal_soft_c"]:
-        return result(profile, "allow", f"{temp_c}°C >= limite suave {req['thermal_soft_c']}°C")
     return result(profile, "allow", None)
 
 
@@ -111,9 +124,14 @@ def main():
     ap.add_argument("--sensor-broken", action="store_true")
     ap.add_argument("--minutes", type=float, default=0)
     ap.add_argument("--refresh-hz", type=int)
+    ap.add_argument("--cpu-plan", type=int, choices=range(5), default=0)
+    ap.add_argument("--cpu-step", type=int, choices=range(3), default=0)
+    ap.add_argument("--gpu-hot", action="store_true")
+    ap.add_argument("--gpu-top", type=int, default=0)
     a = ap.parse_args()
     print(json.dumps(decide(a.profile, a.battery, a.temp_c, a.charging, not a.sensor_broken,
-                            a.opt_in, a.minutes, a.refresh_hz), ensure_ascii=False, indent=2))
+                            a.opt_in, a.minutes, a.refresh_hz,
+                            a.cpu_plan, a.cpu_step, a.gpu_hot, a.gpu_top), ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

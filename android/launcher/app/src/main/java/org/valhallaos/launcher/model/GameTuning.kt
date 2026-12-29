@@ -6,9 +6,9 @@ import org.json.JSONObject
 enum class HudMode(val label: String) { OFF("desligado"), SIMPLE("simples"), FULL("completo") }
 
 /**
- * What one game asks of the processor. Obeyed by stock/scripts/teto.sh, only in
- * Ultra and with the game in front; the graphics keep Ultra's speed. The order
- * is the [code] the Ponte writes. Measured on the Odin, 28/12/2026.
+ * What one game asks of the processor. Obeyed by valhallad, or by stock/scripts/teto.sh
+ * on AYN's firmware, only in Ultra and with the game in front; the graphics keep
+ * Ultra's speed. The order is the [code] both of them know. Measured on the Odin, 28/12/2026.
  */
 enum class CpuPlan(val label: String, val detail: String) {
     NORMAL("Normal", "O Ultra decide sozinho."),
@@ -46,11 +46,12 @@ data class GameTuning(
     val move: Spot? = null,
     /** Right stick as a finger that drags the camera. */
     val look: Spot? = null,
-    val cpu: CpuPlan = CpuPlan.NORMAL,
+    /** Null: what HeavyGames knows about this game. */
+    val cpu: CpuPlan? = null,
 ) {
     val touches: Int get() = touch.size + listOfNotNull(move, look).size
     val usesInput: Boolean get() = turbo.isNotEmpty() || touches > 0
-    val isDefault: Boolean get() = hud == HudMode.OFF && !usesInput && cpu == CpuPlan.NORMAL
+    val isDefault: Boolean get() = hud == HudMode.OFF && !usesInput && cpu == null
 
     /** The request for `valhalla-input`; null when there is nothing to ask. */
     fun plan(rotation: Int): String? {
@@ -71,7 +72,7 @@ data class GameTuning(
         .put("touch", JSONObject().also { o -> touch.forEach { (b, s) -> o.put(b, s.text()) } })
         .putOpt("move", move?.text())
         .putOpt("look", look?.text())
-        .put("cpu", cpu.name)
+        .putOpt("plan", cpu?.name)
         .toString()
 
     companion object {
@@ -92,12 +93,15 @@ data class GameTuning(
                 touch = BUTTONS.mapNotNull { b -> spot(touch?.optString(b))?.let { b to it } }.toMap(),
                 move = spot(o.optString("move")),
                 look = spot(o.optString("look")),
-                cpu = CpuPlan.entries.firstOrNull { it.name == o.optString("cpu") }
-                    ?: if (o.optBoolean("boost")) CpuPlan.BOOST else CpuPlan.NORMAL, // saved before 0.22.0
+                // Before 0.33.0 it was "cpu", with NORMAL for "nothing chosen"; before 0.22.0, "boost".
+                cpu = plan(o.optString("plan")) ?: plan(o.optString("cpu")).takeIf { it != CpuPlan.NORMAL }
+                    ?: CpuPlan.BOOST.takeIf { o.optBoolean("boost") },
             )
         } catch (e: JSONException) {
             GameTuning()
         }
+
+        private fun plan(name: String) = CpuPlan.entries.firstOrNull { it.name == name }
 
         private fun Spot.text() = "$x:$y"
 

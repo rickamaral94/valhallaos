@@ -28,7 +28,7 @@ class StubSupervisorClient(
                 if (request.id.isBlank()) return denied("jogo inválido")
                 if (hz !in mode.refreshHzOptions) return denied("$hz Hz não existe neste modo")
                 val refused = if (mode == PowerProfile.ULTRA) {
-                    UltraGate.denialReason(request.ultraConfirmed, state.batteryPercent, state.temperatureC)
+                    UltraGate.denialReason(request.ultraConfirmed, state.batteryPercent)
                 } else {
                     null
                 }

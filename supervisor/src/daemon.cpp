@@ -38,7 +38,7 @@ std::optional<std::map<std::string, std::string>> parse_args(std::istringstream&
     const auto eq = w.find('=');
     if (eq == std::string::npos) return std::nullopt;
     const std::string key = w.substr(0, eq);
-    if (key != "id" && key != "mode" && key != "hz" && key != "confirm" && key != "curve" && key != "panel" && key != "set") return std::nullopt;
+    if (key != "id" && key != "mode" && key != "hz" && key != "confirm" && key != "curve" && key != "panel" && key != "set" && key != "cpu") return std::nullopt;
     if (!out.emplace(key, w.substr(eq + 1)).second) return std::nullopt;
   }
   return out;
@@ -52,6 +52,7 @@ bool offers(ProfileId mode, int hz) {
 bool same_ceilings(const PolicyDecision& a, const PolicyDecision& b) {
   return a.effective == b.effective && a.action == b.action &&
          a.cpu_prime_khz == b.cpu_prime_khz && a.cpu_performance_khz == b.cpu_performance_khz &&
+         a.cpu_efficiency_khz == b.cpu_efficiency_khz &&
          a.gpu_mhz == b.gpu_mhz && a.refresh_hz == b.refresh_hz;
 }
 
@@ -110,7 +111,6 @@ std::string to_string(const Lights& lights) {
 std::string Settings::serialize() const {
   return "mode=" + to_string(mode) + " hz=" + std::to_string(refresh_hz) +
          " locked=" + (policy.ultra_locked ? "1" : "0") +
-         " hold=" + (policy.abort_hold ? "1" : "0") +
          (fan.empty() ? "" : " fan=" + to_string(fan)) +
          (lights ? " light=" + to_string(*lights) : "") + "\n";
 }
@@ -126,7 +126,6 @@ Settings Settings::parse(const std::string& text) {
     if (w.rfind("fan=", 0) == 0) s.fan = parse_fan_curve(w.substr(4)).value_or(FanCurve{});
     if (w.rfind("light=", 0) == 0) s.lights = parse_lights(w.substr(6));
     if (w == "locked=1") s.policy.ultra_locked = true;
-    if (w == "hold=1") s.policy.abort_hold = true;
   }
   if (mode && *mode != ProfileId::Ultra && hz && offers(*mode, *hz)) {
     s.mode = *mode;
@@ -136,7 +135,7 @@ Settings Settings::parse(const std::string& text) {
 }
 
 Daemon::Daemon(PortalBackend& backend, AuditLog& audit, Settings settings)
-    : backend_(backend), supervisor_(backend, audit, settings.policy), settings_(settings) {
+    : backend_(backend), audit_(audit), supervisor_(backend, audit, settings.policy), settings_(settings) {
   backend_.set_fan_curve(settings_.fan);
 }
 
@@ -164,6 +163,11 @@ std::string Daemon::lights() {
 
 void Daemon::sense(double now) {
   sensors_ = backend_.sense();
+  // Questions from the launcher must not count as extra seconds.
+  if (heat_at_ < 0 || now - heat_at_ >= 0.9) {
+    heat_.update(sensors_.cpu_c, sensors_.gpu_c);
+    heat_at_ = now;
+  }
   if (!sensors_.thermal_ok) return;
   if (sensed_at_ < 0) {
     temp_c_ = sensors_.hottest_c;
@@ -180,19 +184,29 @@ PolicyInput Daemon::input(double now) const {
   in.refresh_hz = session_ ? session_->refresh_hz : settings_.refresh_hz;
   in.opt_in = session_ && session_->confirmed;
   in.minutes_running = session_ ? std::max(0.0, (now - session_->started) / 60) : 0;
-  in.sensor_ok = sensors_.thermal_ok && sensors_.battery_ok;
-  if (in.requested == ProfileId::Ultra) {
-    const auto valid = [](double c) { return c > 0 && c <= 150; };
-    in.sensor_ok = in.sensor_ok && valid(sensors_.fan_cpu_c) && valid(sensors_.fan_gpu_c);
-  }
+  in.sensor_ok = !heat_.blind() && sensors_.battery_ok;
   in.temp_c = temp_c_;
-  // A cool moving average must not admit Ultra immediately after a hot game.
-  if (in.requested == ProfileId::Ultra && in.minutes_running == 0 && sensors_.thermal_ok)
-    in.temp_c = std::max(in.temp_c, sensors_.hottest_c);
+  in.cpu_plan = session_ ? session_->cpu : CpuPlan::Normal;
+  in.cpu_step = heat_.cpu_step();
+  in.gpu_hot = heat_.gpu_hot();
+  in.gpu_top_mhz = backend_.gpu_top();
   in.battery_percent = sensors_.battery_percent;
   in.battery_temp_c = sensors_.battery_temp_c;
   in.charging = sensors_.charging;
   return in;
+}
+
+bool Daemon::keep_floors(const Floors& wanted, std::int64_t epoch) {
+  const bool ok = backend_.set_floors(wanted);
+  if (wanted == floors_) return ok;
+  auto text = [](const Floors& f) {
+    return "gpu=" + std::to_string(f.gpu_mhz) + " cpu=" + std::to_string(f.cpu_performance_khz) +
+           " ram=" + std::to_string(f.ram_khz) + " boost=" + (f.boost ? "1" : "0");
+  };
+  audit_.append(epoch, kSupervisorPackage, kRootUid, "performance_floor_set", session_ ? session_->id : "",
+                text(floors_), text(wanted), ok ? "ok" : "error", "pisos do modo e do jogo");
+  floors_ = wanted;
+  return ok;
 }
 
 bool Daemon::apply(double now, std::int64_t epoch, int uid, bool from_launcher) {
@@ -209,6 +223,16 @@ bool Daemon::apply(double now, std::int64_t epoch, int uid, bool from_launcher) 
   req.simulation = false;
   req.timestamp_epoch = epoch;
 
+  // Never a floor above a ceiling on the way: the floors go down first, up last.
+  const bool playing = session_ && backend_.screen_on();
+  const Floors next = floors_for(PolicyEngine::decide(req.policy, supervisor_.state()), req.policy, playing);
+  Floors less = next;
+  less.gpu_mhz = std::min(less.gpu_mhz, floors_.gpu_mhz);
+  less.cpu_performance_khz = std::min(less.cpu_performance_khz, floors_.cpu_performance_khz);
+  less.ram_khz = std::min(less.ram_khz, floors_.ram_khz);
+  less.boost = less.boost && floors_.boost;
+  keep_floors(less, epoch);
+
   const SupervisorResult result = supervisor_.apply(req);
   requested_ = result.decision.requested;
   verified_ = result.applied;
@@ -216,6 +240,7 @@ bool Daemon::apply(double now, std::int64_t epoch, int uid, bool from_launcher) 
   if (result.applied) {
     plan_ = result.decision;
     note_ = explain(result.decision);
+    if (!keep_floors(next, epoch)) note_ = "o kernel recusou um dos pisos de velocidade";
   } else {
     plan_.reset();
     note_ = result.summary;
@@ -248,8 +273,7 @@ void Daemon::tick(double now, std::int64_t epoch) {
   const PolicyInput in = input(now);
   const PolicyDecision next = PolicyEngine::decide(in, supervisor_.state());
   const PolicyState state = PolicyEngine::next_state(supervisor_.state(), in, next);
-  const bool state_moved = state.abort_hold != supervisor_.state().abort_hold ||
-                           state.ultra_locked != supervisor_.state().ultra_locked;
+  const bool state_moved = state.ultra_locked != supervisor_.state().ultra_locked;
   // The fan speeds up at once and slows down only after a while.
   if (next.fan_percent >= plan_->fan_percent) cooler_since_ = -1;
   else if (cooler_since_ < 0) cooler_since_ = now;
@@ -264,6 +288,7 @@ void Daemon::tick(double now, std::int64_t epoch) {
     const bool cooled = backend_.cool(&sensors_);
     verified_ = backend_.reassert() && cooled;
     note_ = explain(next);
+    if (!keep_floors(floors_for(next, in, session_ && backend_.screen_on()), epoch)) note_ = "o kernel recusou um dos pisos de velocidade";
   }
 }
 
@@ -354,17 +379,13 @@ std::string Daemon::handle(const std::string& line, int uid, std::optional<int> 
 
   if (!valid_id(arg("id"))) return error("jogo inválido");
   const ProfileId asked = *mode;
-  std::string why;
-  session_ = Session{arg("id"), asked, *hz, arg("confirm") == "1", now};
-  if (asked == ProfileId::Ultra && !backend_.gpu_supports(PolicyEngine::profile(asked).gpu_max_mhz)) {
-    why = "este kernel não tem a GPU a 719 MHz";
-    session_->mode = ProfileId::Performance;
-  }
+  const auto cpu = args->count("cpu") ? parse_cpu_plan(arg("cpu")) : std::optional<CpuPlan>(CpuPlan::Normal);
+  if (!cpu) return error("plano de processador inválido");
+  session_ = Session{arg("id"), asked, *hz, arg("confirm") == "1", now, *cpu};
   apply(now, epoch, uid, true);
   // Refused at the door: it must not slip in later, in the middle of the game.
   if (asked == ProfileId::Ultra && (!plan_ || plan_->effective != asked))
     session_->mode = ProfileId::Performance;
-  if (!why.empty()) note_ = why;
   requested_ = asked;
   return status();
 }
@@ -372,6 +393,11 @@ std::string Daemon::handle(const std::string& line, int uid, std::optional<int> 
 std::string Daemon::explain(const PolicyDecision& d) const {
   if (d.action == PolicyAction::Fallback && sensors_.thermal_ok && !sensors_.battery_ok) return "bateria ilegível; modo seguro";
   return d.reasons == std::vector<std::string>{"dentro dos gates"} ? "" : join(d.reasons);
+}
+
+std::string Daemon::cooling() const {
+  const bool cpu = heat_.cpu_step() > 0, gpu = heat_.gpu_hot();
+  return cpu && gpu ? "processador e GPU" : cpu ? "processador" : gpu ? "GPU" : "";
 }
 
 std::string Daemon::error(const std::string& why) const {
@@ -393,7 +419,8 @@ std::string Daemon::status() const {
     << ",\"effective\":" << text(to_string(effective))
     << ",\"refresh_hz\":" << (plan_ ? plan_->refresh_hz : 60)
     << ",\"verified\":" << flag(plan_ && verified_ && clocks.within_limits)
-    << ",\"limited\":" << flag(clocks.limited)
+    << ",\"limited\":" << flag(clocks.limited || heat_.acting())
+    << ",\"cooling\":" << text(cooling())
     << ",\"note\":" << text(note_)
     << ",\"cpu_now_mhz\":" << clocks.prime_now_mhz
     << ",\"gpu_now_mhz\":" << clocks.gpu_now_mhz
@@ -421,6 +448,7 @@ std::string Daemon::meters() const {
     << ",\"cpu_c\":" << std::lround(m.cpu_c)
     << ",\"gpu_c\":" << std::lround(m.gpu_c)
     << ",\"fan_level\":" << backend_.fan_level()
+    << ",\"cooling\":\"" << cooling() << "\""
     << ",\"tv\":" << (backend_.tv_connected() ? "true" : "false")
     << ",\"panel\":" << (panel_off_ ? "false" : "true")
     << "}";

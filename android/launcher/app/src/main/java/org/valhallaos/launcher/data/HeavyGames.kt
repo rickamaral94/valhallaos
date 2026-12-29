@@ -1,5 +1,6 @@
 package org.valhallaos.launcher.data
 
+import org.valhallaos.launcher.model.CpuPlan
 import org.valhallaos.launcher.model.LibraryItem
 import org.valhallaos.launcher.model.PowerChoice
 import org.valhallaos.launcher.model.PowerProfile
@@ -18,6 +19,25 @@ object HeavyGames {
 
     fun isHeavy(item: LibraryItem): Boolean = item.system in SYSTEMS || isPort(item.packageName)
 
+    /** What each one needs, measured on the Odin 2 Portal on 28 and 29/12/2026: the least that keeps its speed. */
+    private class Ready(val cpu: CpuPlan, val mode: PowerProfile, vararg names: String) {
+        val names = names.map { Regex(it, RegexOption.IGNORE_CASE) }
+    }
+
+    private val READY = listOf(
+        Ready(CpuPlan.STEADY, PowerProfile.ULTRA, "link.?s awakening"),
+        Ready(CpuPlan.SAVER, PowerProfile.ULTRA, "breath of the wild", "tears of the kingdom", "^com\\.(botw|totk)recomp", "^dev\\.nxnative\\.android\\.peanuts$"),
+        Ready(CpuPlan.BOOST, PowerProfile.ULTRA, "red dead redemption(?! *(2|ii))"),
+        Ready(CpuPlan.NORMAL, PowerProfile.BALANCED, "mario (bros\\.? )?wonder"),
+    )
+
+    private fun ready(item: LibraryItem): Ready? = if (!isHeavy(item)) null else READY.firstOrNull { ready ->
+        ready.names.any { it.containsMatchIn(item.packageName ?: item.title) }
+    }
+
+    /** The processor's plan for [item] when the person chose none. */
+    fun cpuFor(item: LibraryItem): CpuPlan = ready(item)?.cpu ?: CpuPlan.NORMAL
+
     /**
      * The mode [item] opens in when none was chosen; null follows the console.
      * Always 120 Hz: at 60 a finished frame waits 53-60 ms for the screen instead
@@ -25,5 +45,5 @@ object HeavyGames {
      * while a game runs at a steady 60.
      */
     fun modeFor(item: LibraryItem): PowerChoice? =
-        if (!isHeavy(item)) null else PowerChoice(PowerProfile.ULTRA, PowerProfile.ULTRA.defaultRefreshHz)
+        if (!isHeavy(item)) null else PowerChoice(ready(item)?.mode ?: PowerProfile.ULTRA, PowerProfile.ULTRA.defaultRefreshHz)
 }

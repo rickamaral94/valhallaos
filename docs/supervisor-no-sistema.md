@@ -15,6 +15,7 @@ confirma.** Na ROM ele nunca simula; se o serviço falhar, a pessoa vê o erro.
 | Ajuste | Onde acontece | Quem confere |
 |---|---|---|
 | CPU | `cpufreq/policy*/scaling_max_freq` | `valhallad`, relendo o nó |
+| Pisos no jogo | `min_clock_mhz`, `bus_dcvs`, `scaling_min_freq`, `sched_boost` | `valhallad`; solta ao sair do jogo |
 | GPU | `kgsl-3d0/max_clock_mhz` | `valhallad`, relendo o nó |
 | Ventoinha | cooling device `pwm-fan`, 9 níveis | `valhallad`; nunca abaixo da curva original |
 | Taxa da tela | `peak_refresh_rate` / `min_refresh_rate` do Android | launcher, relendo a configuração |
@@ -28,8 +29,9 @@ ainda pode baixá-la por calor ou economia de bateria.
   hora e continua depois de reiniciar.
 - **Jogo** (X sobre o jogo): fica salvo e entra sempre que ele é aberto pelo
   launcher. Ao voltar para o launcher, retorna o modo do console.
-- **Ultra** só existe por jogo, com confirmação. Bateria e temperatura são
-  conferidas a cada abertura. Recusado, o jogo abre em Performance com aviso.
+- **Ultra** só existe por jogo. Jogo pesado já abre nele, com o plano de
+  processador medido, se a pessoa não escolheu outro. A bateria é conferida a
+  cada abertura. Recusado, o jogo abre em Performance com aviso.
 - Se o serviço não responder, o jogo abre mesmo assim e o launcher avisa.
 
 ## O serviço continua cuidando
@@ -135,11 +137,10 @@ e a leitura sob SELinux ainda dependem de teste no aparelho.
 
 O serviço guarda os caminhos dos controles após a descoberta. Em ciclo estável,
 a ventoinha usa a leitura instantânea de CPU e GPU do próprio ciclo. A leitura
-USB e a conferência dos limites continuam ativas. Para entrar no Ultra vale a
-maior entre a temperatura atual e a média usada pela política. Se faltar uma
+USB e a conferência dos limites continuam ativas. Se faltar uma
 leitura válida em qualquer dos dois grupos usados pela ventoinha (CPU ou GPU),
 o Ultra fica bloqueado. Uma falha na aplicação inicial também impede tentar
-719 MHz automaticamente no meio do jogo.
+o Ultra de novo no meio do jogo.
 
 Ao ficar oculto, o launcher descarta panoramas e reduz o limite estimado de
 capas de 24 para 4 MiB. Antes, os dois caches juntos permitiam 30 MiB. Sob

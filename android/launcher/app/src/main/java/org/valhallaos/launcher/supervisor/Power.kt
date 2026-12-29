@@ -10,6 +10,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.valhallaos.launcher.data.timed
+import org.valhallaos.launcher.model.CpuPlan
 import org.valhallaos.launcher.model.PowerChoice
 
 /** The console's energy state for the UI. Call from the main thread. */
@@ -56,9 +57,9 @@ class Power(private val client: SupervisorClient) {
      * Before a game opens. Returns a warning only when it will not run as the
      * person chose. A silent daemon never keeps a game from opening.
      */
-    suspend fun startGame(id: String, choice: PowerChoice): String? {
+    suspend fun startGame(id: String, choice: PowerChoice, cpu: CpuPlan = CpuPlan.NORMAL): String? {
         if (isSimulated) return null
-        val now = send(SupervisorRequest.StartGame(id, choice, ultraConfirmed = true))
+        val now = send(SupervisorRequest.StartGame(id, choice, ultraConfirmed = true, cpu))
             ?: return "Modo do jogo não aplicado: $problem"
         return when {
             now.active.mode != choice.mode -> "Abrindo em ${now.active.mode.label}: ${now.note}"
@@ -73,12 +74,12 @@ class Power(private val client: SupervisorClient) {
      * game does not start in the middle of the change. [room]: also waited for.
      * Returns a warning, as [startGame] does, with the game already open.
      */
-    suspend fun openWith(id: String, choice: PowerChoice, room: Job?, open: () -> Boolean): String? = coroutineScope {
+    suspend fun openWith(id: String, choice: PowerChoice, room: Job?, cpu: CpuPlan = CpuPlan.NORMAL, open: () -> Boolean): String? = coroutineScope {
         launches++
         val sameScreen = state?.active?.refreshHz == choice.refreshHz
         // Undispatched: it holds the lock before the game opens, so a quick
         // return to the launcher still ends the game after this.
-        val mode = async(start = CoroutineStart.UNDISPATCHED) { timed("modo de energia") { startGame(id, choice) } }
+        val mode = async(start = CoroutineStart.UNDISPATCHED) { timed("modo de energia") { startGame(id, choice, cpu) } }
         if (!sameScreen) mode.await()
         room?.join()
         if (open()) return@coroutineScope mode.await()

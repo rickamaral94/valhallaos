@@ -31,8 +31,8 @@ def main(binary: str) -> None:
         data.mkdir()
         for n, khz in ((0, 2016000), (3, 2803200), (7, 3187200)):
             put(root, f"sys/devices/system/cpu/cpufreq/policy{n}/scaling_max_freq", khz)
-        put(root, "sys/class/kgsl/kgsl-3d0/freq_table_mhz", "719 680 550 401")
-        put(root, "sys/class/kgsl/kgsl-3d0/max_clock_mhz", 719)
+        put(root, "sys/class/kgsl/kgsl-3d0/freq_table_mhz", "692 680 550 401")
+        put(root, "sys/class/kgsl/kgsl-3d0/max_clock_mhz", 692)
         for n, kind in enumerate(("cpu-1-9", "gpuss-0", "usb-therm")):
             put(root, f"sys/class/thermal/thermal_zone{n}/type", kind)
             put(root, f"sys/class/thermal/thermal_zone{n}/temp", 40000)

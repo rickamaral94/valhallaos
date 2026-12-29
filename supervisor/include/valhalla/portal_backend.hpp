@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "valhalla/backend.hpp"
+#include "valhalla/policy.hpp"
 
 namespace valhalla {
 
@@ -13,6 +14,8 @@ struct Sensors {
   // Instantaneous readings from the same sample, not the smoothed policy input.
   double fan_cpu_c = -1;
   double fan_gpu_c = -1;
+  // Hottest of every processor and GPU sensor, the ones HeatGuard follows.
+  double cpu_c = -1, gpu_c = -1;
   bool thermal_ok = false;
   bool battery_ok = false;
   double hottest_c = 0;  // hottest CPU/GPU sensor right now
@@ -64,6 +67,12 @@ class PortalBackend : public ISysfsBackend {
   bool is_dry_run() const override { return false; }
 
   bool gpu_supports(int mhz) const;
+  int gpu_top() const;  // MHz; 0: unknown
+  // Only the constants of Floors ever reach the kernel. Writes what is not there
+  // already, so it can be asked every second: Android undoes some of them. Another
+  // kernel may lack a node, and that keeps no game from running. False: refused.
+  bool set_floors(const Floors& wanted);
+  bool screen_on() const;  // the built-in one, or a TV
   Sensors sense();
   // Enforce upper bounds independently. Never undo a lower kernel limit.
   bool reassert();
@@ -109,12 +118,12 @@ class PortalBackend : public ISysfsBackend {
 
   std::string root_;
   std::string problem_ = "ainda procurando o hardware";
-  std::vector<std::string> cpu_perf_;
+  std::vector<std::string> cpu_perf_, cpu_little_;
   std::string cpu_prime_, gpu_, fan_;
   std::vector<std::string> prime_paths_, gpu_paths_;
   std::string capacity_path_, battery_temp_path_, status_path_;
   enum class Role { Other, CpuFan, GpuFan };
-  struct Zone { std::string path; Role role; };
+  struct Zone { std::string path; Role role; bool gpu; };
   std::vector<Zone> temps_;
   std::vector<std::string> fan_cpu_, fan_gpu_, fan_usb_;  // the stock curve's sensors
   std::map<Node, std::string> asked_;

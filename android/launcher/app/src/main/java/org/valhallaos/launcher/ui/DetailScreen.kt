@@ -58,6 +58,7 @@ fun DetailScreen(
     onRefresh: () -> Unit,
     onEmulator: () -> Unit,
     tuning: GameTuning,
+    readyCpu: CpuPlan,
     onTuning: (GameTuning) -> Unit,
     onEditTouches: () -> Unit,
 ) {
@@ -117,14 +118,14 @@ fun DetailScreen(
                 OptionRow("Desinstalar", onAppInfo, glyph = Glyph.SLIDERS, opens = true)
             }
         }
-        if (item.isGame) GameTools(tuning, power.hasCeilings, power.isSimulated || power.isVendor, onTuning, onEditTouches)
+        if (item.isGame) GameTools(tuning, readyCpu, power.hasCeilings, power.isSimulated || power.isVendor, onTuning, onEditTouches)
     }
 }
 
 /** What stays on top of the game, and what the controller does in it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GameTools(tuning: GameTuning, canTuneCpu: Boolean, limited: Boolean, onTuning: (GameTuning) -> Unit, onEditTouches: () -> Unit) {
+private fun GameTools(tuning: GameTuning, readyCpu: CpuPlan, canTuneCpu: Boolean, limited: Boolean, onTuning: (GameTuning) -> Unit, onEditTouches: () -> Unit) {
     Text("Durante o jogo", Modifier.padding(top = 16.dp, bottom = 4.dp), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White)
     if (limited) Note("No firmware da AYN os números na tela funcionam; turbo e toques mapeados ainda não.", Modifier.padding(bottom = 6.dp))
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -132,8 +133,10 @@ private fun GameTools(tuning: GameTuning, canTuneCpu: Boolean, limited: Boolean,
             onTuning(tuning.copy(hud = HudMode.entries[(tuning.hud.ordinal + 1) % HudMode.entries.size]))
         }, tuning.hud.label.replaceFirstChar { it.uppercase() }, glyph = Glyph.GAUGE)
         if (canTuneCpu) OptionRow(
-            "Processador", { onTuning(tuning.copy(cpu = CpuPlan.entries[(tuning.cpu.ordinal + 1) % CpuPlan.entries.size])) }, tuning.cpu.label,
-            detail = "${tuning.cpu.detail} Só no Ultra, na próxima abertura.",
+            // After the last one, back to automatic.
+            "Processador", { onTuning(tuning.copy(cpu = CpuPlan.entries.getOrNull((tuning.cpu?.ordinal ?: -1) + 1))) },
+            tuning.cpu?.label ?: "Automático (${readyCpu.label})",
+            detail = "${(tuning.cpu ?: readyCpu).detail} Só no Ultra, na próxima abertura.",
             glyph = Glyph.BOLT,
         )
         OptionRow("Mapear toques", onEditTouches, if (tuning.touches == 0) "" else "${tuning.touches} posicionados", glyph = Glyph.PAD, opens = true)

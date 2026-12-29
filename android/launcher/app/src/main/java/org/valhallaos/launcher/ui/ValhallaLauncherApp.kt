@@ -69,7 +69,6 @@ import org.valhallaos.launcher.model.PowerProfile
 import org.valhallaos.launcher.supervisor.LightMode
 import org.valhallaos.launcher.supervisor.Power
 import org.valhallaos.launcher.supervisor.StickLights
-import org.valhallaos.launcher.supervisor.UltraGate
 import org.valhallaos.launcher.ui.theme.LocalAccent
 import org.valhallaos.launcher.ui.theme.ValhallaColors
 
@@ -203,6 +202,8 @@ fun ValhallaLauncherApp(
         detailId = item.id
     }
 
+    fun cpuFor(item: LibraryItem) = tools.tuning(item.id).cpu ?: HeavyGames.cpuFor(item)
+
     fun open(item: LibraryItem, restart: Boolean, editTouches: Boolean, mode: PowerProfile? = power.state?.active?.mode): Boolean {
         power.launches++
         val emulator = library.preferredEmulator(item.system)
@@ -210,7 +211,7 @@ fun ValhallaLauncherApp(
         val app = still?.packageName ?: launcher.packageFor(item, emulator)
         // Before the game covers the launcher: Android only lets a visible app start it.
         if (item.isGame) GameSessionService.start(
-            context, item.id, item.title, tools.tuning(item.id), editTouches, heavy = power.isVendor && HeavyGames.isHeavy(item),
+            context, item.id, item.title, tools.tuning(item.id), editTouches, heavy = HeavyGames.isHeavy(item), cpu = cpuFor(item),
         )
         val tv = if (item.isGame && tools.directToTv) tvOf(context)?.displayId else null
         val problem = when {
@@ -235,9 +236,8 @@ fun ValhallaLauncherApp(
         return problem == null
     }
 
-    /** For a heavy game without a mode of its own. Only on AYN's firmware: the ROM asks before Ultra. */
-    fun automatic(item: LibraryItem): PowerChoice? =
-        if (power.isVendor) HeavyGames.modeFor(item) else null
+    /** For a heavy game without a mode of its own. */
+    fun automatic(item: LibraryItem): PowerChoice? = if (power.isSimulated) null else HeavyGames.modeFor(item)
 
     /** The open game that opening [item] would close, if any. */
     fun closedBy(item: LibraryItem): LibraryItem? = library.openGame
@@ -276,7 +276,7 @@ fun ValhallaLauncherApp(
                 } else {
                     null
                 }
-                val warning = power.openWith(item.id, choice, room) {
+                val warning = power.openWith(item.id, choice, room, cpuFor(item)) {
                     // From here on another game may be asked for; its mode waits for this one's.
                     opening = false
                     open(item, restart, editTouches, choice.mode)
@@ -499,19 +499,7 @@ fun ValhallaLauncherApp(
         val auto = automatic(item)
         val base = saved ?: auto ?: advised?.let { PowerChoice(it.profile, it.profile.refreshOrDefault(it.refreshHz)) }
             ?: power.state?.global ?: PowerChoice(PowerProfile.BALANCED, PowerProfile.BALANCED.defaultRefreshHz)
-        fun choose(mode: PowerProfile) {
-            val choice = base.to(mode, rates)
-            if (mode != PowerProfile.ULTRA || power.isVendor || saved?.mode == PowerProfile.ULTRA) return savePower(item, choice)
-            ask(
-                Question(
-                    "Usar Ultra em ${item.title}?",
-                    "A GPU passa do limite de fábrica: gasta mais bateria e esquenta mais. Exige bateria a partir de " +
-                        "${UltraGate.MIN_BATTERY_PERCENT}% e no máximo ${UltraGate.MAX_START_TEMP_C} °C ao abrir. Se não der, o jogo fica em Performance." +
-                        if (power.state?.ultraAvailable == false) " Este kernel não tem esse passo da GPU." else "",
-                    listOf(Choice("Cancelar") {}, Choice("Usar Ultra neste jogo") { savePower(item, choice) }),
-                ),
-            )
-        }
+        fun choose(mode: PowerProfile) = savePower(item, base.to(mode, rates))
         ask(
             Question(
                 "Modo de energia", "Vale sempre que ${item.title} abrir. Ao sair, volta o modo do console.",
@@ -571,6 +559,7 @@ fun ValhallaLauncherApp(
                             onRefresh = { library.power(detail)?.let { ask(askRefresh(it, rates) { choice -> savePower(detail, choice) }) } },
                             onEmulator = { RomSystems.byId(detail.system)?.let(::askEmulator) },
                             tuning = tools.tuning(detail.id),
+                            readyCpu = HeavyGames.cpuFor(detail),
                             onTuning = { tools.setTuning(detail.id, it) },
                             onEditTouches = { play(detail, returnTo ?: detail.id, editTouches = true) },
                         )

@@ -21,6 +21,8 @@ std::vector<PlannedWrite> plan_writes(const PolicyDecision& d) {
        std::to_string(d.cpu_prime_khz)},
       {Operation::CpuCeilingSet, Node::CpuPerformanceMaxKhz,
        std::to_string(d.cpu_performance_khz)},
+      {Operation::CpuCeilingSet, Node::CpuEfficiencyMaxKhz,
+       std::to_string(d.cpu_efficiency_khz)},
       {Operation::GpuCeilingSet, Node::GpuMaxHz,
        std::to_string(static_cast<long long>(d.gpu_mhz) * 1000000LL)},
       {Operation::RefreshRateSet, Node::RefreshHz, std::to_string(d.refresh_hz)},
@@ -87,7 +89,7 @@ SupervisorResult Supervisor::apply(const SupervisorRequest& req) {
     return result;
   }
 
-  // Only authorized requests may move the state (e.g. end a cooldown).
+  // Only authorized requests may move the state (e.g. unlock Ultra).
   state_ = PolicyEngine::next_state(state_, req.policy, result.decision);
 
   if (apply_plan(req, result.decision, result, /*best_effort=*/false)) {

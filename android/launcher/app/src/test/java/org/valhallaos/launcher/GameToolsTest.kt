@@ -60,7 +60,11 @@ class GameToolsTest {
         assertEquals(GameTuning(), GameTuning.parse("lixo"))
         assertEquals(false, GameTuning(cpu = CpuPlan.SAVER).isDefault)
         assertEquals(CpuPlan.BOOST, GameTuning.parse("""{"boost":true}""").cpu) // from before 0.22.0
-        assertEquals(CpuPlan.NORMAL, GameTuning.parse("""{"cpu":"TURBO"}""").cpu)
+        assertNull(GameTuning.parse("""{"cpu":"TURBO"}""").cpu)
+        // Until 0.32.0 NORMAL only meant that nobody had chosen.
+        assertNull(GameTuning.parse("""{"cpu":"NORMAL"}""").cpu)
+        assertEquals(CpuPlan.SAVER, GameTuning.parse("""{"cpu":"SAVER"}""").cpu)
+        assertEquals(CpuPlan.NORMAL, GameTuning.parse(GameTuning(cpu = CpuPlan.NORMAL).save()).cpu)
         assertEquals(listOf(0, 1, 2, 3, 4), CpuPlan.entries.map { it.code }) // the numbers teto.sh knows
         assertEquals(
             GameTuning(touch = mapOf("b" to Spot(1, 2))),

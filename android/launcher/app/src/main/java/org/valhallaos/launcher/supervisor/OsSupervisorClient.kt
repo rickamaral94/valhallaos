@@ -59,7 +59,7 @@ class OsSupervisorClient(
         is SupervisorRequest.SetFanCurve -> "fan curve=${request.curve.ifEmpty { "auto" }}"
         is SupervisorRequest.SetGlobal -> "global ${args(request.choice)}"
         is SupervisorRequest.StartGame ->
-            "session id=${shortId(request.id)} ${args(request.choice)} confirm=${if (request.ultraConfirmed) 1 else 0}"
+            "session id=${shortId(request.id)} ${args(request.choice)} confirm=${if (request.ultraConfirmed) 1 else 0} cpu=${request.cpu.code}"
     }
 
     private fun args(choice: PowerChoice) = "mode=${choice.mode.id} hz=${choice.refreshHz}"
@@ -80,6 +80,7 @@ class OsSupervisorClient(
             active = PowerChoice(mode("effective"), o.getInt("refresh_hz")),
             verified = o.getBoolean("verified"),
             limited = o.getBoolean("limited"),
+            cooling = o.optString("cooling"),
             note = o.getString("note"),
             cpuMhz = o.getInt("cpu_mhz"),
             gpuMhz = o.getInt("gpu_mhz"),

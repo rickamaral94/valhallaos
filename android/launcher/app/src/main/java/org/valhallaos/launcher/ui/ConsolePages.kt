@@ -48,6 +48,7 @@ import org.valhallaos.launcher.console.Pairing
 import org.valhallaos.launcher.console.Security
 import org.valhallaos.launcher.console.VolumeOverlay
 import org.valhallaos.launcher.console.Wifi
+import org.valhallaos.launcher.lock.ValhallaApplication
 
 /*
  * The launcher's own pages for what Android's settings do elsewhere. Only on
@@ -178,6 +179,12 @@ internal fun SoundPage(pageFocus: FocusRequester) {
             now = audio.getStreamVolume(stream)
         }
     }
+    (LocalContext.current.applicationContext as? ValhallaApplication)?.speakers?.let {
+        OptionRow(
+            "Equalizador do alto-falante", it::toggle, if (it.on) "Ligado" else "Desligado",
+            "Menos som de lata. Desliga sozinho no fone, na TV e nos jogos pesados, para o som não atrasar.",
+        )
+    }
 }
 
 @Composable
@@ -193,6 +200,7 @@ internal fun ScreenPage(pageFocus: FocusRequester) {
         }
         light = resolver.number(Settings.System.SCREEN_BRIGHTNESS, light)
     }
+    brightnessRow(null)
     OptionRow("Apagar a tela sem uso", {
         val next = SLEEP.firstOrNull { it > sleep } ?: SLEEP.first()
         runCatching { Settings.System.putInt(resolver, Settings.System.SCREEN_OFF_TIMEOUT, next) }

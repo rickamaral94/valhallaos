@@ -58,11 +58,9 @@ int main() {
   CHECK(perf_mode.cpu_prime_max_khz == 3187200 && perf_mode.gpu_max_mhz == 680);
   CHECK(ultra_mode.cpu_prime_max_khz == perf_mode.cpu_prime_max_khz);  // only the GPU changes
   CHECK(ultra_mode.cpu_performance_max_khz == perf_mode.cpu_performance_max_khz);
-  CHECK(ultra_mode.gpu_max_mhz == 719);
+  CHECK(ultra_mode.gpu_max_mhz == 692);
   for (const Profile& p : PolicyEngine::profiles()) {
     CHECK(PolicyEngine::fan_percent_for(p, 200) == 100);
-    CHECK(p.thermal_soft_c < p.thermal_hard_c);
-    CHECK(p.thermal_hard_c <= p.thermal_abort_c);
     CHECK(parse_profile(to_string(p.id)) == p.id);
   }
 
@@ -70,7 +68,7 @@ int main() {
   {
     auto d = PolicyEngine::decide(ultra_input());
     CHECK(d.action == PolicyAction::Allow && d.effective == ProfileId::Ultra);
-    CHECK(d.cpu_prime_khz == 3187200 && d.gpu_mhz == 719);
+    CHECK(d.cpu_prime_khz == 3187200 && d.gpu_mhz == 692);
     CHECK(d.refresh_hz == 120 && d.fan_percent == 85);
   }
   {
@@ -97,9 +95,8 @@ int main() {
       CHECK(d.action == (minutes > 0 ? PolicyAction::Rollback : PolicyAction::Blocked));
       CHECK(d.effective == ProfileId::Performance && d.gpu_mhz == 680);
     };
-    { auto in = ultra_input(); in.battery_percent = 39; expect_performance(in); }
+    { auto in = ultra_input(); in.battery_percent = 19; expect_performance(in); }
     { auto in = ultra_input(); in.battery_temp_c = 46; expect_performance(in); }
-    { auto in = ultra_input(); in.temp_c = 78; expect_performance(in); }
   }
   for (bool charging : {false, true}) {  // Ultra also runs on battery
     auto in = ultra_input(); in.charging = charging;
@@ -107,16 +104,34 @@ int main() {
   }
   { auto in = ultra_input(); in.opt_in = false;
     CHECK(PolicyEngine::decide(in).action == PolicyAction::Blocked); }
-  { auto in = ultra_input(); in.temp_c = 71;
-    CHECK(PolicyEngine::decide(in).action == PolicyAction::Blocked);
-    in.minutes_running = 5;
-    CHECK(PolicyEngine::decide(in).action == PolicyAction::Allow); }
   { auto in = ultra_input(); in.battery_temp_c = 45; in.temp_c = 70;
     CHECK(PolicyEngine::decide(in).action == PolicyAction::Allow); }
-  { auto in = ultra_input(); in.minutes_running = 10; in.temp_c = 85;
-    auto d = PolicyEngine::decide(in);  // abort: Balanced + fan 100
-    CHECK(d.action == PolicyAction::ThermalAbort && d.effective == ProfileId::Balanced);
+  { auto in = ultra_input(); in.minutes_running = 10; in.temp_c = 95; in.cpu_step = 2; in.gpu_hot = true;
+    auto d = PolicyEngine::decide(in);
+    CHECK(d.effective == ProfileId::Ultra && d.cpu_prime_khz == 1977600 && d.gpu_mhz == 550);
     CHECK(d.fan_percent == 100); }
+  {
+    HeatGuard g;
+    CHECK(g.blind() && g.cpu_step() == 2 && g.gpu_hot());  // before the first reading
+    g.update(60, 60);
+    CHECK(!g.acting() && !g.near());
+    g.update(96, 60);
+    CHECK(g.cpu_step() == 1);  // always one step first
+    g.update(96, 60);
+    CHECK(g.cpu_step() == 2);
+    for (int i = 0; i < 7; ++i) g.update(80, 60);
+    g.update(81, 60);  // the count starts again
+    for (int i = 0; i < 7; ++i) g.update(80, 60);
+    CHECK(g.cpu_step() == 2);
+    g.update(80, 60);
+    CHECK(g.cpu_step() == 1);
+    for (int i = 0; i < 4; ++i) g.update(-1, -1);
+    CHECK(g.cpu_step() == 1 && !g.gpu_hot() && !g.blind());
+    g.update(-1, -1);
+    CHECK(g.cpu_step() == 2 && g.gpu_hot() && g.blind());
+    for (int i = 0; i < 16; ++i) g.update(50, 50);
+    CHECK(!g.acting());
+  }
   { auto in = ultra_input(); in.sensor_ok = false;
     auto d = PolicyEngine::decide(in);
     CHECK(d.action == PolicyAction::Fallback && d.effective == ProfileId::Balanced);
@@ -244,10 +259,10 @@ int main() {
     req.timestamp_epoch = 2000;
     auto r = sup.apply(req);
     CHECK(r.applied && r.auth.allowed && r.auth.simulation_only);
-    CHECK(r.writes.size() == 5);
+    CHECK(r.writes.size() == 6);
     CHECK(fake.read(Node::CpuPrimeMaxKhz).value() == "3187200");
-    CHECK(fake.read(Node::GpuMaxHz).value() == "719000000");
-    CHECK(audit.entries().size() == 5 && audit.verify());
+    CHECK(fake.read(Node::GpuMaxHz).value() == "692000000");
+    CHECK(audit.entries().size() == 6 && audit.verify());
   }
   {
     // Unknown game package, no grant: denied, zero writes, still audited.
@@ -266,7 +281,7 @@ int main() {
     // Blocked Ultra (low battery) applies the safe Performance-stock plan.
     FakeBackend fake; AuditLog audit; Supervisor sup(fake, audit);
     SupervisorRequest req;
-    req.policy = ultra_input(); req.policy.battery_percent = 39;
+    req.policy = ultra_input(); req.policy.battery_percent = 19;
     req.timestamp_epoch = 2000;
     auto r = sup.apply(req);
     CHECK(r.applied && r.decision.action == PolicyAction::Blocked);
@@ -292,7 +307,7 @@ int main() {
   for (const Profile& p : PolicyEngine::profiles()) {
     for (bool sensor_ok : {true, false}) {
       PolicyInput in; in.requested = p.id; in.sensor_ok = sensor_ok;
-      in.temp_c = p.thermal_abort_c; in.minutes_running = 5;
+      in.temp_c = 97; in.minutes_running = 5; in.cpu_step = 2; in.gpu_hot = true;
       auto d = PolicyEngine::decide(in);
       CHECK(d.cpu_prime_khz <= p.cpu_prime_max_khz && d.gpu_mhz <= p.gpu_max_mhz &&
             d.cpu_performance_khz <= p.cpu_performance_max_khz);
@@ -300,10 +315,10 @@ int main() {
     }
   }
   {
-    PolicyInput in; in.requested = ProfileId::Eco; in.temp_c = 82;
+    PolicyInput in; in.requested = ProfileId::Eco; in.temp_c = 95; in.cpu_step = 2;
     auto d = PolicyEngine::decide(in);
-    CHECK(d.action == PolicyAction::ThermalAbort && d.effective == ProfileId::Eco);
-    CHECK(d.cpu_prime_khz == 1977600 && d.gpu_mhz == 401);
+    CHECK(d.effective == ProfileId::Eco && d.cpu_prime_khz == 1977600 && d.gpu_mhz == 401);
+    in.cpu_step = 0;
     // Same for the backend-failure fallback.
     FakeBackend fake; AuditLog audit; Supervisor sup(fake, audit);
     fake.fail_next_write();
@@ -314,16 +329,17 @@ int main() {
   }
 
   // ---- Regression: fan does not depend on the other nodes ----
-  for (Node broken : {Node::CpuPrimeMaxKhz, Node::CpuPerformanceMaxKhz, Node::GpuMaxHz, Node::RefreshHz}) {
+  for (Node broken : {Node::CpuPrimeMaxKhz, Node::CpuPerformanceMaxKhz, Node::CpuEfficiencyMaxKhz, Node::GpuMaxHz, Node::RefreshHz}) {
     FakeBackend fake; AuditLog audit; Supervisor sup(fake, audit);
     fake.fail_node(broken);
     SupervisorRequest req; req.policy = ultra_input();
-    req.policy.temp_c = 86; req.policy.minutes_running = 5;
+    req.policy.temp_c = 91; req.policy.minutes_running = 5;
+    req.policy.cpu_step = 1; req.policy.gpu_hot = true;
     auto r = sup.apply(req);
     CHECK(!r.applied && r.writes.front().node == Node::FanPercent);
     CHECK(fake.read(Node::FanPercent).value() == "100");
     if (broken != Node::CpuPrimeMaxKhz)
-      CHECK(fake.read(Node::CpuPrimeMaxKhz).value() == "2726400");
+      CHECK(fake.read(Node::CpuPrimeMaxKhz).value() == "2342400");  // Balanced, one step down
     if (broken != Node::GpuMaxHz) CHECK(fake.read(Node::GpuMaxHz).value() == "550000000");
     CHECK(audit.verify());
   }
@@ -366,36 +382,22 @@ int main() {
     c.grant_expires_epoch = 1000;  // expires exactly now
     CHECK(!Allowlist::authorize(c).allowed); }
 
-  // ---- Regression: Ultra remembers heat ----
+  // ---- Regression: Ultra lost to the battery needs a new session ----
   {
     FakeBackend fake; AuditLog audit; Supervisor sup(fake, audit);
-    auto step = [&](double temp, double minutes) {
+    auto step = [&](int battery, double minutes) {
       SupervisorRequest req; req.policy = ultra_input();
-      req.policy.temp_c = temp; req.policy.minutes_running = minutes;
+      req.policy.battery_percent = battery; req.policy.minutes_running = minutes;
       return sup.apply(req).decision;
     };
-    CHECK(step(65, 0).effective == ProfileId::Ultra);
-    CHECK(step(77, 1).effective == ProfileId::Ultra);
-    CHECK(step(78, 2).action == PolicyAction::Rollback);
+    CHECK(step(80, 0).effective == ProfileId::Ultra);
+    CHECK(step(19, 1).action == PolicyAction::Rollback);
     CHECK(fake.read(Node::GpuMaxHz).value() == "680000000");
-    CHECK(step(70, 3).effective == ProfileId::Performance);  // does not oscillate back
-    CHECK(step(60, 4).effective == ProfileId::Performance);  // cool, but same session
-    CHECK(step(66, 0).action == PolicyAction::Blocked);      // new session, still warm
-    CHECK(step(65, 0).effective == ProfileId::Ultra);        // new session, cool
-
-    CHECK(step(86, 1).effective == ProfileId::Balanced);
-    CHECK(step(77, 2).effective == ProfileId::Balanced);
-    // The hold also covers other profiles, and an unauthorized caller
-    // reporting a low temperature cannot clear it.
+    CHECK(step(80, 2).effective == ProfileId::Performance);
+    // An unauthorized caller cannot clear it.
     SupervisorRequest forged; forged.package = "com.exemplo.jogo";
-    forged.policy.temp_c = 30;
-    CHECK(!sup.apply(forged).auth.allowed && sup.state().abort_hold);
-    SupervisorRequest perf; perf.policy.requested = ProfileId::Performance;
-    perf.policy.temp_c = 66;
-    auto held = sup.apply(perf).decision;
-    CHECK(held.effective == ProfileId::Balanced && held.fan_percent == 100);
-    perf.policy.temp_c = 65;
-    CHECK(sup.apply(perf).decision.effective == ProfileId::Performance);
+    CHECK(!sup.apply(forged).auth.allowed && sup.state().ultra_locked);
+    CHECK(step(80, 0).effective == ProfileId::Ultra);
   }
 
   std::cout << (g_failures == 0 ? "PASS" : "FAIL") << ": " << (g_checks - g_failures)

@@ -27,6 +27,7 @@ void usage() {
       "      --battery N --temp-c C [--charging] [--opt-in] [--sensor-broken]\n"
       "      [--minutes N]\n"
       "      [--battery-temp-c C] [--refresh-hz N]\n"
+      "      [--cpu-plan 0-4] [--cpu-step 0-2] [--gpu-hot] [--gpu-top MHz]\n"
       "      [--package PKG] [--uid N] [--game-id ID]\n"
       "      [--game-scope none|profile_only|turnip_only|profile_and_turnip]\n"
       "      [--user-confirmed] [--backup-verified] [--stock-confirmed]\n"
@@ -65,13 +66,12 @@ int main(int argc, char** argv) {
       std::cout << "{\"profile\":\"" << to_string(p.id) << "\",\"label\":\"" << p.label
                 << "\",\"cpu_prime_max_khz\":" << p.cpu_prime_max_khz
                 << ",\"cpu_performance_max_khz\":" << p.cpu_performance_max_khz
+                << ",\"cpu_efficiency_max_khz\":" << p.cpu_efficiency_max_khz
                 << ",\"gpu_max_mhz\":" << p.gpu_max_mhz
                 << ",\"default_refresh_hz\":" << p.default_refresh_hz
                 << ",\"min_battery_percent\":" << p.min_battery_percent
                 << ",\"requires_charging\":" << (p.requires_charging ? "true" : "false")
-                << ",\"thermal_soft_c\":" << p.thermal_soft_c
-                << ",\"thermal_hard_c\":" << p.thermal_hard_c
-                << ",\"thermal_abort_c\":" << p.thermal_abort_c << "}\n";
+                << "}\n";
     }
     return 0;
   }
@@ -106,6 +106,14 @@ int main(int argc, char** argv) {
       else if (a == "--minutes") req.policy.minutes_running = std::stod(value());
       else if (a == "--refresh-hz") req.policy.refresh_hz = std::stoi(value());
       else if (a == "--charging") req.policy.charging = true;
+      else if (a == "--cpu-step") req.policy.cpu_step = std::stoi(value());
+      else if (a == "--gpu-hot") req.policy.gpu_hot = true;
+      else if (a == "--gpu-top") req.policy.gpu_top_mhz = std::stoi(value());
+      else if (a == "--cpu-plan") {
+        auto plan = parse_cpu_plan(value());
+        if (!plan) { std::cerr << "cpu-plan desconhecido\n"; return 64; }
+        req.policy.cpu_plan = *plan;
+      }
       else if (a == "--opt-in") req.policy.opt_in = true;
       else if (a == "--sensor-broken") req.policy.sensor_ok = false;
       else if (a == "--package") req.package = value();
@@ -199,6 +207,7 @@ int main(int argc, char** argv) {
             << "  \"action\": \"" << to_string(d.action) << "\",\n"
             << "  \"cpu_prime_max_khz\": " << d.cpu_prime_khz << ",\n"
             << "  \"cpu_performance_max_khz\": " << d.cpu_performance_khz << ",\n"
+            << "  \"cpu_efficiency_max_khz\": " << d.cpu_efficiency_khz << ",\n"
             << "  \"gpu_max_mhz\": " << d.gpu_mhz << ",\n"
             << "  \"fan_percent\": " << d.fan_percent << ",\n"
             << "  \"refresh_hz\": " << d.refresh_hz << ",\n"

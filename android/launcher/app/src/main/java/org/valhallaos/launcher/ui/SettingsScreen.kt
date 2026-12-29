@@ -213,14 +213,14 @@ fun SettingsScreen(
 
 /** False when this console has no way to do it, and then nothing shows. */
 @Composable
-private fun brightnessRow(pageFocus: FocusRequester): Boolean {
+internal fun brightnessRow(pageFocus: FocusRequester?): Boolean {
     val context = LocalContext.current
     val screen = (context.applicationContext as? ValhallaApplication)?.screen?.takeIf { it.available } ?: return false
     val scope = rememberCoroutineScope()
     val (battery, charger) = screen.levels
     OptionRow(
         "Menos brilho na bateria", { scope.launch { screen.toggle(ScreenLight.plugged(context)) } }, onOff(screen.on),
-        if (screen.on) "Bateria: $battery%. Carregador: $charger%. Mude na barra do Android e ele lembra de cada um."
+        if (screen.on) "Bateria: $battery%. Carregador: $charger%. Mude o brilho e ele lembra de cada um."
         else "Baixa a tela para $battery% ao tirar do carregador e volta ao ligar.",
         focus = pageFocus,
     )

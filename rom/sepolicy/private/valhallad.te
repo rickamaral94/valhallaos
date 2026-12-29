@@ -9,11 +9,13 @@ type valhalla_sysfs_tv, fs_type, sysfs_type;
 
 init_daemon_domain(valhallad)
 
-# CPU and GPU ceilings, fan, panel and stick lights. Nothing else in the system can be written.
+# CPU, GPU and RAM limits, fan, panel and stick lights. Nothing else in the system can be written.
 allow valhallad sysfs:dir r_dir_perms;
 allow valhallad sysfs:lnk_file r_file_perms;
 r_dir_file(valhallad, sysfs_devices_system_cpu)
 allow valhallad sysfs_devices_system_cpu:file w_file_perms;
+# Work goes to the fast cores at once, for the games that ask (genfs_contexts).
+allow valhallad proc_sched:file rw_file_perms;
 r_dir_file(valhallad, sysfs_thermal)
 allow valhallad sysfs_thermal:file w_file_perms;
 r_dir_file(valhallad, vendor_sysfs_valhalla_gpu_type)

@@ -41,6 +41,7 @@
 (allow valhallad sysfs_devices_system_cpu (file (ioctl read getattr lock map open watch watch_reads)))
 (allow valhallad sysfs_devices_system_cpu (file (write lock append map open)))
 (allow valhallad sysfs_devices_system_cpu (lnk_file (ioctl read getattr lock map open watch watch_reads)))
+(allow valhallad proc_sched (file (ioctl read write getattr lock append map open watch watch_reads)))
 (allow valhallad sysfs_thermal (dir (ioctl read getattr lock open watch watch_reads search)))
 (allow valhallad sysfs_thermal (file (ioctl read getattr lock map open watch watch_reads)))
 (allow valhallad sysfs_thermal (file (write lock append map open)))
@@ -69,6 +70,8 @@
 (dontaudit init valhallad (process (noatsecure)))
 (neverallow valhallad self (capability (all)))
 (neverallow untrusted_app_all valhallad (unix_stream_socket (connectto)))
+;; The processor's own boost, labelled like the rest of its settings.
+(genfscon proc "/sys/walt/sched_boost" (u object_r proc_sched ((s0) (s0))))
 ;; Whether a TV is connected.
 (type valhalla_sysfs_tv)
 (roletype object_r valhalla_sysfs_tv)

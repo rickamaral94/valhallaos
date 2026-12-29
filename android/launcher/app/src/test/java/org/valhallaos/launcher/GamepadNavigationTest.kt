@@ -241,14 +241,8 @@ class GamepadNavigationTest {
         press(KeyEvent.KEYCODE_BUTTON_A)
         repeat(4) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
         press(KeyEvent.KEYCODE_BUTTON_A)
-        assertTrue(shows("Usar Ultra neste jogo"))
-        press(KeyEvent.KEYCODE_BUTTON_A) // starts on Cancelar
-        assertFalse(shows("Só tem efeito na ROM Valhalla"))
+        settle { shows("Só tem efeito na ROM Valhalla") } // no question in between
         assertFocused("Modo de energia")
-        press(KeyEvent.KEYCODE_BUTTON_A)
-        repeat(4) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
-        press(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_A)
-        settle { shows("Só tem efeito na ROM Valhalla") }
     }
 
     /** Android's Home button, with a game (or nothing) in front of the launcher. */

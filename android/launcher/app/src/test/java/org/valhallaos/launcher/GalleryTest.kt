@@ -211,7 +211,7 @@ class GalleryTest {
         frame("06-perfis")
         repeat(4) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
         press(KeyEvent.KEYCODE_BUTTON_A)
-        settle { shows("Usar Ultra neste jogo") }
+        settle { shows("Ultra Performance") }
         frame("07-ultra")
     }
 

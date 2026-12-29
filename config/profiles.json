@@ -12,9 +12,9 @@
       "gpu_mhz": 680
     },
     "gpu_overclock": {
-      "gpu_mhz": 719,
+      "gpu_mhz": 692,
       "voltage_policy": "qualcomm_corner_svs_l2",
-      "requires_kernel_patch": "kernel/for-galaxy/0001-gpu-719mhz-for-galaxy.patch"
+      "requires_kernel_patch": "stock/gpu692.py"
     },
     "refresh_hz_panel": [60, 90, 120]
   },
@@ -24,6 +24,7 @@
       "description": "Bateria e silêncio",
       "cpu_prime_max_khz": 1977600,
       "cpu_performance_max_khz": 1651200,
+      "cpu_efficiency_max_khz": 1344000,
       "gpu_max_mhz": 401,
       "default_refresh_hz": 60,
       "refresh_hz_options": [60],
@@ -31,9 +32,6 @@
       "min_battery_percent": 5,
       "requires_charging": false,
       "requires_explicit_opt_in": false,
-      "thermal_soft_c": 72,
-      "thermal_hard_c": 78,
-      "thermal_abort_c": 82,
       "background_policy": "freeze_nonessential"
     },
     "balanced": {
@@ -41,6 +39,7 @@
       "description": "Padrão do dia a dia",
       "cpu_prime_max_khz": 2726400,
       "cpu_performance_max_khz": 2323200,
+      "cpu_efficiency_max_khz": 1785600,
       "gpu_max_mhz": 550,
       "default_refresh_hz": 60,
       "refresh_hz_options": [60, 90, 120],
@@ -48,9 +47,6 @@
       "min_battery_percent": 10,
       "requires_charging": false,
       "requires_explicit_opt_in": false,
-      "thermal_soft_c": 75,
-      "thermal_hard_c": 80,
-      "thermal_abort_c": 84,
       "background_policy": "freeze_nonessential"
     },
     "performance": {
@@ -58,6 +54,7 @@
       "description": "Topo original do chip",
       "cpu_prime_max_khz": 3187200,
       "cpu_performance_max_khz": 2803200,
+      "cpu_efficiency_max_khz": 2016000,
       "gpu_max_mhz": 680,
       "default_refresh_hz": 120,
       "refresh_hz_options": [60, 90, 120],
@@ -65,9 +62,6 @@
       "min_battery_percent": 20,
       "requires_charging": false,
       "requires_explicit_opt_in": false,
-      "thermal_soft_c": 78,
-      "thermal_hard_c": 82,
-      "thermal_abort_c": 86,
       "background_policy": "freeze_nonessential"
     },
     "ultra": {
@@ -75,22 +69,34 @@
       "description": "Performance com GPU em overclock",
       "cpu_prime_max_khz": 3187200,
       "cpu_performance_max_khz": 2803200,
-      "gpu_max_mhz": 719,
+      "cpu_efficiency_max_khz": 2016000,
+      "gpu_max_mhz": 692,
       "default_refresh_hz": 120,
       "refresh_hz_options": [60, 90, 120],
       "fan_curve": [[45, 45], [55, 65], [65, 85], [75, 100], [82, 100]],
-      "min_battery_percent": 40,
+      "min_battery_percent": 20,
       "requires_charging": false,
       "requires_explicit_opt_in": true,
-      "thermal_soft_c": 78,
-      "thermal_hard_c": 82,
-      "thermal_abort_c": 85,
       "background_policy": "freeze_nonessential",
-      "max_start_temp_c": 70,
       "max_battery_temp_c": 45
     }
   },
-  "cooldown_until_c": 65,
+  "heat": {
+    "cpu_hot_c": 90,
+    "cpu_hotter_c": 94,
+    "gpu_hot_c": 84,
+    "cooler_by_c": 10,
+    "cool_readings": 8,
+    "blind_readings": 5,
+    "half_step_khz": [2342400, 2054400, 1555200]
+  },
+  "cpu_plans": ["normal", "boost", "saver", "lowest", "steady"],
+  "cpu_boost_max_khz": [2841600, 2457600, 2016000],
+  "floors": {
+    "gpu_mhz": 475,
+    "ram_khz": 4224000,
+    "cpu_performance_khz": 1996800
+  },
   "promotion": {
     "sustained_window_minutes": [15, 30],
     "minimum_sustained_gain_percent": 2.0,

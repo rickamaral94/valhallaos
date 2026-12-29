@@ -16,6 +16,7 @@ std::string to_string(Node node) {
   switch (node) {
     case Node::CpuPrimeMaxKhz: return "cpu_prime_max_khz";
     case Node::CpuPerformanceMaxKhz: return "cpu_performance_max_khz";
+    case Node::CpuEfficiencyMaxKhz: return "cpu_efficiency_max_khz";
     case Node::GpuMaxHz: return "gpu_max_hz";
     case Node::FanPercent: return "fan_percent";
     case Node::RefreshHz: return "refresh_hz";
@@ -31,6 +32,7 @@ std::string relative_path(Node node) { return "valhalla/" + to_string(node); }
 FakeBackend::FakeBackend() {
   values_[Node::CpuPrimeMaxKhz] = "3187200";
   values_[Node::CpuPerformanceMaxKhz] = "2803200";
+  values_[Node::CpuEfficiencyMaxKhz] = "2016000";
   values_[Node::GpuMaxHz] = "680000000";
   values_[Node::FanPercent] = "35";
   values_[Node::RefreshHz] = "60";

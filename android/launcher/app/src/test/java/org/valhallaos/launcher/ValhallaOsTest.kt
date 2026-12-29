@@ -64,9 +64,7 @@ class ValhallaOsTest {
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         repeat(3) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
         focusOn("Ultra Performance")
-        press(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
-        focusOn("Confirmo a GPU")
-        press(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_A)
+        press(KeyEvent.KEYCODE_BUTTON_A)
         settle { shows("Salvo: Ultra Performance") }
         press(KeyEvent.KEYCODE_BUTTON_B)
         focusOn("Ágil Corrida")
@@ -98,7 +96,7 @@ class ValhallaOsTest {
         saveUltra()
         assertEquals("550", portal.gpuMhz) // saving is not playing
         press(KeyEvent.KEYCODE_BUTTON_A)
-        settle { portal.gpuMhz == "719" }
+        settle { portal.gpuMhz == "692" }
         settle { started() == "com.exemplo.corrida" }
         val settings = rule.activity.contentResolver
         assertEquals(60f, Settings.System.getFloat(settings, "min_refresh_rate"))
@@ -108,7 +106,7 @@ class ValhallaOsTest {
         // The choice is still there the next time.
         focusOn("Ágil Corrida")
         press(KeyEvent.KEYCODE_BUTTON_A)
-        settle { portal.gpuMhz == "719" }
+        settle { portal.gpuMhz == "692" }
     }
 
     @Test
@@ -129,12 +127,12 @@ class ValhallaOsTest {
     @Test
     fun aRefusedUltraOpensTheGameAndSaysWhy() {
         saveUltra()
-        portal.battery(25)
+        portal.battery(15)
         press(KeyEvent.KEYCODE_BUTTON_A)
         settle { started() == "com.exemplo.corrida" }
         assertEquals("680", portal.gpuMhz)
         val told = ShadowToast.getTextOfLatestToast()
-        assertTrue(told, told.contains("Abrindo em Performance") && told.contains("bateria 25%"))
+        assertTrue(told, told.contains("Abrindo em Performance") && told.contains("bateria 15%"))
     }
 
     @Test

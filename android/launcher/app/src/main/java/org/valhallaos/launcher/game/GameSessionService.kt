@@ -37,6 +37,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.valhallaos.launcher.R
+import org.valhallaos.launcher.lock.ValhallaApplication
 import org.valhallaos.launcher.model.CpuPlan
 import org.valhallaos.launcher.model.GameTuning
 import org.valhallaos.launcher.model.HudMode
@@ -58,9 +59,11 @@ class GameSessionService : Service() {
     private val tools: ConsoleTools by lazy { consoleToolsFor(this) }
     private val prefs by lazy { GamePrefs.of(this) }
     private val power by lazy { Power(supervisorFor(applicationContext)) }
+    private val speakers get() = (application as? ValhallaApplication)?.speakers
     private val displays by lazy { getSystemService(DisplayManager::class.java) }
 
     private var gameId = ""
+    private var cpu = CpuPlan.NORMAL
     private var screen: Display? = null
     private var windows: WindowManager? = null
     private var hud: TextView? = null
@@ -110,7 +113,8 @@ class GameSessionService : Service() {
         displays.unregisterDisplayListener(turned)
         displays.registerDisplayListener(turned, Handler(Looper.getMainLooper()))
         applyInput()
-        askForGame(prefs.tuning(gameId).cpu, intent.getBooleanExtra(HEAVY, false))
+        cpu = CpuPlan.entries.getOrElse(intent.getIntExtra(CPU, 0)) { CpuPlan.NORMAL }
+        askForGame(intent.getBooleanExtra(HEAVY, false))
         showHud()
         showHandle()
         if (intent.getBooleanExtra(EDIT, false)) showChip()
@@ -144,7 +148,9 @@ class GameSessionService : Service() {
         }
     }
 
-    private fun askForGame(cpu: CpuPlan, heavy: Boolean) {
+    /** On Valhalla OS the plan goes with the mode, and the equalizer is this app's own. */
+    private fun askForGame(heavy: Boolean) {
+        speakers?.direct = heavy
         if (!power.isVendor) return
         scope.launch { if (!askForGame(this@GameSessionService, cpu, heavy) && cpu != CpuPlan.NORMAL) tell("Ajuste do processador não aplicado: atualize a Ponte.") }
     }
@@ -215,7 +221,7 @@ class GameSessionService : Service() {
         place.gravity = Gravity.END or Gravity.TOP
         panel = GamePanelView(
             this,
-            read = { GameReading(tools.meters(), battery(), ram(), power.cooling()) },
+            read = { tools.meters().let { GameReading(it, battery(), ram(), it?.cooling.orEmpty().ifEmpty { power.cooling() }) } },
             hud = { prefs.tuning(gameId).hud },
             nextHud = ::nextHud,
             placeTouches = if (tools.available) ::openEditor else null,
@@ -233,7 +239,7 @@ class GameSessionService : Service() {
         // The rate the game has now, not the console's: 60 Hz would add 45 ms to every button.
         val now = power.state?.active?.refreshHz ?: mode.defaultRefreshHz
         val hz = mode.refreshOrDefault(now)
-        val warning = power.startGame(gameId, PowerChoice(mode, hz))
+        val warning = power.startGame(gameId, PowerChoice(mode, hz), cpu)
         return warning ?: if (hz < now) {
             "${mode.label} até sair do jogo. A tela só volta a $now Hz quando você sair."
         } else {
@@ -364,6 +370,7 @@ class GameSessionService : Service() {
         displays.unregisterDisplayListener(turned)
         clearWindows()
         scope.cancel()
+        speakers?.direct = false
         val context = applicationContext
         if (power.isVendor) CoroutineScope(Dispatchers.Main.immediate).launch { askForGame(context, CpuPlan.NORMAL, directSound = false) }
         if (tools.available) {
@@ -383,11 +390,12 @@ class GameSessionService : Service() {
         private const val TITLE = "title"
         private const val EDIT = "edit"
         private const val HEAVY = "heavy"
+        private const val CPU = "cpu"
         private const val ACTION_EDIT = "org.valhallaos.launcher.EDIT_TOUCHES"
         private const val ACTION_HUD = "org.valhallaos.launcher.NEXT_PANEL"
 
         /** Call while the launcher is still on screen. [edit]: offer to place touches. [heavy]: sound without the equalizer. */
-        fun start(context: Context, id: String, title: String, tuning: GameTuning, edit: Boolean, heavy: Boolean) {
+        fun start(context: Context, id: String, title: String, tuning: GameTuning, edit: Boolean, heavy: Boolean, cpu: CpuPlan) {
             val prefs = GamePrefs.of(context)
             val tv = tvOf(context) != null && (prefs.panelOffOnTv || prefs.directToTv)
             val menu = prefs.sideMenu && Settings.canDrawOverlays(context)
@@ -400,7 +408,7 @@ class GameSessionService : Service() {
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, GameSessionService::class.java).putExtra(GAME, id).putExtra(TITLE, title).putExtra(EDIT, edit)
-                    .putExtra(HEAVY, heavy),
+                    .putExtra(HEAVY, heavy).putExtra(CPU, cpu.code),
             )
         }
 

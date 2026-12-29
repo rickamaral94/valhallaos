@@ -40,8 +40,8 @@ ROM, com o gate de backup + stock AYN: `../rom/README.md`.
 - **Concessão de jogo** vale enquanto a sessão está ativa ou, se temporária,
   por no máximo 15 minutos.
 - **Ultra com memória** (`PolicyState`, do supervisor, não do cliente): depois
-  de cair por calor, bateria ou falha, só volta em nova sessão com
-  ≤65 °C.
+  de cair por bateria ou falha, só volta em nova sessão. O calor não tira o
+  Ultra: a proteção (`HeatGuard`) baixa tetos em degraus e os devolve.
 
 Os caminhos de nó (`valhalla/cpu_prime_max_khz` etc.) são um mapeamento
 lógico da simulação. Os nós reais estão em `portal_backend.cpp`, tirados das
@@ -81,12 +81,12 @@ ctest --test-dir build --output-on-failure
   --temp-c 65 --opt-in
 
 # Bloqueio esperado: Ultra com bateria baixa -> Performance, exit 2
-./build/valhalla-supervisor simulate --profile ultra --battery 39 \
+./build/valhalla-supervisor simulate --profile ultra --battery 19 \
   --temp-c 65 --opt-in
 
-# Em execução: 78 °C devolve a GPU ao topo original (Performance)
+# Em execução: processador quente, primeiro degrau da proteção, plano Firme
 ./build/valhalla-supervisor simulate --profile ultra --battery 80 \
-  --temp-c 78 --opt-in --minutes 10
+  --temp-c 91 --opt-in --minutes 10 --cpu-step 1 --cpu-plan 4
 
 # Allowlist: jogo sem concessão / operação da denylist
 ./build/valhalla-supervisor simulate --profile ultra --battery 80 \

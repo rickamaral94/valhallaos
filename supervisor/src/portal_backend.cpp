@@ -14,7 +14,7 @@ namespace valhalla {
 namespace fs = std::filesystem;
 namespace {
 
-constexpr Node kClocks[] = {Node::CpuPrimeMaxKhz, Node::CpuPerformanceMaxKhz, Node::GpuMaxHz};
+constexpr Node kClocks[] = {Node::CpuPrimeMaxKhz, Node::CpuPerformanceMaxKhz, Node::CpuEfficiencyMaxKhz, Node::GpuMaxHz};
 
 // Compare in the units exported by each driver (kHz for CPU, MHz for GPU).
 long driver_limit(Node node, const std::string& requested) {
@@ -26,6 +26,9 @@ constexpr const char* kKgsl = "sys/class/kgsl/kgsl-3d0";
 constexpr const char* kThermal = "sys/class/thermal";
 constexpr const char* kDrm = "sys/class/drm";
 constexpr const char* kPanelPower = "sys/class/backlight/panel0-backlight/bl_power";
+constexpr const char* kPanelLevel = "sys/class/backlight/panel0-backlight/brightness";
+constexpr const char* kRamFloor = "sys/devices/system/cpu/bus_dcvs/DDR/soc:qcom,memlat:ddr:gold/min_freq";
+constexpr const char* kSchedBoost = "proc/sys/walt/sched_boost";
 constexpr const char* kLeds = "sys/class/leds";
 constexpr const char* kBattery = "sys/class/power_supply/battery";
 
@@ -109,6 +112,7 @@ bool PortalBackend::put(const std::string& path, const std::string& value, std::
 bool PortalBackend::discover() {
   if (ready()) return true;
   cpu_perf_.clear();
+  cpu_little_.clear();
   prime_paths_.clear();
   gpu_paths_.clear();
   temps_.clear();
@@ -121,6 +125,7 @@ bool PortalBackend::discover() {
   if (policies.size() >= 3) {
     for (std::size_t i = 1; i + 1 < policies.size(); ++i)
       cpu_perf_.push_back(policies[i] + "/scaling_max_freq");
+    cpu_little_.push_back(policies.front() + "/scaling_max_freq");
     cpu_prime_ = policies.back() + "/scaling_max_freq";
   }
   if (get(root_ + kKgsl + "/freq_table_mhz")) gpu_ = root_ + kKgsl + "/max_clock_mhz";
@@ -140,7 +145,7 @@ bool PortalBackend::discover() {
       role = Role::GpuFan;
       fan_gpu_.push_back(dir + "/temp");
     }
-    temps_.push_back({dir + "/temp", role});
+    temps_.push_back({dir + "/temp", role, starts_with(type, "gpuss-")});
   }
 
   std::string missing;
@@ -164,6 +169,7 @@ const std::vector<std::string>& PortalBackend::paths(Node node) const {
   switch (node) {
     case Node::CpuPrimeMaxKhz: return prime_paths_;
     case Node::CpuPerformanceMaxKhz: return cpu_perf_;
+    case Node::CpuEfficiencyMaxKhz: return cpu_little_;
     case Node::GpuMaxHz: return gpu_paths_;
     default: return empty;
   }
@@ -245,6 +251,45 @@ bool PortalBackend::gpu_supports(int mhz) const {
   return false;
 }
 
+int PortalBackend::gpu_top() const {
+  std::istringstream table(get(root_ + kKgsl + "/freq_table_mhz").value_or(""));
+  int top = 0;
+  for (int f; table >> f;) top = std::max(top, f);
+  return top;
+}
+
+bool PortalBackend::screen_on() const {
+  return number(root_ + kPanelLevel).value_or(1) > 0 || tv_connected();
+}
+
+bool PortalBackend::set_floors(const Floors& wanted) {
+  if (!ready()) return false;
+  bool ok = true;
+  std::string error;
+  std::istringstream table(get(root_ + kKgsl + "/freq_table_mhz").value_or(""));
+  int lowest = 0;
+  for (int f; table >> f;)
+    if (f > 0 && (!lowest || f < lowest)) lowest = f;
+  const std::string gpu = root_ + kKgsl + "/min_clock_mhz";
+  const int mhz = wanted.gpu_mhz && gpu_supports(wanted.gpu_mhz) ? wanted.gpu_mhz : lowest;
+  if (const auto now = number(gpu); now && mhz && *now != mhz) ok = put(gpu, std::to_string(mhz), &error) && ok;
+
+  // Processor and RAM: up when asked, down only from where we took them. Below
+  // that, the system's own choice stands.
+  auto raise = [&](const std::string& path, long high, long low, bool up) {
+    const auto now = number(path);
+    if (!now) return;
+    if (up ? *now < high : *now == high) ok = put(path, std::to_string(up ? high : low), &error) && ok;
+  };
+  for (const auto& max : cpu_perf_)
+    raise(max.substr(0, max.rfind('/')) + "/scaling_min_freq", Floors::kCpuSteadyKhz, Floors::kCpuLowestKhz,
+          wanted.cpu_performance_khz == Floors::kCpuSteadyKhz);
+  raise(root_ + kRamFloor, Floors::kRamHighestKhz, Floors::kRamLowestKhz, wanted.ram_khz == Floors::kRamHighestKhz);
+  // 2 and 3 are other kinds of boost, Android's own: not ours to undo.
+  raise(root_ + kSchedBoost, 1, 0, wanted.boost);
+  return ok;
+}
+
 Sensors PortalBackend::sense() {
   Sensors s;
   for (const auto& zone : temps_) {
@@ -256,6 +301,8 @@ Sensors PortalBackend::sense() {
     }
     if (!milli || *milli <= 0 || *milli > 150000) continue;  // sensor off or broken
     const double c = std::min(*milli / 1000.0, 120.0);
+    double& side = zone.gpu ? s.gpu_c : s.cpu_c;
+    side = std::max(side, c);
     s.hottest_c = s.thermal_ok ? std::max(s.hottest_c, c) : c;
     s.thermal_ok = true;
   }

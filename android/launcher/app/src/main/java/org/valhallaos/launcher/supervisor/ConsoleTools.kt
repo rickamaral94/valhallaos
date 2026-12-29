@@ -18,6 +18,8 @@ data class Meters(
     val cpuC: Int? = null,
     val gpuC: Int? = null,
     val fanLevel: Int? = null,
+    /** See [SupervisorState.cooling]. */
+    val cooling: String = "",
 )
 
 /**
@@ -39,6 +41,7 @@ class ConsoleTools(
             fps = o.optDouble("fps", -1.0).takeIf { it >= 0 },
             cpuMhz = number("cpu_mhz"), gpuMhz = number("gpu_mhz"), gpuBusy = number("gpu_busy"),
             cpuC = number("cpu_c"), gpuC = number("gpu_c"), fanLevel = number("fan_level"),
+            cooling = o.optString("cooling"),
         )
     }
 

@@ -8,6 +8,7 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Bundle
+import android.provider.Settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,8 +22,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * One brightness for the battery and another for the charger, on AYN's original
- * firmware. On the Portal, 98% to 50% saved 0.5 W in a game's scene and 2.2 W on
+ * One brightness for the battery and another for the charger, on Valhalla
+ * OS and on AYN's original firmware. On the Portal, 98% to 50% saved 0.5 W in a game's scene and 2.2 W on
  * a white page (28/12/2026).
  *
  * It only acts when the cable comes or goes. What the person sets in between, on
@@ -31,14 +32,14 @@ import kotlinx.coroutines.withContext
  * @param exchange writes when given something, and always reads back; null when it
  * cannot, or when Android's automatic brightness is on.
  */
-class ScreenLight(private val exchange: (Int?) -> Int?, private val prefs: SharedPreferences) {
+class ScreenLight(private val exchange: (Int?) -> Int?, private val prefs: SharedPreferences, onAtFirst: Boolean = false) {
 
     private val lock = Mutex()
 
     /** False: the installed Ponte does not change the brightness. */
     var available by mutableStateOf(false)
         private set
-    var on by mutableStateOf(prefs.getBoolean(ON, false))
+    var on by mutableStateOf(prefs.getBoolean(ON, onAtFirst))
         private set
 
     /** Percent on the battery and on the charger, for the settings page. */
@@ -105,8 +106,30 @@ class ScreenLight(private val exchange: (Int?) -> Int?, private val prefs: Share
         fun plugged(context: Context): Boolean =
             context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
 
-        /** Null when the Ponte is not installed; one older than 1.6 answers nothing. */
+        private fun ofSystem(context: Context): ScreenLight {
+            val resolver = context.contentResolver
+            fun read(key: String) = Settings.System.getInt(resolver, key, -1)
+            return ScreenLight(
+                exchange = { wanted ->
+                    try {
+                        if (read(Settings.System.SCREEN_BRIGHTNESS_MODE) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC) {
+                            null
+                        } else {
+                            if (wanted != null) Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, wanted)
+                            read(Settings.System.SCREEN_BRIGHTNESS).takeIf { it > 0 }
+                        }
+                    } catch (e: RuntimeException) { // no permission to write settings
+                        null
+                    }
+                },
+                prefs = context.getSharedPreferences("screen", Context.MODE_PRIVATE),
+                onAtFirst = true, // what the person already uses on AYN's firmware
+            )
+        }
+
+        /** Null when there is neither Valhalla OS nor the Ponte; a Ponte older than 1.6 answers nothing. */
         fun of(context: Context): ScreenLight? {
+            if (context.packageManager.hasSystemFeature(SUPERVISOR_FEATURE)) return ofSystem(context)
             context.packageManager.resolveContentProvider("org.valhallaos.ponte", 0) ?: return null
             val resolver = context.contentResolver
             return ScreenLight(

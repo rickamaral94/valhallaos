@@ -12,7 +12,7 @@ namespace valhalla {
 // docs/arquitetura.md) -- they are NOT guessed here. relative_path() is a
 // provisional logical mapping under the configured root.
 enum class Node {
-  CpuPrimeMaxKhz, CpuPerformanceMaxKhz, GpuMaxHz, FanPercent, RefreshHz, ThermalTempMilliC
+  CpuPrimeMaxKhz, CpuPerformanceMaxKhz, CpuEfficiencyMaxKhz, GpuMaxHz, FanPercent, RefreshHz, ThermalTempMilliC
 };
 
 std::string to_string(Node node);

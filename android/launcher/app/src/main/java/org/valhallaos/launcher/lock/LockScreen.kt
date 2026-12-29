@@ -12,6 +12,7 @@ import android.os.UserManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import org.valhallaos.launcher.console.PowerMenu
+import org.valhallaos.launcher.console.Speakers
 import org.valhallaos.launcher.console.VolumeOverlay
 import org.valhallaos.launcher.console.hideAndroidBars
 import org.valhallaos.launcher.supervisor.ScreenLight
@@ -69,13 +70,18 @@ class BootLock : BroadcastReceiver() {
 }
 
 class ValhallaApplication : Application() {
-    /** Lives with the process, so that it also works behind a game. Null without the Ponte. */
+    /** Lives with the process, so that it also works behind a game. Null on somebody else's Android. */
     val screen by lazy { ScreenLight.of(this)?.also { it.watch(this) } }
+
+    /** Null where the sound is not ours to touch. */
+    var speakers: Speakers? = null
+        private set
 
     override fun onCreate() {
         super.onCreate()
         LockScreen.watch(this)
         if (isConsole(this)) {
+            speakers = Speakers(this).also { it.start() }
             hideAndroidBars(this)
             PowerMenu.takeButton(this)
             if (Build.VERSION.SDK_INT >= 31) VolumeOverlay(this).start()
