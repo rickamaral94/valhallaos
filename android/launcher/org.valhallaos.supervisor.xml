@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <permissions>
     <feature name="org.valhallaos.supervisor" />
+    <!-- LineageOS enforces this list: a privileged app asking for a privileged
+         permission that is not here keeps the device from finishing its boot. -->
+    <privapp-permissions package="org.valhallaos.launcher">
+        <permission name="android.permission.DUMP" />
+    </privapp-permissions>
 </permissions>

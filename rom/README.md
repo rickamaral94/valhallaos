@@ -51,7 +51,10 @@ Instalação e volta: `package/LEIA-ME.md`.
 Conferido em 29/12/2026 com a imagem de 28/12: as regras de `valhalla.cil`, com as
 da 0.8.0, são aceitas pelo `secilc` da própria imagem; a política dela e a
 pré-compilada têm a soma que `package.py` exige; `setup.sh` aplica no código
-atual do aparelho. O pacote dessa versão ainda não foi montado.
+atual do aparelho. O pacote dessa versão foi montado no Windows, com o debugfs do
+Cygwin: 7 arquivos novos, 3 de SELinux alterados e os demais idênticos aos
+oficiais. A permissão `DUMP` do launcher está declarada em
+`org.valhallaos.supervisor.xml`; sem isso o aparelho não terminaria de ligar.
 **Falta ligar num Odin.** O patch de GPU a 719 MHz (`../kernel/for-galaxy`) saiu do
 pacote e da ROM: neste aparelho ele derruba os jogos para cerca de 1 FPS.
 

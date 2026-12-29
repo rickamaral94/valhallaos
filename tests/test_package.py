@@ -125,6 +125,18 @@ class WindowsInstallerTest(InstallerTest):
 
 
 class PolicyTest(unittest.TestCase):
+    def test_privileged_permissions_are_declared(self):
+        """ro.control_privapp_permissions=enforce: one missing and the device never boots."""
+        # signature|privileged in frameworks/base; the others the launcher asks for are not.
+        privileged = {"DUMP", "PACKAGE_USAGE_STATS", "WRITE_SECURE_SETTINGS", "READ_LOGS",
+                      "DEVICE_POWER", "REAL_GET_TASKS", "FORCE_STOP_PACKAGES", "STATUS_BAR",
+                      "INTERACT_ACROSS_USERS", "MEDIA_CONTENT_CONTROL"}
+        manifest = (ROOT / "android/launcher/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+        asked = set(re.findall(r'uses-permission android:name="android\.permission\.(\w+)"', manifest))
+        declared = set(re.findall(r'<permission name="android\.permission\.(\w+)"',
+                                  (ROOT / "android/launcher/org.valhallaos.supervisor.xml").read_text()))
+        self.assertEqual(asked & privileged, declared)
+
     def test_package_policy_follows_the_rom_policy(self):
         """Same types and same targets as rom/sepolicy; regenerate the CIL if this fails."""
         cil = (ROOT / "rom/package/valhalla.cil").read_text()
