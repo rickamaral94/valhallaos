@@ -52,8 +52,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.coroutineScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.valhallaos.launcher.console.FirstRun
 import org.valhallaos.launcher.data.GameLauncher
 import org.valhallaos.launcher.data.HeavyGames
@@ -106,6 +109,29 @@ fun ValhallaLauncherApp(
     fun setPanel(open: Boolean) {
         panel = open
         gamepad.panelOpen = open
+    }
+    // The panel's one button: it shows the next mode at once and asks for it when the presses stop,
+    // because AYN's service takes 1.6 s for each change and would go through all of them.
+    var picked by remember { mutableStateOf<PowerProfile?>(null) }
+    var picking by remember { mutableStateOf<Job?>(null) }
+    var pickProblem by remember { mutableStateOf<String?>(null) }
+    fun nextMode() {
+        val base = power.state?.global ?: return
+        if (power.isSimulated) return
+        val next = power.globalModes().after(picked ?: base.mode)
+        picked = next
+        pickProblem = null
+        picking?.cancel()
+        picking = scope.launch {
+            delay(PICK_DELAY_MS)
+            withContext(NonCancellable) {
+                if (next != base.mode) {
+                    val told = power.setGlobal(base.to(next, rates))
+                    if (power.state?.global?.mode != next || power.problem != null) pickProblem = told
+                }
+            }
+            if (picked == next) picked = null
+        }
     }
     var section by remember { mutableStateOf(Section.HOME) }
     var homeTab by remember { mutableStateOf(if (library.favorites.isEmpty()) HomeTab.PLATFORMS else HomeTab.FAVORITES) }
@@ -308,6 +334,7 @@ fun ValhallaLauncherApp(
 
     SideEffect {
         gamepad.onPanel = { setPanel(!panel) }
+        gamepad.onPanelConfirm = ::nextMode
         gamepad.onMenu = { if (menu) menu = false else openMenu() }
         gamepad.modal = { menu || question != null }
         gamepad.onModalMove = { step -> cursor = (cursor + step).mod(question?.choices?.size ?: MenuEntry.entries.size) }
@@ -657,13 +684,14 @@ fun ValhallaLauncherApp(
         }
         SideMenu(menu, cursor, { goTo(MenuEntry.entries[it]) }) { menu = false }
         QuestionBox(question, cursor, ::answer) { question = null }
-        PerformanceDrawer(panel, power, ::setPanel)
+        PerformanceDrawer(panel, power, ::setPanel, picked, pickProblem, ::nextMode)
         Dusk(care)
     } }
 }
 
 private const val MESSAGE_MS = 6_000L
 private const val STATUS_MS = 2_000L
+private const val PICK_DELAY_MS = 700L
 private const val LIGHT_DELAY_MS = 150L
 private const val STICKS_DELAY_MS = 400L
 

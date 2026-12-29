@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -13,12 +14,14 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -40,6 +43,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import org.valhallaos.launcher.model.PowerProfile
 import org.valhallaos.launcher.model.VendorFan
 import org.valhallaos.launcher.supervisor.Power
 import org.valhallaos.launcher.supervisor.SupervisorState
@@ -80,7 +84,10 @@ internal fun Modifier.tap(label: String, action: () -> Unit) =
     }.pointerInput(action) { detectTapGestures { action() } }
 
 @Composable
-internal fun PerformanceDrawer(open: Boolean, power: Power, setOpen: (Boolean) -> Unit) {
+internal fun PerformanceDrawer(
+    open: Boolean, power: Power, setOpen: (Boolean) -> Unit,
+    picked: PowerProfile? = null, problem: String? = null, onNext: () -> Unit = {},
+) {
     val context = LocalContext.current
     val view = LocalView.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -122,13 +129,17 @@ internal fun PerformanceDrawer(open: Boolean, power: Power, setOpen: (Boolean) -
         }
         AnimatedVisibility(open, modifier = Modifier.align(Alignment.CenterEnd),
             enter = slideInHorizontally(tween(210)) { it }, exit = slideOutHorizontally(tween(165)) { it }) {
-            PanelBody(history, power.isSimulated) { toggle(false) }
+            val mode = (picked ?: power.state?.global?.mode)?.takeUnless { power.isSimulated }
+            PanelBody(
+                history, power.isSimulated,
+                switch = { if (mode != null) ModeButton(mode, power.globalModes(), picked != null, problem, onNext) },
+            ) { toggle(false) }
         }
     }
 }
 
 @Composable
-internal fun PanelBody(history: List<Sample>, preview: Boolean, close: () -> Unit) {
+internal fun PanelBody(history: List<Sample>, preview: Boolean, switch: @Composable () -> Unit = {}, close: () -> Unit) {
     val sample = history.lastOrNull() ?: Sample()
     val state = sample.state
     val muted = ValhallaColors.Muted
@@ -157,6 +168,7 @@ internal fun PanelBody(history: List<Sample>, preview: Boolean, close: () -> Uni
             else -> state.modeLabel + if (state.limited) "" else " · ativo"
         }
         Text(mode, color = if (state?.limited == true) ValhallaColors.Warning else Ice, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        switch()
         Rule()
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             ClockMeter("CPU principal", state?.cpuNowMhz, state?.cpuMhz, Ice)
@@ -184,6 +196,31 @@ internal fun PanelBody(history: List<Sample>, preview: Boolean, close: () -> Uni
             ClockHistory(history)
         }
         Text("Frequência atual / teto  ·  — sem leitura", color = muted, fontSize = 12.sp, lineHeight = 16.sp)
+    }
+}
+
+/** One button for all the modes: each press goes to the next, in its own colour. */
+@Composable
+private fun ModeButton(mode: PowerProfile, modes: List<PowerProfile>, changing: Boolean, problem: String?, onNext: () -> Unit) {
+    val color by animateColorAsState(colorOf(mode), tween(160), label = "mode")
+    val next by rememberUpdatedState(onNext)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(CORNER))
+                .background(color.copy(alpha = .26f)).border(2.dp, color, RoundedCornerShape(CORNER))
+                .tap("Trocar o modo. Agora: ${mode.label}") { next() }.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Key("A")
+            Text(mode.label, Modifier.weight(1f), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                modes.forEach { Box(Modifier.size(8.dp).background(if (it == mode) colorOf(it) else Color(0x40FFFFFF), CircleShape)) }
+            }
+        }
+        Text(
+            problem ?: if (changing) "Trocando…" else "Aperte A para trocar o modo do console",
+            color = if (problem != null) ValhallaColors.Warning else ValhallaColors.Muted, fontSize = 12.sp, lineHeight = 16.sp,
+        )
     }
 }
 

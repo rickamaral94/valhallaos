@@ -54,6 +54,9 @@ class GamepadRouter {
     var onOptions: () -> Unit = {}
     var panelOpen = false
     var onPanel: () -> Unit = {}
+
+    /** A, with the performance panel open. */
+    var onPanelConfirm: () -> Unit = {}
     var onSearch: () -> Unit = {}
     var onMenu: () -> Unit = {}
 
@@ -83,6 +86,7 @@ class GamepadRouter {
         }
         if (!panelOpen && modal()) return routeModal(event, firstDown, onBack)
         if (panelOpen) {
+            if (firstDown && event.keyCode in CONFIRM) onPanelConfirm()
             if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_BUTTON_B ||
                 event.keyCode == KeyEvent.KEYCODE_ESCAPE) {
                 if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) onBack()
@@ -141,6 +145,8 @@ class GamepadRouter {
         return true
     }
 }
+
+private val CONFIRM = setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)
 
 /** Corners are nearly square everywhere. */
 internal val CORNER = 3.dp

@@ -67,7 +67,7 @@ fun PowerScreen(
         }
         if (state == null) Text(power.problem ?: "Consultando o sistema…", color = ValhallaColors.Warning) else Confirmation(state)
         val choice = state?.global ?: PowerChoice(PowerProfile.BALANCED, PowerProfile.BALANCED.defaultRefreshHz)
-        val modes = if (power.isVendor) PowerProfile.entries else PowerProfile.entries - PowerProfile.ULTRA
+        val modes = power.globalModes()
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             modes.forEach { mode ->
                 OptionRow(
@@ -103,6 +103,12 @@ fun PowerScreen(
         if (!power.isVendor) FanPanel(state?.fanCurve.orEmpty(), onFanCurve)
     }
 }
+
+/** What the whole console may run in; on Valhalla OS, Ultra belongs to a game. */
+internal fun Power.globalModes() = if (isVendor) PowerProfile.entries else PowerProfile.entries - PowerProfile.ULTRA
+
+/** The next one, and after the last the first again. */
+internal fun List<PowerProfile>.after(mode: PowerProfile) = this[(indexOf(mode) + 1) % size]
 
 internal fun Power.describe(mode: PowerProfile) = if (isVendor) mode.vendorDescription else mode.description
 
@@ -180,8 +186,8 @@ private fun Confirmation(state: SupervisorState) {
 internal fun colorOf(mode: PowerProfile) = when (mode) {
     PowerProfile.ECO -> Color(0xFF3DE0A0)
     PowerProfile.BALANCED -> Color(0xFF4DB1FF)
-    PowerProfile.PERFORMANCE -> Color(0xFFFFA53D)
-    PowerProfile.ULTRA -> Color(0xFFFF5C93)
+    PowerProfile.PERFORMANCE -> Color(0xFFFF4D4D)
+    PowerProfile.ULTRA -> Color(0xFFA86BFF)
 }
 
 /** Rates this screen really has. */
