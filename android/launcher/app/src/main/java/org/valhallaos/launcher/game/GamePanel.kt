@@ -4,8 +4,10 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -122,6 +124,22 @@ private class OverlayOwner : SavedStateRegistryOwner {
 /** The energy mode of the game on screen. [set] returns what to tell the person. */
 class GameModes(val now: () -> PowerProfile?, val set: suspend (PowerProfile) -> String)
 
+/** Android's "back" closes the panel and never reaches the game, not even when the key is let go. */
+private class BackFrame(context: Context, private val close: () -> Unit) : FrameLayout(context) {
+    init {
+        isFocusableInTouchMode = true
+        // It is the window in focus that says whether Android's bars show.
+        @Suppress("DEPRECATION")
+        systemUiVisibility = SYSTEM_UI_FLAG_IMMERSIVE_STICKY or SYSTEM_UI_FLAG_FULLSCREEN or SYSTEM_UI_FLAG_HIDE_NAVIGATION
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) close()
+        return true
+    }
+}
+
 /** The panel's window content. It only measures while it is on screen. */
 class GamePanelView(
     context: Context,
@@ -134,13 +152,17 @@ class GamePanelView(
     close: () -> Unit,
 ) {
     private val owner = OverlayOwner()
-    val view = ComposeView(context).apply {
+    val view: View = BackFrame(context, close).apply {
         setViewTreeLifecycleOwner(owner)
         setViewTreeSavedStateRegistryOwner(owner)
         owner.start()
-        setContent {
-            ValhallaLauncherTheme { GamePanel(read, hud(), nextHud, placeTouches, freeMemory, modes, close) }
-        }
+        addView(
+            ComposeView(context).apply {
+                setContent {
+                    ValhallaLauncherTheme { GamePanel(read, hud(), nextHud, placeTouches, freeMemory, modes, close) }
+                }
+            },
+        )
     }
 
     fun end() = owner.end()

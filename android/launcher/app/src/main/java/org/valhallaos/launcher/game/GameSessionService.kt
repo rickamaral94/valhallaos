@@ -202,15 +202,15 @@ class GameSessionService : Service() {
     }
 
     /**
-     * Never takes the focus: a game that loses it pauses. So the controller
-     * stays with the game, and this menu is used by touch.
+     * In focus while it is open, so that Android's "back" closes it instead of
+     * reaching the game. Touches outside of it still belong to the game.
      */
     private fun openPanel() {
         if (panel != null || editor != null) return
         handle?.let { windows?.removeView(it) }
         handle = null
         scope.launch { power.refresh() }
-        val place = window(LayoutParams.MATCH_PARENT, LayoutParams.FLAG_NOT_FOCUSABLE)
+        val place = window(LayoutParams.MATCH_PARENT, LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_ALT_FOCUSABLE_IM)
         place.width = (320 * resources.displayMetrics.density).toInt()
         place.gravity = Gravity.END or Gravity.TOP
         panel = GamePanelView(
@@ -222,7 +222,10 @@ class GameSessionService : Service() {
             freeMemory = if (power.isVendor) ({ freeMemory(this) }) else null,
             modes = if (power.isSimulated) null else GameModes({ power.state?.active?.mode }, ::setMode),
             close = ::closePanel,
-        ).also { windows?.addView(it.view, place) }
+        ).also {
+            windows?.addView(it.view, place)
+            it.view.requestFocus()
+        }
     }
 
     /** Only for this game: back in the launcher the console's own mode returns. */

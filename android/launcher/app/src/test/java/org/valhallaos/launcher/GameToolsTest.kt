@@ -14,6 +14,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.valhallaos.launcher.game.Battery
+import org.valhallaos.launcher.game.GamePanelView
+import org.valhallaos.launcher.game.GameReading
 import org.valhallaos.launcher.game.TouchEditor
 import org.valhallaos.launcher.game.hudText
 import org.valhallaos.launcher.model.CpuPlan
@@ -32,6 +34,25 @@ class GameToolsTest {
     private val tuning = GameTuning(
         HudMode.FULL, setOf("a", "rb"), 16, mapOf("x" to Spot(5000, 7000)), Spot(1500, 7500), Spot(8000, 4000), CpuPlan.STEADY,
     )
+
+    @Test
+    fun `back closes the side menu once, only when let go, and never reaches the game`() {
+        var closed = 0
+        val menu = GamePanelView(
+            ApplicationProvider.getApplicationContext(), read = { GameReading(null, null, null) }, hud = { HudMode.OFF }, nextHud = {},
+            placeTouches = null, freeMemory = null, modes = null, close = { closed++ },
+        )
+        fun key(action: Int, code: Int, flags: Int = 0) = menu.view.dispatchKeyEvent(KeyEvent(0, 0, action, code, 0, 0, 0, 0, flags))
+        assertTrue(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+        assertEquals(0, closed)
+        assertTrue(key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, KeyEvent.FLAG_CANCELED))
+        assertEquals(0, closed)
+        assertTrue(key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+        assertEquals(1, closed)
+        assertFalse(key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_VOLUME_UP))
+        assertEquals(1, closed)
+        menu.end()
+    }
 
     @Test
     fun `a tuning survives being saved and damage is dropped`() {

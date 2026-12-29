@@ -171,6 +171,7 @@ fun SettingsScreen(
                     }
                     SettingsTab.SYSTEM -> {
                         val dims = brightnessRow(pageFocus)
+                        BackdropRow()
                         Help("Páginas do próprio Android e da AYN.")
                         SYSTEM_PAGES.forEachIndexed { index, (label, action) ->
                             OptionRow(label, { onSystem(action) }, focus = pageFocus.takeIf { index == 0 && !dims }, opens = true)
@@ -197,6 +198,32 @@ private fun brightnessRow(pageFocus: FocusRequester): Boolean {
         focus = pageFocus,
     )
     return true
+}
+
+@Composable
+private fun BackdropRow() {
+    val context = LocalContext.current
+    val backdrop = remember { Backdrop(context.applicationContext) }
+    if (!backdrop.available) return
+    val scope = rememberCoroutineScope()
+    var on by remember { mutableStateOf(backdrop.on) }
+    var busy by remember { mutableStateOf(false) }
+    var refused by remember { mutableStateOf(false) }
+    OptionRow(
+        "Fundo do Valhalla no Android",
+        {
+            if (!busy) {
+                busy = true
+                scope.launch {
+                    refused = !backdrop.toggle()
+                    on = backdrop.on
+                    busy = false
+                }
+            }
+        },
+        onOff(on),
+        if (refused) "O Android não deixou trocar o fundo." else "As montanhas atrás dos aplicativos abertos. Desligar volta ao fundo original do Android.",
+    )
 }
 
 private fun onOff(on: Boolean) = if (on) "Ligado" else "Desligado"
