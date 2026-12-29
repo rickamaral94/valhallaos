@@ -135,7 +135,7 @@ class PolicyTest(unittest.TestCase):
         # signature|privileged in frameworks/base; the others the launcher asks for are not.
         privileged = {"DUMP", "PACKAGE_USAGE_STATS", "WRITE_SECURE_SETTINGS", "READ_LOGS",
                       "DEVICE_POWER", "REAL_GET_TASKS", "FORCE_STOP_PACKAGES", "STATUS_BAR",
-                      "INTERACT_ACROSS_USERS", "MEDIA_CONTENT_CONTROL", "BLUETOOTH_PRIVILEGED", "REBOOT", "MODIFY_AUDIO_ROUTING"}
+                      "INTERACT_ACROSS_USERS", "MEDIA_CONTENT_CONTROL", "BLUETOOTH_PRIVILEGED", "REBOOT", "MODIFY_AUDIO_ROUTING", "SET_TIME_ZONE"}
         manifest = (ROOT / "android/launcher/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
         asked = set(re.findall(r'uses-permission android:name="android\.permission\.(\w+)"', manifest))
         declared = set(re.findall(r'<permission name="android\.permission\.(\w+)"',

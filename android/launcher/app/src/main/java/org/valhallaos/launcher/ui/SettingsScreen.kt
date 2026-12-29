@@ -193,7 +193,8 @@ fun SettingsScreen(
                     SettingsTab.SCREEN -> ScreenPage(pageFocus)
                     SettingsTab.SYSTEM -> if (console) {
                         OptionRow("Desligar ou reiniciar", { context.startActivity(Intent(context, PowerMenu::class.java)) }, focus = pageFocus, opens = true)
-                        Help("Atualização, idioma, data e armazenamento ainda ficam nos ajustes do Android.")
+                        ZoneRow(ask)
+                        Help("Atualização, idioma e armazenamento ainda ficam nos ajustes do Android.")
                         OptionRow("Ajustes avançados", { onSystem(Settings.ACTION_SETTINGS) }, opens = true)
                         OptionRow("Ajustes do Odin", onVendorSettings, opens = true)
                     } else {

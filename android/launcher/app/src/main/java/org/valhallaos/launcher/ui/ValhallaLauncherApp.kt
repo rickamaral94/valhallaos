@@ -1,5 +1,6 @@
 package org.valhallaos.launcher.ui
 
+import android.accounts.AccountManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -52,6 +53,7 @@ import androidx.lifecycle.coroutineScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.valhallaos.launcher.console.FirstRun
 import org.valhallaos.launcher.data.GameLauncher
 import org.valhallaos.launcher.data.HeavyGames
 import org.valhallaos.launcher.data.timed
@@ -120,6 +122,9 @@ fun ValhallaLauncherApp(
     var homePresses by remember { mutableIntStateOf(0) }
     var wakes by remember { mutableIntStateOf(0) }
     val detail = detailId?.let(library::find)
+    val firstRun = remember { FirstRun(context.applicationContext).also { if (isConsole(context)) it.begin() } }
+    val welcome = firstRun.pending
+    var welcomeWifi by remember { mutableStateOf(false) }
 
     LaunchedEffect(message) {
         if (message != null) {
@@ -168,6 +173,7 @@ fun ValhallaLauncherApp(
     }
 
     fun openMenu() {
+        if (welcome) return
         question = null
         cursor = when (section) {
             Section.HOME -> MenuEntry.HOME
@@ -181,7 +187,7 @@ fun ValhallaLauncherApp(
 
     /** LB and RB: the tabs of whichever page is showing. */
     fun turnTab(step: Int) {
-        if (detailId != null || query != null) return
+        if (welcome || detailId != null || query != null) return
         message = null
         returnTo = null
         fun <T> List<T>.beside(now: T) = this[(indexOf(now) + step).mod(size)]
@@ -312,7 +318,7 @@ fun ValhallaLauncherApp(
             homePresses++
         }
         gamepad.onSearch = {
-            if (query == null) {
+            if (query == null && !welcome) {
                 detailId = null
                 returnTo = null
                 focused = null
@@ -326,6 +332,7 @@ fun ValhallaLauncherApp(
             panel -> setPanel(false)
             question != null -> question = null
             menu -> menu = false
+            welcome -> welcomeWifi = false
             detailId != null -> detailId = null
             query != null -> {
                 query = null
@@ -373,6 +380,8 @@ fun ValhallaLauncherApp(
         message = "Este aparelho não tem essa tela de configuração."
     }
 
+    val hasGoogle = remember { AccountManager.get(context).authenticatorTypes.any { it.type == "com.google" } }
+
     /** AYN's own page on its stock firmware, LineageOS's page for the Odin, or Android's display page. */
     fun openVendorSettings() = try {
         val page = if (power.isVendor) {
@@ -403,7 +412,7 @@ fun ValhallaLauncherApp(
     // Each page change removes the focused card: without this the controller
     // would have nothing selected.
     LaunchedEffect(
-        section, libraryTab, platform, settingsTab, detail?.id, query != null, library.loaded, library.games.isEmpty(), homePresses, wakes,
+        welcome, section, libraryTab, platform, settingsTab, detail?.id, query != null, library.loaded, library.games.isEmpty(), homePresses, wakes,
     ) {
         focusPage()
     }
@@ -527,12 +536,21 @@ fun ValhallaLauncherApp(
                 .onFocusChanged { hasFocus = it.hasFocus },
         ) {
             val running = power.state?.takeUnless { power.isSimulated }
-            TopBar(running?.modeLabel, running?.limited == true) { gamepad.onSearch() }
-            val page = detail?.id ?: if (query != null) "search" else section.name
+            TopBar(running?.modeLabel, running?.limited == true, { gamepad.onSearch() }.takeIf { !welcome })
+            val page = if (welcome) "welcome" else detail?.id ?: if (query != null) "search" else section.name
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 Box(Modifier.fillMaxSize().pageEntrance(page)) {
                     val search = query
                     when {
+                        welcome -> WelcomeScreen(
+                            welcomeWifi, { welcomeWifi = true }, library.folders.size, pageFocus,
+                            onGoogle = {
+                                openSettings(Intent(Settings.ACTION_ADD_ACCOUNT).putExtra(Settings.EXTRA_ACCOUNT_TYPES, arrayOf("com.google")))
+                            }.takeIf { hasGoogle },
+                            onAddFolder = { pick(pickRoms, null) },
+                            onDone = firstRun::finish,
+                            ask = ::ask,
+                        )
                         detail != null -> DetailScreen(
                             item = detail,
                             favorite = detail.id in library.favorites,
@@ -626,6 +644,7 @@ fun ValhallaLauncherApp(
                 hasOptions = detail == null && card != null,
                 onMenu = ::openMenu,
                 onPanel = { setPanel(true) },
+                setup = welcome,
             )
         }
         SideMenu(menu, cursor, { goTo(MenuEntry.entries[it]) }) { menu = false }

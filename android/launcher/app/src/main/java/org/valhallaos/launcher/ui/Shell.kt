@@ -134,7 +134,7 @@ private val TEAL_LIGHT = Brush.horizontalGradient(
 )
 
 @Composable
-internal fun TopBar(mode: String?, hot: Boolean, onSearch: () -> Unit) {
+internal fun TopBar(mode: String?, hot: Boolean, onSearch: (() -> Unit)?) {
     Row(
         Modifier.fillMaxWidth().height(38.dp).padding(horizontal = PAGE_MARGIN),
         verticalAlignment = Alignment.CenterVertically,
@@ -143,22 +143,22 @@ internal fun TopBar(mode: String?, hot: Boolean, onSearch: () -> Unit) {
         Text("VALHALLA OS", Modifier.padding(start = 18.dp), color = ValhallaColors.OnSurface, fontSize = 12.sp, letterSpacing = 4.5.sp)
         Spacer(Modifier.weight(1f))
         if (mode != null) Text(mode, Modifier.padding(end = 16.dp), color = if (hot) ValhallaColors.Warning else ValhallaColors.Muted, fontSize = 13.sp)
-        GlyphIcon(Glyph.SEARCH, 17.dp, modifier = Modifier.tap("Buscar", onSearch))
+        if (onSearch != null) GlyphIcon(Glyph.SEARCH, 17.dp, modifier = Modifier.tap("Buscar", onSearch))
         DeviceStatus()
     }
 }
 
 @Composable
-internal fun Footer(confirm: String, hasOptions: Boolean, onMenu: () -> Unit, onPanel: () -> Unit) {
+internal fun Footer(confirm: String, hasOptions: Boolean, onMenu: () -> Unit, onPanel: () -> Unit, setup: Boolean = false) {
     Row(
         Modifier.fillMaxWidth().background(Color(0x73020810)).height(36.dp).padding(horizontal = PAGE_MARGIN),
         horizontalArrangement = Arrangement.spacedBy(20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Hint("≡", "Menu", Modifier.tap("Abrir menu", onMenu))
+        if (!setup) Hint("≡", "Menu", Modifier.tap("Abrir menu", onMenu))
         Hint("R3", "Desempenho", Modifier.tap("Abrir desempenho", onPanel))
         Spacer(Modifier.weight(1f))
-        Hint("Y", "Buscar")
+        if (!setup) Hint("Y", "Buscar")
         if (hasOptions) Hint("X", "Opções")
         Hint("A", confirm)
         Hint("B", "Voltar")

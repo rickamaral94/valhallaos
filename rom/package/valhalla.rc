@@ -6,6 +6,11 @@ on early-init
 
 # Our boot animation in the place where Android looks first. If the file is not
 # there or the mount is refused, the original one plays.
+# Until the person chooses others: what is saved in /data is read later and wins.
+on post-fs
+    setprop persist.sys.locale pt-BR
+    setprop persist.sys.timezone America/Sao_Paulo
+
 on post-fs
     mount none /system_ext/media/bootanimation.zip /product/media/bootanimation.zip bind
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The strip between two screens while one pushes the other out. -->
+<resources>
+    <color name="overview_background">#040D18</color>
+    <color name="overview_background_dark">#040D18</color>
+</resources>

@@ -70,6 +70,10 @@ pacote e da ROM: neste aparelho ele derruba os jogos para cerca de 1 FPS.
 | Faíscas ao ligar na tomada | `overlay/systemui` joga o efeito para fora da tela |
 | Tema claro | escuro a cada partida, por `valhalla.rc` |
 | Menu do botão de ligar | `console/PowerMenu.kt`, também sobre os jogos |
+| Assistentes da LineageOS e do Google | fora do pacote; `ui/WelcomeScreen.kt` recebe a pessoa e `console/FirstRun.kt` avisa o Android que a configuração acabou |
+| Cores do Android em pedidos, avisos e ajustes | a paleta inteira sai da nossa cor (`console/FirstRun.kt`); `overlay/permission` cobre o fundo do pedido de permissão |
+| Faixa cinza entre duas telas | `overlay/framework`, `overview_background` |
+| Inglês e hora de Londres na primeira partida | português e Brasília até a pessoa escolher, por `valhalla.rc` |
 | Ajustes de Wi-Fi, Bluetooth, som e tela | páginas do launcher, com teclado para o controle |
 
 Conferido em 29/12/2026 num Android 17 simulado (imagem x86_64 do Google, não a
@@ -80,8 +84,8 @@ outro aplicativo e, sem o launcher, a do Android volta. Não esconda o painel do
 Android (`enable_volume_ui`): sem ele as teclas deixam de mudar o volume. A regra nova de SELinux foi aceita
 pelo `secilc` com a política completa da LineageOS de 28/12.
 
-Ainda aparece Android em: ajustes avançados, pedidos de permissão, login do Google e a faixa
-cinza que passa entre duas telas. **Falta testar:** rede com senha, parear um controle e tudo no Odin.
+Os ajustes avançados e os pedidos de permissão continuam sendo os do Android, nas nossas
+cores. O login do Google é do Google. **Falta testar:** rede com senha, parear um controle e tudo no Odin.
 
 ## Compilar
 

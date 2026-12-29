@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The box in which an app asks for a permission. Built by ../build.sh. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.valhallaos.permission.overlay">
+    <application android:hasCode="false" />
+    <overlay android:targetPackage="com.android.permissioncontroller" android:isStatic="true" android:priority="50" />
+</manifest>

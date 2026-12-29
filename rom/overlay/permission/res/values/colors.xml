@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The greys of its background; the rest already follows console/FirstRun.kt. -->
+<resources>
+    <color name="google_grey_800">#14293D</color>
+    <color name="settingslib_color_grey800">#14293D</color>
+</resources>

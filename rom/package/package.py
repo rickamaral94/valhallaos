@@ -31,7 +31,8 @@ VENDOR_API = "202604"
 
 PRIVILEGED = {"android.permission.DUMP", "android.permission.BLUETOOTH_PRIVILEGED",
               "android.permission.STATUS_BAR", "android.permission.REBOOT",
-              "android.permission.WRITE_SECURE_SETTINGS", "android.permission.MODIFY_AUDIO_ROUTING"}  # what the launcher asks for, see its manifest
+              "android.permission.WRITE_SECURE_SETTINGS", "android.permission.MODIFY_AUDIO_ROUTING",
+              "android.permission.SET_TIME_ZONE"}  # what the launcher asks for, see its manifest
 
 
 class Refused(Exception):
@@ -202,6 +203,20 @@ class Ext4:
         self._finish(path, 0o100000 | mode, group, label)
         need(self.read(path) == content, f"{path}: gravação não confere")
 
+    def remove(self, folder):
+        """A folder and all that is in it."""
+        for line in self._debugfs(f"ls -p {folder}").decode().splitlines():
+            field = line.split("/")
+            if len(field) < 6 or field[5] in ("", ".", ".."):
+                continue
+            path = f"{folder}/{field[5]}"
+            if field[2].startswith("04"):
+                self.remove(path)
+            else:
+                self._debugfs(f"rm {path}", "-w")
+        self._debugfs(f"rmdir {folder}", "-w")
+        need(not self.exists(folder), f"{folder}: não saiu")
+
     def check(self):
         r = subprocess.run(["e2fsck", "-fn", str(self.image)], capture_output=True, text=True)
         need(r.returncode == 0, f"e2fsck: {r.stdout[-600:]}")
@@ -215,6 +230,8 @@ def google_files(package: Path, sdk: str) -> dict[str, bytes]:
         need(f"version={sdk}" in z.read("build.prop").decode().split(), "pacote do Google para outro Android")
         files = {"/" + n[len(prefix):]: z.read(n) for n in z.namelist() if n.startswith(prefix) and n[-1] != "/"}
     need(any("GoogleServicesFramework" in f for f in files), "pacote do Google inesperado")
+    # The launcher welcomes the person itself (console/FirstRun.kt).
+    files = {f: content for f, content in files.items() if not f.startswith("/priv-app/SetupWizard/")}
     need(all(re.fullmatch(r"/[\w./-]+", f) and ".." not in f for f in files), "nome estranho no pacote do Google")
     return files
 
@@ -263,8 +280,9 @@ def add_valhalla(work: Path, daemon: bytes, controls: bytes, apk: bytes, google:
     fs.write("/media/bootanimation.zip", (ROOT / "rom/package/bootanimation.zip").read_bytes())
     if not fs.exists("/overlay"):
         fs.mkdir("/overlay")
-    for overlay in ("ValhallaFramework.apk", "ValhallaSystemUI.apk"):
+    for overlay in ("ValhallaFramework.apk", "ValhallaSystemUI.apk", "ValhallaPermission.apk"):
         fs.write(f"/overlay/{overlay}", (ROOT / "rom/package" / overlay).read_bytes())
+    fs.remove("/priv-app/LineageSetupWizard")
     fs.mkdir("/priv-app/ValhallaLauncher")
     fs.write("/priv-app/ValhallaLauncher/ValhallaLauncher.apk", apk)
     for path, content in google.items():
