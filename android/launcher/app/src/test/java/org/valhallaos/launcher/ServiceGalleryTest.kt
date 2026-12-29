@@ -179,6 +179,11 @@ class ServiceGalleryTest {
             }
         }
         assertTrue(samples >= 24)
+        // Nobody touched it for longer than 30 s: it is dark, and one press only lights it.
+        val care = org.valhallaos.launcher.ui.ScreenCare.of(rule.activity)
+        assertTrue(care.dark)
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        assertTrue("the panel stays open", !care.dark && shows(" / 2726 MHz"))
         frame("19-painel-servico")
         press(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_START)
         repeat(4) { press(KeyEvent.KEYCODE_DPAD_DOWN) }

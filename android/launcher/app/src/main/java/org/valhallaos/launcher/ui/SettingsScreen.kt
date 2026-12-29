@@ -200,6 +200,7 @@ fun SettingsScreen(
                         OptionRow("Ajustes do Odin", onVendorSettings, opens = true)
                     } else {
                         val dims = brightnessRow(pageFocus)
+                        ScreenCareRow()
                         BackdropRow()
                         Help("Páginas do próprio Android e da AYN.")
                         SYSTEM_PAGES.forEachIndexed { index, (label, action) ->
@@ -258,7 +259,7 @@ private fun BackdropRow() {
 private fun systemVersion(context: Context) =
     "Valhalla ${context.packageManager.getPackageInfo(context.packageName, 0).versionName} · Android ${Build.VERSION.RELEASE}"
 
-private fun onOff(on: Boolean) = if (on) "Ligado" else "Desligado"
+internal fun onOff(on: Boolean) = if (on) "Ligado" else "Desligado"
 
 @Composable
 private fun Help(text: String) = Note(text, Modifier.padding(bottom = 8.dp))

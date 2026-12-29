@@ -206,6 +206,7 @@ internal fun ScreenPage(pageFocus: FocusRequester) {
         runCatching { Settings.System.putInt(resolver, Settings.System.SCREEN_OFF_TIMEOUT, next) }
         sleep = resolver.number(Settings.System.SCREEN_OFF_TIMEOUT, sleep)
     }, if (sleep < 60_000) "${sleep / 1000} s" else "${sleep / 60_000} min")
+    ScreenCareRow()
     Note("A taxa da tela fica em Energia, no menu.", Modifier.padding(top = 8.dp))
 }
 

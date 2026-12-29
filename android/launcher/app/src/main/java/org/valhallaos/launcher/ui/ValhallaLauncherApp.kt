@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -92,6 +93,7 @@ fun ValhallaLauncherApp(
     val context = LocalContext.current
     val launcher = remember { GameLauncher(context) }
     val tools = remember { GamePrefs.of(context) }
+    val care = remember { ScreenCare.of(context) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = lifecycle.coroutineScope
     // Attached to one item of whichever page is showing: the item to start on.
@@ -535,6 +537,7 @@ fun ValhallaLauncherApp(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .offset { care.shift }
                 .safeDrawingPadding()
                 .onFocusChanged { hasFocus = it.hasFocus },
         ) {
@@ -655,6 +658,7 @@ fun ValhallaLauncherApp(
         SideMenu(menu, cursor, { goTo(MenuEntry.entries[it]) }) { menu = false }
         QuestionBox(question, cursor, ::answer) { question = null }
         PerformanceDrawer(panel, power, ::setPanel)
+        Dusk(care)
     } }
 }
 

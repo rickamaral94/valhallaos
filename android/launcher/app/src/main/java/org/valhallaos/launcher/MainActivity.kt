@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -33,6 +34,7 @@ import org.valhallaos.launcher.supervisor.StickLights
 import org.valhallaos.launcher.supervisor.supervisorFor
 import org.valhallaos.launcher.ui.ArtLoader
 import org.valhallaos.launcher.ui.GamepadRouter
+import org.valhallaos.launcher.ui.ScreenCare
 import org.valhallaos.launcher.ui.ValhallaLauncherApp
 import org.valhallaos.launcher.ui.isConsole
 import org.valhallaos.launcher.ui.theme.ValhallaLauncherTheme
@@ -46,6 +48,9 @@ class MainActivity : ComponentActivity() {
     private val power by lazy { Power(supervisorFor(applicationContext)) }
     private val lights by lazy { StickLights.of(applicationContext) }
     private val gamepad = GamepadRouter()
+    private val care by lazy { ScreenCare.of(this) }
+    private var lighting = 0 // the key whose press only lit the page
+    private var lightingTouch = false
     private val library by lazy { Library(applicationContext) }
     private var covers: Job? = null
     private var covered = false // by another page, without having stopped
@@ -145,6 +150,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         library.shown()
+        care.start()
         if (covered) quickReturn()
         covered = false
     }
@@ -152,6 +158,7 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         covered = true
+        care.stop()
         returning?.cancel()
     }
 
@@ -173,14 +180,34 @@ class MainActivity : ComponentActivity() {
     }
 
     @SuppressLint("RestrictedApi") // false positive on ComponentActivity.dispatchKeyEvent
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        gamepad.route(
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val lit = care.touched()
+        if (lit && event.action == KeyEvent.ACTION_DOWN && event.keyCode !in VOLUME) lighting = event.keyCode
+        if (lighting != 0 && event.keyCode == lighting) {
+            if (event.action == KeyEvent.ACTION_UP) lighting = 0
+            return true
+        }
+        return gamepad.route(
             event,
             onBack = { onBackPressedDispatcher.onBackPressed() },
             dispatch = { super.dispatchKeyEvent(it) },
         ) || super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val lit = care.touched()
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) lightingTouch = lit
+        return lightingTouch || super.dispatchTouchEvent(event)
+    }
+
+    /** The sticks. */
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        care.touched()
+    }
 
     private companion object {
         const val QUICK_RETURN_MS = 700L
+        val VOLUME = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE)
     }
 }
