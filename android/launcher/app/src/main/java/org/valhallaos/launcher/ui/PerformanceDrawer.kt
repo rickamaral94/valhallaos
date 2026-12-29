@@ -12,10 +12,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -92,21 +90,20 @@ internal fun PerformanceDrawer(
     val view = LocalView.current
     val keyboard = LocalSoftwareKeyboardController.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var history by remember { mutableStateOf(emptyList<Sample>()) }
+    var sample by remember { mutableStateOf(Sample()) }
     val toggle by rememberUpdatedState(setOpen)
     LaunchedEffect(open) {
         if (!open) {
-            history = emptyList()
+            sample = Sample()
             return@LaunchedEffect
         }
         keyboard?.hide()
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            history = emptyList()
+            sample = Sample()
             while (true) {
                 val hz = view.display?.refreshRate?.takeIf { it.isFinite() }?.roundToInt()
                 val device = withContext(Dispatchers.IO) { androidSample(context.applicationContext, hz) }
-                val sample = device.copy(state = power.sample())
-                history = history.takeLast(23) + sample
+                sample = device.copy(state = power.sample())
                 delay(2000)
             }
         }
@@ -131,18 +128,17 @@ internal fun PerformanceDrawer(
             enter = slideInHorizontally(tween(210)) { it }, exit = slideOutHorizontally(tween(165)) { it }) {
             val mode = (picked ?: power.state?.global?.mode)?.takeUnless { power.isSimulated }
             PanelBody(
-                history, power.isSimulated,
-                switch = { if (mode != null) ModeButton(mode, power.globalModes(), picked != null, problem, onNext) },
+                sample, power.isSimulated,
+                switch = { notice -> if (mode != null) ModeButton(mode, power.globalModes(), picked != null, problem ?: notice, onNext) },
             ) { toggle(false) }
         }
     }
 }
 
+/** Everything at one glance: it has to fit without sliding (PanelFitTest). */
 @Composable
-internal fun PanelBody(history: List<Sample>, preview: Boolean, switch: @Composable () -> Unit = {}, close: () -> Unit) {
-    val sample = history.lastOrNull() ?: Sample()
+internal fun PanelBody(sample: Sample, preview: Boolean, switch: @Composable (String?) -> Unit = {}, close: () -> Unit) {
     val state = sample.state
-    val muted = ValhallaColors.Muted
     val onClose by rememberUpdatedState(close)
     Column(Modifier.fillMaxHeight().width(330.dp)
         .background(Color(0xFF0B1B2B))
@@ -152,61 +148,54 @@ internal fun PanelBody(history: List<Sample>, preview: Boolean, switch: @Composa
                 onDragStart = { drag = 0f }, onDragEnd = { if (drag > 40.dp.toPx()) onClose() },
             ) { _, dx -> drag += dx }
         }
-        .safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 18.dp)
+        .safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 14.dp)
         .semantics { paneTitle = "Desempenho" },
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            GlyphIcon(Glyph.GAUGE, 27.dp, Color.White)
-            Text("Desempenho", Modifier.weight(1f).padding(start = 13.dp), fontSize = 24.sp, lineHeight = 29.sp,
+            GlyphIcon(Glyph.GAUGE, 25.dp, Color.White)
+            Text("Desempenho", Modifier.weight(1f).padding(start = 12.dp), fontSize = 22.sp, lineHeight = 27.sp,
                 fontWeight = FontWeight.ExtraBold, color = Color.White)
             Hint("B", "Fechar", Modifier.tap("Fechar desempenho", close))
         }
-        val mode = when {
+        // Only what is out of the ordinary takes a line of its own.
+        val notice = when {
             preview -> "Android · sem serviço Valhalla"
             state == null -> "Aguardando dados do Valhalla"
             !state.verified -> "Perfil não confirmado"
-            else -> state.modeLabel + if (state.limited) "" else " · ativo"
+            state.limited -> state.modeLabel
+            else -> null
         }
-        Text(mode, color = if (state?.limited == true) ValhallaColors.Warning else Ice, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-        switch()
-        Rule()
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-            ClockMeter("CPU principal", state?.cpuNowMhz, state?.cpuMhz, Ice)
-            ClockMeter("GPU", state?.gpuNowMhz, state?.gpuMhz, Sky)
-            val ram = if (sample.used != null && sample.total != null)
-                String.format(Locale.forLanguageTag("pt-BR"), "%.1f / %.1f GiB",
-                    sample.used / 1073741824.0, sample.total / 1073741824.0) else Missing
-            Meter("RAM em uso", ram, sample.used?.toFloat()?.div(sample.total ?: 1L), Violet)
-        }
-        Rule()
+        switch(notice)
+        if (preview && notice != null) Text(notice, color = Ice, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Reading("Bateria", sample.battery?.let { "$it%" })
             Reading("Chip", state?.temperatureC?.let { "$it °C" })
             Reading("Ventoinha", VendorFan.byId(state?.fanCurve.orEmpty())?.label ?: state?.fanLevel?.takeIf { it in 0..8 }?.let { "$it / 8" })
-            Reading("Tela", sample.hz?.let { "$it Hz" })
         }
         Rule()
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Bateria", Modifier.weight(1f), color = muted, fontSize = 14.sp)
-            val temp = sample.batteryTemp?.let { "${(it / 10f).roundToInt()} °C" }
-            Text(listOfNotNull(sample.battery?.let { "$it%" }, temp).joinToString("   ·   ").ifEmpty { Missing },
-                color = Color.White, fontWeight = FontWeight.Bold)
+        ClockMeter("CPU principal", state?.cpuNowMhz, state?.cpuMhz, Ice)
+        ClockMeter("GPU", state?.gpuNowMhz, state?.gpuMhz, Sky)
+        val ram = if (sample.used != null && sample.total != null)
+            String.format(Locale.forLanguageTag("pt-BR"), "%.1f / %.1f GiB",
+                sample.used / 1073741824.0, sample.total / 1073741824.0) else Missing
+        Meter("RAM em uso", ram, sample.used?.toFloat()?.div(sample.total ?: 1L), Violet)
+        Rule()
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Reading("Tela", sample.hz?.let { "$it Hz" })
+            Reading("Bateria", sample.batteryTemp?.let { "${(it / 10f).roundToInt()} °C" })
+            Spacer(Modifier.weight(1f))
         }
-        if (history.any { it.state?.cpuNowMhz != null || it.state?.gpuNowMhz != null }) {
-            Rule()
-            ClockHistory(history)
-        }
-        Text("Frequência atual / teto  ·  — sem leitura", color = muted, fontSize = 12.sp, lineHeight = 16.sp)
     }
 }
 
 /** One button for all the modes: each press goes to the next, in its own colour. */
 @Composable
-private fun ModeButton(mode: PowerProfile, modes: List<PowerProfile>, changing: Boolean, problem: String?, onNext: () -> Unit) {
+internal fun ModeButton(mode: PowerProfile, modes: List<PowerProfile>, changing: Boolean, problem: String?, onNext: () -> Unit) {
     val color by animateColorAsState(colorOf(mode), tween(160), label = "mode")
     val next by rememberUpdatedState(onNext)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
-            Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(CORNER))
+            Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(CORNER))
                 .background(color.copy(alpha = .26f)).border(2.dp, color, RoundedCornerShape(CORNER))
                 .tap("Trocar o modo. Agora: ${mode.label}") { next() }.padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -218,8 +207,8 @@ private fun ModeButton(mode: PowerProfile, modes: List<PowerProfile>, changing: 
             }
         }
         Text(
-            problem ?: if (changing) "Trocando…" else "Aperte A para trocar o modo do console",
-            color = if (problem != null) ValhallaColors.Warning else ValhallaColors.Muted, fontSize = 12.sp, lineHeight = 16.sp,
+            if (changing) "Trocando…" else problem ?: "Aperte A para trocar o modo do console",
+            color = if (problem != null && !changing) ValhallaColors.Warning else ValhallaColors.Muted, fontSize = 12.sp, lineHeight = 16.sp,
         )
     }
 }
@@ -244,48 +233,13 @@ private fun ClockMeter(name: String, now: Int?, limit: Int?, color: Color) {
 
 @Composable
 internal fun Meter(name: String, value: String, fraction: Float?, color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(name, Modifier.weight(1f), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        Text(value, fontSize = 14.sp, color = ValhallaColors.OnSurface)
-    }
-    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color(0xFF2A4259))) {
-        if (fraction != null) Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(color, CircleShape))
-    }
-}
-
-
-/** Samples in chronological order. Leave gaps when a driver has no reading. */
-@Composable
-private fun ClockHistory(history: List<Sample>) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Frequência / teto", Modifier.weight(1f), fontSize = 12.sp, color = ValhallaColors.Muted)
-            Text("CPU", color = Ice, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            Text("GPU", Modifier.padding(start = 14.dp), color = Sky, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text(name, Modifier.weight(1f), color = Color.White, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
+            Text(value, fontSize = 14.sp, lineHeight = 19.sp, color = ValhallaColors.OnSurface)
         }
-        Canvas(Modifier.fillMaxWidth().height(70.dp).padding(2.dp)) {
-            for (i in 0..2) {
-                val y = size.height * i / 2f
-                drawLine(Color(0x22FFFFFF), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
-            }
-            fun trace(color: Color, cpu: Boolean) {
-                var previous: Offset? = null
-                history.forEachIndexed { i, sample ->
-                    val now = if (cpu) sample.state?.cpuNowMhz else sample.state?.gpuNowMhz
-                    val max = if (cpu) sample.state?.cpuMhz else sample.state?.gpuMhz
-                    if (now == null || max == null || max <= 0) {
-                        previous = null
-                    } else {
-                        val x = size.width * (24 - history.size + i) / 23f
-                        val point = Offset(x, size.height * (1f - (now.toFloat() / max).coerceIn(0f, 1f)))
-                        previous?.let { drawLine(color, it, point, 1.6.dp.toPx()) }
-                        drawCircle(color, if (i == history.lastIndex) 2.4.dp.toPx() else 1.dp.toPx(), point)
-                        previous = point
-                    }
-                }
-            }
-            trace(Ice, true)
-            trace(Sky, false)
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color(0xFF2A4259))) {
+            if (fraction != null) Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(color, CircleShape))
         }
     }
 }

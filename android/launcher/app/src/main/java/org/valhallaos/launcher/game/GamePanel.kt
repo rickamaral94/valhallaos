@@ -9,6 +9,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -53,6 +54,7 @@ import org.valhallaos.launcher.ui.Meter
 import org.valhallaos.launcher.ui.Reading
 import org.valhallaos.launcher.ui.Sky
 import org.valhallaos.launcher.ui.Violet
+import org.valhallaos.launcher.ui.colorOf
 import org.valhallaos.launcher.ui.tap
 import org.valhallaos.launcher.ui.theme.ValhallaColors
 import org.valhallaos.launcher.ui.theme.ValhallaLauncherTheme
@@ -199,6 +201,8 @@ internal fun GamePanel(
             } finally {
                 busy = false
             }
+            delay(TOLD_MS)
+            if (!busy) told = null
         }
     }
     val meters = now?.meters
@@ -212,11 +216,15 @@ internal fun GamePanel(
                     onDragStart = { drag = 0f }, onDragEnd = { if (drag > 40.dp.toPx()) onClose() },
                 ) { _, dx -> drag += dx }
             }
-            .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(13.dp),
+            .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("No jogo", Modifier.weight(1f), fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            Text(
+                meters?.fps?.let { decimal(it) } ?: MISSING,
+                fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.ExtraBold, color = Ice,
+            )
+            Text("FPS na tela", Modifier.weight(1f).padding(start = 10.dp), color = ValhallaColors.Muted, fontSize = 13.sp)
             Text(
                 "Fechar",
                 Modifier.tap("Fechar menu do jogo", close).background(Color(0xFF1D364C), RoundedCornerShape(3.dp))
@@ -224,56 +232,41 @@ internal fun GamePanel(
                 color = Color.White, fontSize = 13.sp,
             )
         }
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                meters?.fps?.let { decimal(it) } ?: MISSING,
-                fontSize = 46.sp, lineHeight = 48.sp, fontWeight = FontWeight.ExtraBold, color = Ice,
-            )
-            Text("FPS na tela", Modifier.padding(start = 10.dp, bottom = 8.dp), color = ValhallaColors.Muted, fontSize = 13.sp)
-        }
-        Column(
-            Modifier.fillMaxWidth().background(Color(0x66101927), RoundedCornerShape(3.dp)).padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(11.dp),
-        ) {
-            Meter(
-                "GPU", listOfNotNull(meters?.gpuBusy?.let { "$it%" }, meters?.gpuMhz?.let { "$it MHz" }).joined(),
-                meters?.gpuBusy?.div(100f), Sky,
-            )
-            Meter("CPU principal", meters?.cpuMhz?.let { "$it MHz" } ?: MISSING, meters?.cpuMhz?.div(CPU_TOP_MHZ), Ice)
-            val ram = now?.ram
-            Meter(
-                "RAM em uso", ram?.let { "${decimal(it.used / GIB)} / ${decimal(it.total / GIB)} GiB" } ?: MISSING,
-                ram?.let { it.used.toFloat() / it.total }, Violet,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Meter(
+            "GPU", listOfNotNull(meters?.gpuBusy?.let { "$it%" }, meters?.gpuMhz?.let { "$it MHz" }).joined(),
+            meters?.gpuBusy?.div(100f), Sky,
+        )
+        Meter("CPU principal", meters?.cpuMhz?.let { "$it MHz" } ?: MISSING, meters?.cpuMhz?.div(CPU_TOP_MHZ), Ice)
+        val ram = now?.ram
+        Meter(
+            "RAM em uso", ram?.let { "${decimal(it.used / GIB)} / ${decimal(it.total / GIB)} GiB" } ?: MISSING,
+            ram?.let { it.used.toFloat() / it.total }, Violet,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Reading("CPU", meters?.cpuC?.let { "$it °C" })
             Reading("GPU", meters?.gpuC?.let { "$it °C" })
-            Reading("Bateria", battery?.let { "${it.celsius.roundToInt()} °C" })
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Bateria", Modifier.weight(1f), color = ValhallaColors.Muted, fontSize = 14.sp)
-            Text(
-                listOfNotNull(battery?.let { "${it.percent}%" }, battery?.watts?.let { "${decimal(it)} W" }).joined(),
-                color = Color.White, fontWeight = FontWeight.Bold,
-            )
+            Reading("Bateria", battery?.let { "${it.percent}%" })
+            Reading("Consumo", battery?.watts?.let { "${decimal(it)} W" })
         }
         modes?.let { ModeRow(it.now()) { mode -> run("Mudando para ${mode.label}…") { it.set(mode) } } }
-        now?.cooling?.takeIf { it.isNotEmpty() }?.let {
+        val shown = when (hud) {
+            HudMode.OFF -> "não"
+            HudMode.SIMPLE -> "simples"
+            HudMode.FULL -> "todos"
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Action("Números: $shown", Modifier.weight(1f), nextHud)
+            freeMemory?.let { Action("Liberar memória", Modifier.weight(1f)) { run("Liberando…", it) } }
+        }
+        placeTouches?.let { Action("Posicionar toques", Modifier.fillMaxWidth(), it) }
+        // One line for both: what was just asked for, or else what heat is doing.
+        val heat = now?.cooling?.takeIf { it.isNotEmpty() }?.let { "Esfriando: $it mais lento por enquanto. Volta sozinho." }
+        (told ?: heat)?.let {
             Text(
-                "Esfriando: $it mais lento por enquanto. Volta sozinho.",
-                Modifier.fillMaxWidth(), color = ValhallaColors.Warning, fontSize = 13.sp, textAlign = TextAlign.Center,
+                it, Modifier.fillMaxWidth(), color = if (told == null) ValhallaColors.Warning else Ice,
+                fontSize = 13.sp, lineHeight = 16.sp, textAlign = TextAlign.Center,
             )
         }
-        freeMemory?.let { Action("Liberar memória") { run("Liberando…", it) } }
-        told?.let { Text(it, Modifier.fillMaxWidth(), color = Ice, fontSize = 13.sp, textAlign = TextAlign.Center) }
-        val shown = when (hud) {
-            HudMode.OFF -> "desligado"
-            HudMode.SIMPLE -> "simples"
-            HudMode.FULL -> "completo"
-        }
-        Action("Números sobre o jogo: $shown", nextHud)
-        placeTouches?.let { Action("Posicionar toques", it) }
     }
 }
 
@@ -285,7 +278,8 @@ private fun ModeRow(now: PowerProfile?, choose: (PowerProfile) -> Unit) {
             Text(
                 SHORT.getValue(mode),
                 Modifier.weight(1f).tap("Modo ${mode.label}") { choose(mode) }
-                    .background(if (on) ValhallaColors.PanelSelected else Color(0xFF1D364C), RoundedCornerShape(3.dp)).padding(vertical = 11.dp),
+                    .background(if (on) colorOf(mode).copy(alpha = .3f) else Color(0xFF1D364C), RoundedCornerShape(3.dp))
+                    .border(1.5.dp, if (on) colorOf(mode) else Color.Transparent, RoundedCornerShape(3.dp)).padding(vertical = 10.dp),
                 color = Color.White, fontSize = 12.sp, maxLines = 1,
                 fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
             )
@@ -299,11 +293,11 @@ private val SHORT = mapOf(
 )
 
 @Composable
-private fun Action(label: String, action: () -> Unit) {
+private fun Action(label: String, modifier: Modifier, action: () -> Unit) {
     Text(
         label,
-        Modifier.fillMaxWidth().tap(label, action).background(Color(0xFF1D364C), RoundedCornerShape(3.dp)).padding(13.dp),
-        color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+        modifier.tap(label, action).background(Color(0xFF1D364C), RoundedCornerShape(3.dp)).padding(vertical = 11.dp),
+        color = Color.White, fontSize = 13.sp, maxLines = 1, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
     )
 }
 
@@ -312,6 +306,7 @@ private fun List<String>.joined() = if (isEmpty()) MISSING else joinToString("  
 private fun decimal(value: Double) = String.format(Locale.forLanguageTag("pt-BR"), "%.1f", value)
 
 private const val READ_MS = 1_000L
+private const val TOLD_MS = 6_000L
 private const val GIB = 1_073_741_824.0
 private const val CPU_TOP_MHZ = 3_187f // the prime core's stock ceiling
 private const val MISSING = "—"
