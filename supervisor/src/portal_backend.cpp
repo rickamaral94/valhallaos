@@ -35,6 +35,7 @@ constexpr const char* kBattery = "sys/class/power_supply/battery";
 // pwm-fan "cooling-levels" of the Portal's device tree.
 constexpr int kFanPwm[] = {0, 40, 65, 75, 90, 100, 120, 150, 175};
 constexpr int kFanMaxLevel = 8;
+constexpr int kFanCoolerTicks = 8;  // one a second during a game
 constexpr double kFanQuietBelowC = 45;  // first point of every profile curve
 
 bool starts_with(const std::string& s, const char* prefix) { return s.rfind(prefix, 0) == 0; }
@@ -405,7 +406,7 @@ int PortalBackend::fan_level_for(int percent) {
 
 int PortalBackend::fan_level() { return static_cast<int>(number(fan_).value_or(-1)); }
 
-bool PortalBackend::cool(const Sensors* sample) {
+bool PortalBackend::cool(const Sensors* sample, bool steady) {
   const auto current = number(fan_);
   if (!current) return false;
   auto hottest = [this](const std::vector<std::string>& zones) {
@@ -427,17 +428,22 @@ bool PortalBackend::cool(const Sensors* sample) {
   const int percent = it == asked_.end() ? 0 : std::atoi(it->second.c_str());
   if (!curve_.empty() && percent < 100) {
     const double hot = std::max(cpu, gpu);
-    if (hot < 0) return finish_fan(*current, kFanMaxLevel);
+    if (hot < 0) return finish_fan(*current, kFanMaxLevel, steady);
     // Sensors jump under load: slow down only once it is 5 °C cooler.
     curve_level_ = std::max(fan_level_for(curve_percent(curve_, hot)),
                             std::min(curve_level_, fan_level_for(curve_percent(curve_, hot + 5))));
-    return finish_fan(*current, std::max(stock_level_, curve_level_));
+    return finish_fan(*current, std::max(stock_level_, curve_level_), steady);
   }
   const bool quiet = percent < 100 && std::max(cpu, gpu) < kFanQuietBelowC;
-  return finish_fan(*current, std::max(stock_level_, quiet ? 0 : fan_level_for(percent)));
+  return finish_fan(*current, std::max(stock_level_, quiet ? 0 : fan_level_for(percent)),
+                    steady);
 }
 
-bool PortalBackend::finish_fan(long current, int target) {
+bool PortalBackend::finish_fan(long current, int target, bool steady) {
+  // A game swings 10 °C within seconds. Speed up at once, slow down only after
+  // it has stayed cooler; a new setting (not steady) counts at once.
+  if (steady && target < own_level_ && ++cooler_ < kFanCoolerTicks) target = own_level_;
+  else cooler_ = 0;
   // Above the target by the kernel's own decision: leave it alone.
   if (current == target || (current > target && current != own_level_)) return true;
   std::string error;

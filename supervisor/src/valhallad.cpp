@@ -135,10 +135,16 @@ int main(int argc, char** argv) {
     audit_file.flush();
 
     pollfd p{listener, POLLIN, 0};
-    // A game heats and cools all the time: the fan is put back before it slows down.
-    if (daemon.in_session()) backend.hold_fan();
-    const double wait = std::max(0.0, std::min(next_tick - monotonic(), daemon.in_session() ? 0.15 : 5.0));
-    if (::poll(&p, 1, static_cast<int>(wait * 1000) + 1) > 0) {
+    // In a game the kernel pulls the fan down up to 13 times a second: it is put
+    // back before the blades slow down.
+    int ready = 0;
+    do {
+      if (daemon.in_session()) backend.hold_fan();
+      const double nap = !daemon.in_session() ? 5.0 : backend.holds_fan() ? 0.02 : 0.15;
+      const double wait = std::max(0.0, std::min(next_tick - monotonic(), nap));
+      ready = ::poll(&p, 1, static_cast<int>(wait * 1000) + 1);
+    } while (ready == 0 && monotonic() < next_tick);
+    if (ready > 0) {
       serve_line(listener, 512, 0.5, [&](const std::string& line, int uid) {
         return daemon.handle(line, uid, uid_of(packages, kLauncherPackage), monotonic(), wall());
       });

@@ -267,7 +267,7 @@ void Daemon::tick(double now, std::int64_t epoch) {
   sense(now);
   if (!plan_) {
     if (now >= retry_at_) apply(now, epoch, kRootUid, false);
-    else backend_.cool(&sensors_);
+    else backend_.cool(&sensors_, in_session());
     return;
   }
   const PolicyInput in = input(now);
@@ -285,7 +285,7 @@ void Daemon::tick(double now, std::int64_t epoch) {
     apply(now, epoch, kRootUid, false);
   } else {
     // Use this tick's raw CPU/GPU sample before any clock readback retries.
-    const bool cooled = backend_.cool(&sensors_);
+    const bool cooled = backend_.cool(&sensors_, in_session());
     verified_ = backend_.reassert() && cooled;
     note_ = explain(next);
     if (!keep_floors(floors_for(next, in, session_ && backend_.screen_on()), epoch)) note_ = "o kernel recusou um dos pisos de velocidade";

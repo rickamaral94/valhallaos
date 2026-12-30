@@ -86,11 +86,13 @@ class PortalBackend : public ISysfsBackend {
     bool limited = false;
   };
   Clocks clocks() const;
-  // Keeps the fan at the profile's speed, never below the stock curve.
-  bool cool(const Sensors* sample = nullptr);
+  // Keeps the fan at the profile's speed, never below the stock curve. Steady,
+  // in a game: it slows down only after eight calls in a row that ask for less.
+  bool cool(const Sensors* sample = nullptr, bool steady = false);
   // The kernel's own governor pulls the fan down to its curve whenever a chip
   // crosses 5 °C. Between two cool(): puts back the level last decided.
   bool hold_fan();
+  bool holds_fan() const { return own_level_ > 0; }
   int fan_level();
   // The person's own curve; empty follows the energy mode. It can only add
   // cooling: the stock curve and the 100 % of an emergency always win.
@@ -117,7 +119,7 @@ class PortalBackend : public ISysfsBackend {
   const std::vector<std::string>& paths(Node node) const;
   bool enforce(Node node, long limit);
 
-  bool finish_fan(long current, int target);
+  bool finish_fan(long current, int target, bool steady);
 
   std::string root_;
   std::string problem_ = "ainda procurando o hardware";
@@ -134,6 +136,7 @@ class PortalBackend : public ISysfsBackend {
   int curve_level_ = 0;
   int stock_level_ = 0;
   int own_level_ = -1;  // last fan level written by us
+  int cooler_ = 0;      // ticks in a row that asked for less
 };
 
 }  // namespace valhalla

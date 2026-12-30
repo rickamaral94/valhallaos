@@ -363,6 +363,28 @@ static void the_kernel_does_not_make_the_fan_hunt() {
   CHECK(r.backend.hold_fan() && r.portal.fan() == 8);
 }
 
+static void the_fan_rises_at_once_and_slows_down_later() {
+  Rig r;
+  r.ask("session id=g mode=balanced hz=120");
+  r.portal.heat(80);
+  r.run(1);
+  const int level = r.portal.fan();
+  for (int swing = 0; swing < 5; ++swing) {  // 12 °C up and down, as in FC 27
+    r.portal.heat(64);
+    r.run(4);
+    CHECK(r.portal.fan() == level);
+    r.portal.heat(80);
+    r.run(1);
+    CHECK(r.portal.fan() == level);
+  }
+  r.portal.heat(50);
+  r.run(20);
+  CHECK(r.portal.fan() < level);
+  r.portal.heat(85);
+  r.run(1);
+  CHECK(r.portal.fan() == 8);
+}
+
 static void the_fan_is_never_below_stock() {
   CHECK(PortalBackend::stock_fan_level(54, 49, 46) == 0);
   CHECK(PortalBackend::stock_fan_level(55, 0, 0) == 2 && PortalBackend::stock_fan_level(85, 0, 0) == 8);
@@ -644,6 +666,7 @@ int main() {
   a_crash_leaves_nothing_held_up();
   a_rounded_floor_is_let_go();
   the_kernel_does_not_make_the_fan_hunt();
+  the_fan_rises_at_once_and_slows_down_later();
   the_fan_is_never_below_stock();
   drift_is_corrected_and_reported();
   lower_limits_are_respected_per_policy();
