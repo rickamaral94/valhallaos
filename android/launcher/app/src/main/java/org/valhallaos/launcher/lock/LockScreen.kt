@@ -22,7 +22,8 @@ import org.valhallaos.launcher.ui.isConsole
 /**
  * Valhalla's own screen in front of Android's lock. It only covers the lock:
  * the PIN is still asked, checked and kept by Android, and this app never sees
- * it. If the launcher is not running, Android's lock screen shows as always.
+ * it. Without a PIN, leaving this screen is all there is. If the launcher is not
+ * running, Android's lock screen shows as always.
  *
  * It also runs before the first PIN after a restart, when the app's normal
  * storage is still encrypted: only device-protected storage is read here.
@@ -50,8 +51,7 @@ object LockScreen {
     }
 
     fun show(context: Context) {
-        val keyguard = context.getSystemService(KeyguardManager::class.java) ?: return
-        if (!enabled(context) || !keyguard.isDeviceSecure) return
+        if (!enabled(context)) return
         val screen = Intent(context, LockActivity::class.java).addFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_NO_USER_ACTION,
         )
@@ -63,11 +63,13 @@ object LockScreen {
     }
 }
 
-/** The device has just started and nobody has typed the PIN yet. */
+/** The device has just started: nobody has typed the PIN yet, or there is none and Android waits for a swipe. */
 class BootLock : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (SafeStart.on) return
-        if (intent.action == Intent.ACTION_LOCKED_BOOT_COMPLETED && !LockScreen.unlockedOnce(context)) LockScreen.show(context)
+        if (intent.action != Intent.ACTION_LOCKED_BOOT_COMPLETED) return
+        val waiting = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+        if (waiting || !LockScreen.unlockedOnce(context)) LockScreen.show(context)
     }
 }
 
