@@ -1,37 +1,32 @@
-# Valhalla OS — Odin 2 Portal Pro
+# Valhalla OS — Odin 2 Portal
 
-> Renomeado de AmaralOS para Valhalla OS em 26/12/2026. O diretório de
-> Este repositório é a casa pública do projeto para avaliação por outros agentes.
+**[Report for AYN, in English](docs/ayn-report.md)**
 
-Protótipo de projeto, **sem flash e sem alteração no aparelho**. Root foi
-liberado pelo Ricardo para o desenho (26/12/2026), mas só executa depois do
-gate de backup + firmware stock da AYN.
+Transforma o AYN Odin 2 Portal num console: launcher próprio, feito para o controle, e um
+serviço de energia, sobre a LineageOS 24 oficial (Android 17). Projeto independente, sem
+vínculo com a AYN, a Qualcomm ou a LineageOS.
 
-Objetivo: uma camada gaming sobre fork do LineageOS oficial `odin2portal`, focada em jogos portados e emuladores, com:
+## Estado em 30/12/2026
 
-- quatro modos de energia: Econômico, Balanceado, Performance (topo original
-  do chip) e Ultra Performance (o mesmo com GPU a 692 MHz; de 700 para cima ela não funciona no Portal);
-- supervisor térmico independente, com redução automática e corte do overclock;
-- frontend exclusivo, controlado pelo gamepad, como tela inicial, com seção Aplicativos estilo SteamOS;
-- gerenciador Turnip por jogo/emulador, com rollback;
-- medição A/B comparável antes de qualquer promessa de ganho;
-- OTA próprio assinado e caminho de volta à stock confirmado antes do primeiro flash;
-- root controlado: KernelSU preferido (Magisk fallback), supervisor único
-  privilegiado, allowlist default-deny, concessão por jogo sem `su` direto,
-  auditoria com cadeia de hash e rollback;
-- preset verificado por jogo (selo só com evidência medida), overlay leve com
-  orçamento de custo, suspensão por freeze, biblioteca unificada, cache de
-  shader por jogo, backup automático de saves e OTA A/B com rollback.
+**A 0.41.0 roda num Odin 2 Portal Pro.** Tudo o que foi medido vem desse único aparelho.
 
-## Estado
+- Liga direto no launcher, com tela de bloqueio, menus, volume e botão de ligar próprios.
+- Quatro modos de energia, gerais ou por jogo: Econômico (GPU até 401 MHz), Balanceado (550),
+  Performance (680, o topo original) e Ultra (692, só por jogo).
+- 692 MHz rende cerca de 1% a mais no jogo medido. De 700 para cima a GPU desaba neste aparelho.
+- Ventoinha automática ou com curva própria, luzes dos analógicos, painel de desempenho,
+  testador de controle, proteção da tela OLED e modo streaming.
+- 160 testes automáticos do launcher: 154 passaram, 6 pulados, nenhuma falha.
 
-O launcher e o serviço de energia (`valhallad`) estão prontos para entrar na ROM
-e testados juntos no computador; já existe um pacote sobre a LineageOS oficial, que
-ainda não foi instalado em nenhum aparelho.
-Veja `rom/README.md` e `docs/supervisor-no-sistema.md`. As ferramentas de
-`tools/` só validam e simulam: nada neste repositório altera o aparelho sozinho.
+**Falta testar:** bateria por hora, sessão longa com calor, todos os botões no testador, TV por
+USB-C, atraso do streaming e a restauração completa da AYN.
 
-## Como testar o protótipo
+## Instalar
+
+Só para quem tem o firmware original da AYN **para o Portal**, sabe restaurá-lo e tem cópia dos
+dados. A instalação apaga tudo. Passo a passo e volta: `rom/package/LEIA-ME.md`.
+
+## Como testar as ferramentas do PC
 
 ```bash
 cd valhallaos
@@ -81,7 +76,7 @@ Exemplo de bloqueio esperado: Ultra com bateria baixa ou temperatura alta é reb
 
 ## Regra inegociável
 
-Sem pacote stock oficial da AYN + procedimento de restauração confirmado + backup verificado, **não há flash**. Overclock também não entra em build pública antes de medição térmica repetida no aparelho do Ricardo.
+Sem pacote stock oficial da AYN + procedimento de restauração confirmado + backup verificado, **não há flash**. Overclock também não entra em build pública antes de medição térmica repetida no aparelho do dono.
 
 ## Avaliação por outros agentes
 

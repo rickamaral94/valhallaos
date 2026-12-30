@@ -13,8 +13,9 @@ O que esta pasta acrescenta à ROM `lineage_odin2portal`:
 O Launcher3 continua instalado: é ele que desenha os aplicativos recentes.
 
 **Estado:** o serviço compila para arm64 e a política SELinux completa compila,
-em `user` e `userdebug`, com as fontes de `lineage-24.0`. **A ROM inteira ainda
-não foi compilada e nada rodou no aparelho.**
+em `user` e `userdebug`, com as fontes de `lineage-24.0`. O pacote sobre a LineageOS
+oficial roda num Odin 2 Portal desde 29/12/2026 (0.41.0 desde 30/12). **A ROM inteira
+ainda não foi compilada.**
 
 ## Antes de tudo
 
@@ -55,7 +56,7 @@ atual do aparelho. O pacote dessa versão foi montado no Windows, com o debugfs 
 Cygwin: 7 arquivos novos, 3 de SELinux alterados e os demais idênticos aos
 oficiais. A permissão `DUMP` do launcher está declarada em
 `org.valhallaos.supervisor.xml`; sem isso o aparelho não terminaria de ligar.
-**Falta ligar num Odin.** O patch de GPU a 719 MHz (`../kernel/for-galaxy`) saiu do
+Ligou no Odin em 29/12/2026. O patch de GPU a 719 MHz (`../kernel/for-galaxy`) saiu do
 pacote e da ROM: neste aparelho ele derruba os jogos para cerca de 1 FPS.
 
 ### O que esconde o Android

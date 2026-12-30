@@ -1,6 +1,6 @@
 # Registros do Odin 2 Portal
 
-Medições e decisões feitas no aparelho, com o firmware original da AYN. Cada
+Medições e decisões feitas no aparelho, quase todas com o firmware original da AYN. Cada
 arquivo diz o que passou, o que falhou e o que não foi testado. Caminhos como
 `build/os` ou `C:\valhalla` são do PC de trabalho e não estão no repositório.
 

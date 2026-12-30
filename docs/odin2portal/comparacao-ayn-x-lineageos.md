@@ -1,5 +1,7 @@
 # Sistema da AYN x LineageOS no Odin 2 Portal (26/12/2026)
 
+> Levantamento feito antes da instalação. O Valhalla roda na LineageOS desde 29/12/2026; o resultado está em `../ayn-report.md`.
+
 Decisão do dono: base LineageOS, sem perder o que o Odin já faz hoje.
 
 Fontes: AYN = lido neste aparelho (firmware 338) e nos textos dos apps da AYN.

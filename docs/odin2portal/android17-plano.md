@@ -2,7 +2,8 @@
 
 Decisão de 29/12/2026: a base volta a ser o LineageOS 24.0 (Android 17), que é
 oficial para `odin2portal`. O sistema da AYN deixa de receber ajustes.
-**Nada desta lista foi testado no aparelho.** Lido no código `lineage-24.0` em 29/12/2026.
+**Instalado no Odin em 29/12/2026.** O texto abaixo é o plano, escrito antes; o resultado está em
+`../ayn-report.md`.
 
 ## Hardware
 | Parte | Na LineageOS | Falta no Valhalla |
