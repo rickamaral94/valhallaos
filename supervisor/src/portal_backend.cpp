@@ -279,7 +279,9 @@ bool PortalBackend::set_floors(const Floors& wanted) {
   auto raise = [&](const std::string& path, long high, long low, bool up) {
     const auto now = number(path);
     if (!now) return;
-    if (up ? *now < high : *now == high) ok = put(path, std::to_string(up ? high : low), &error) && ok;
+    // The kernel rounds a speed up to its table: 1996800 reads back as 2054400.
+    const bool ours = *now >= high && *now <= high + high / 20;
+    if (up ? *now < high : ours) ok = put(path, std::to_string(up ? high : low), &error) && ok;
   };
   for (const auto& max : cpu_perf_)
     raise(max.substr(0, max.rfind('/')) + "/scaling_min_freq", Floors::kCpuSteadyKhz, Floors::kCpuLowestKhz,
@@ -442,6 +444,13 @@ bool PortalBackend::finish_fan(long current, int target) {
   if (!put(fan_, std::to_string(target), &error)) return false;
   own_level_ = target;
   return true;
+}
+
+bool PortalBackend::hold_fan() {
+  const auto current = number(fan_);
+  if (!current || own_level_ < 0 || *current >= own_level_) return true;
+  std::string error;
+  return put(fan_, std::to_string(own_level_), &error);
 }
 
 int PortalBackend::curve_percent(const FanCurve& curve, double temp_c) {

@@ -342,6 +342,27 @@ static void a_crash_leaves_nothing_held_up() {
   CHECK(portal.held() == "547000 499200 0" && portal.gpu_min() == "220");
 }
 
+static void a_rounded_floor_is_let_go() {
+  Rig r;
+  r.ask("session id=g mode=ultra hz=120 confirm=1 cpu=4");
+  // What the Portal's kernel answers to 1996800 (30/12/2026).
+  r.portal.set("sys/devices/system/cpu/cpufreq/policy3/scaling_min_freq", "2054400");
+  r.ask("session id=g mode=ultra hz=120 confirm=1 cpu=0");
+  CHECK(r.portal.perf_min() == "499200");
+}
+
+static void the_kernel_does_not_make_the_fan_hunt() {
+  Rig r;
+  r.ask("session id=g mode=ultra hz=120 confirm=1");
+  r.portal.heat(80);
+  r.run(2);
+  const int level = r.portal.fan();
+  r.portal.set("sys/class/thermal/cooling_device12/cur_state", "4");
+  CHECK(level > 4 && r.backend.hold_fan() && r.portal.fan() == level);
+  r.portal.set("sys/class/thermal/cooling_device12/cur_state", "8");  // more is the kernel's right
+  CHECK(r.backend.hold_fan() && r.portal.fan() == 8);
+}
+
 static void the_fan_is_never_below_stock() {
   CHECK(PortalBackend::stock_fan_level(54, 49, 46) == 0);
   CHECK(PortalBackend::stock_fan_level(55, 0, 0) == 2 && PortalBackend::stock_fan_level(85, 0, 0) == 8);
@@ -621,6 +642,8 @@ int main() {
   each_game_has_its_processor_plan();
   a_kernel_without_the_extra_nodes_still_plays();
   a_crash_leaves_nothing_held_up();
+  a_rounded_floor_is_let_go();
+  the_kernel_does_not_make_the_fan_hunt();
   the_fan_is_never_below_stock();
   drift_is_corrected_and_reported();
   lower_limits_are_respected_per_policy();

@@ -88,6 +88,9 @@ class PortalBackend : public ISysfsBackend {
   Clocks clocks() const;
   // Keeps the fan at the profile's speed, never below the stock curve.
   bool cool(const Sensors* sample = nullptr);
+  // The kernel's own governor pulls the fan down to its curve whenever a chip
+  // crosses 5 °C. Between two cool(): puts back the level last decided.
+  bool hold_fan();
   int fan_level();
   // The person's own curve; empty follows the energy mode. It can only add
   // cooling: the stock curve and the 100 % of an emergency always win.
