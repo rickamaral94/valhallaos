@@ -71,13 +71,6 @@ The gain is small. In most games it will not be noticeable. We do not recommend 
 - Full restoration with AYN's firmware package. We have not needed it.
 - Any second unit. Another Odin 2 Portal may behave differently.
 
-## Questions for AYN
-
-1. Is there a factory limit on the QCS8550 GPU above 680 MHz in the Portal?
-2. Is there a recommended fan curve and a safe temperature limit for long sessions?
-3. Can you share documentation for the fan, stick lights and stick calibration, so that
-   community systems can match the stock behaviour?
-
 ## Source
 
 - `android/launcher`: launcher. `supervisor`: power service. `rom/package`: installer and SELinux rules.
