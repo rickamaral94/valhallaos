@@ -48,12 +48,13 @@ class LockActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        open = true
         setShowWhenLocked(true)
         enableEdgeToEdge()
-        val open = if (!LockScreen.unlockedOnce(this)) null else getSharedPreferences("library", Context.MODE_PRIVATE)
+        val game = if (!LockScreen.unlockedOnce(this)) null else getSharedPreferences("library", Context.MODE_PRIVATE)
             .run { getString("launchedTitle", null).takeIf { contains("launched") } }
         setContent {
-            ValhallaLauncherTheme { LockPage(open, onUnlock = ::unlock) }
+            ValhallaLauncherTheme { LockPage(game, onUnlock = ::unlock) }
         }
     }
 
@@ -80,6 +81,11 @@ class LockActivity : ComponentActivity() {
         if (keyguard.isKeyguardLocked) LockScreen.show(applicationContext)
     }
 
+    override fun onDestroy() {
+        if (isFinishing) open = false
+        super.onDestroy()
+    }
+
     private fun unlock() {
         if (!keyguard.isKeyguardLocked) return leave()
         keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
@@ -100,6 +106,11 @@ class LockActivity : ComponentActivity() {
             true
         }
         else -> super.dispatchKeyEvent(event)
+    }
+
+    companion object {
+        var open = false
+            private set
     }
 }
 

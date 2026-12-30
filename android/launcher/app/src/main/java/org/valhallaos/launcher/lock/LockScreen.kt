@@ -69,7 +69,8 @@ class BootLock : BroadcastReceiver() {
         if (SafeStart.on) return
         if (intent.action != Intent.ACTION_LOCKED_BOOT_COMPLETED) return
         val waiting = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
-        if (waiting || !LockScreen.unlockedOnce(context)) LockScreen.show(context)
+        // BootScreen has usually asked for it already.
+        if (!LockActivity.open && (waiting || !LockScreen.unlockedOnce(context))) LockScreen.show(context)
     }
 }
 

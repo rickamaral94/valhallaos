@@ -5,7 +5,7 @@ estilo SteamOS, controlada por gamepad, com biblioteca de jogos, seção
 Aplicativos e detalhe por jogo/app com modo de energia pedido ao
 supervisor.
 
-**Estado:** a 0.41.0 roda no Odin 2 Portal com Android 17 desde 30/12/2026. 160 testes, nenhuma falha, 6 pulados. No Windows, 2 testes de `LibraryTest` falham
+**Estado:** a 0.41.0 roda no Odin 2 Portal com Android 17 desde 30/12/2026. 0.42.0 (animação de partida nova) pronta: 163 testes, nenhuma falha, 6 pulados. No Windows, 2 testes de `LibraryTest` falham
 porque lá `renameTo` não substitui um arquivo existente; no Android substitui.
 `ValhallaOsTest` é pulado sem o binário do `valhallad`.
 

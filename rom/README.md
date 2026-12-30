@@ -63,7 +63,7 @@ pacote e da ROM: neste aparelho ele derruba os jogos para cerca de 1 FPS.
 
 | O que aparecia | Agora |
 |---|---|
-| Animação de ligar | `bootanimation.zip`, posta por `valhalla.rc` |
+| Animação de ligar | `bootanimation.zip`, desenhada por `bootanimation/BootAnimation.java` e posta por `valhalla.rc` |
 | "O telefone está iniciando" | `lock/BootScreen.kt` |
 | Barras, painel de cima e recentes | desligados por `console/AndroidBars.kt`, também dentro dos jogos |
 | Painel de volume | `console/VolumeOverlay.kt` assume as teclas, também nos jogos; `overlay/framework` faz o Android entregá-las |

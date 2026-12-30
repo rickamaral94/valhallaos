@@ -107,7 +107,8 @@
             android:launchMode="singleInstance"
             android:screenOrientation="sensorLandscape"
             android:showWhenLocked="true"
-            android:taskAffinity="org.valhallaos.launcher.lock" />
+            android:taskAffinity="org.valhallaos.launcher.lock"
+            android:theme="@style/Theme.ValhallaLauncher.Home" />
 
         <!-- Held power button on Valhalla OS (console/PowerMenu.kt). -->
         <activity
