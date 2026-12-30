@@ -245,7 +245,7 @@ internal fun GamePanel(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Reading("CPU", meters?.cpuC?.let { "$it °C" })
             Reading("GPU", meters?.gpuC?.let { "$it °C" })
-            Reading("Bateria", battery?.let { "${it.percent}%" })
+            battery?.hoursLeft?.let { Reading("Bat. ${battery.percent}%", BatteryUse.hours(it)) } ?: Reading("Bateria", battery?.let { "${it.percent}%" })
             Reading("Consumo", battery?.watts?.let { "${decimal(it)} W" })
         }
         modes?.let { ModeRow(it.now()) { mode -> run("Mudando para ${mode.label}…") { it.set(mode) } } }

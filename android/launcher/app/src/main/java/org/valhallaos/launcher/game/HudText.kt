@@ -4,7 +4,7 @@ import org.valhallaos.launcher.model.HudMode
 import org.valhallaos.launcher.supervisor.Meters
 import java.util.Locale
 
-data class Battery(val percent: Int, val celsius: Double, val watts: Double?)
+data class Battery(val percent: Int, val celsius: Double, val watts: Double?, val hoursLeft: Double? = null)
 
 /** One line of text for the panel. What nobody measured is left out. */
 fun hudText(mode: HudMode, meters: Meters?, battery: Battery?): String {

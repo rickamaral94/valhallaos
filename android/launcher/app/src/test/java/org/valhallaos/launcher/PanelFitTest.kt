@@ -80,7 +80,7 @@ class PanelFitTest {
     fun gamePanelFitsWithEverythingShown() {
         val reading = GameReading(
             Meters(fps = 59.9, cpuMhz = 2400, gpuMhz = 680, gpuBusy = 92, cpuC = 78, gpuC = 74),
-            Battery(76, 36.0, 12.4), Ram(8L shl 30, 12L shl 30), "processador e GPU",
+            Battery(76, 36.0, 12.4, 4.2), Ram(8L shl 30, 12L shl 30), "processador e GPU",
         )
         fits("31-jogo-cabe", 320) {
             GamePanel({ reading }, HudMode.SIMPLE, {}, {}, { "" }, GameModes({ PowerProfile.PERFORMANCE }) { "" }) {}

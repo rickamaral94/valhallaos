@@ -18,6 +18,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Display
 import android.view.Gravity
@@ -75,6 +76,8 @@ class GameSessionService : Service() {
     private var panel: GamePanelView? = null
     private var meter: Job? = null
     private var input: Job? = null
+    private var gauge: Job? = null
+    private val use by lazy { BatteryUse.of(this) }
     private var rotation = -1
 
     private val turned = object : DisplayManager.DisplayListener {
@@ -118,6 +121,7 @@ class GameSessionService : Service() {
         cpu = CpuPlan.entries.getOrElse(intent.getIntExtra(CPU, 0)) { CpuPlan.NORMAL }
         askForGame(intent.getBooleanExtra(DIRECT, false))
         keepWifiAwake(intent.getBooleanExtra(STREAM, false))
+        measureBattery()
         showHud()
         showHandle()
         if (intent.getBooleanExtra(EDIT, false)) showChip()
@@ -195,6 +199,26 @@ class GameSessionService : Service() {
                     if (view.text.toString() != text) view.text = text
                 }
                 delay(HUD_MS)
+            }
+        }
+    }
+
+    private fun measureBattery() {
+        gauge?.cancel()
+        val awake = getSystemService(PowerManager::class.java)
+        val gaugeOf = getSystemService(BatteryManager::class.java)
+        gauge = scope.launch {
+            while (true) {
+                val now = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                val level = now?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                val scale = now?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+                val charge = gaugeOf.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+                // Near empty the share of the whole is too coarse to tell how big the whole is.
+                if (level * 100 >= 10 * scale && charge > 0) {
+                    val unplugged = now?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) == 0
+                    use.add(gameId, BatteryUse.Reading(SystemClock.elapsedRealtime(), charge, charge * scale / level, unplugged && awake.isInteractive))
+                }
+                delay(BatteryUse.EVERY_MS)
             }
         }
     }
@@ -289,7 +313,9 @@ class GameSessionService : Service() {
         val volts = now.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) / 1000.0
         // On the charger this current is not what the console uses.
         val watts = if (charging || microamps == Int.MIN_VALUE || microamps == 0) null else abs(microamps / 1e6 * volts)
-        return Battery(level * 100 / scale, now.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10.0, watts)
+        val percent = level * 100 / scale
+        val left = if (charging) null else use.perHour(gameId)?.let { percent / it }
+        return Battery(percent, now.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10.0, watts, left)
     }
 
     private fun showChip() {

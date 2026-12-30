@@ -66,6 +66,7 @@ import org.valhallaos.launcher.data.KnownPresets
 import org.valhallaos.launcher.data.Library
 import org.valhallaos.launcher.data.RomSystem
 import org.valhallaos.launcher.data.RomSystems
+import org.valhallaos.launcher.game.BatteryUse
 import org.valhallaos.launcher.game.GamePrefs
 import org.valhallaos.launcher.game.GameSessionService
 import org.valhallaos.launcher.game.makeRoom
@@ -618,6 +619,7 @@ fun ValhallaLauncherApp(
                             onEmulator = { RomSystems.byId(detail.system)?.let(::askEmulator) },
                             tuning = tools.tuning(detail.id),
                             readyCpu = HeavyGames.cpuFor(detail),
+                            batteryUse = remember(detail.id, library.openGame) { BatteryUse.of(context).summary(detail.id) },
                             onTuning = { tools.setTuning(detail.id, it) },
                             onEditTouches = { play(detail, returnTo ?: detail.id, editTouches = true) },
                         )

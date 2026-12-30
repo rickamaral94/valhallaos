@@ -62,6 +62,7 @@ fun DetailScreen(
     onEmulator: () -> Unit,
     tuning: GameTuning,
     readyCpu: CpuPlan,
+    batteryUse: String?,
     onTuning: (GameTuning) -> Unit,
     onEditTouches: () -> Unit,
 ) {
@@ -76,6 +77,7 @@ fun DetailScreen(
                     listOfNotNull(if (item.isGame) groupOf(item) else "Aplicativo", emulator).joinToString("  ·  "),
                     color = Color(0xFFE2EDF5), fontSize = 15.sp,
                 )
+                if (batteryUse != null) Text("Bateria: $batteryUse", color = Color(0xFFE2EDF5), fontSize = 15.sp)
                 KnownPresets.byPackage[item.packageName]?.let { Note(it.notes, color = Color(0xFFD5E4EF)) }
                 FlowRow(
                     Modifier.padding(top = 12.dp),
