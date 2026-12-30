@@ -1,7 +1,8 @@
 # Valhalla OS sobre a LineageOS oficial — Odin 2 Portal
 
-**Estado: nunca foi ligado num aparelho.** As imagens foram conferidas no
-computador. É um teste, com risco de o Odin não ligar até ser restaurado.
+**Estado: a 0.40.0 roda num Odin 2 Portal desde 29/12/2026**, com a GPU a 692 MHz.
+Cada versão nova é conferida só no computador e num Android simulado antes de ir
+para o aparelho. Há risco de o Odin não ligar até ser restaurado.
 
 ## Só comece se tiver
 
@@ -57,7 +58,7 @@ uma linha. Volte com `.\fastboot reboot`.
    instalador e escolha **2**. Grava a `vendor_boot`, que participa da partida. O
    692 vale só no Ultra, escolhido por jogo; os outros modos param em 680. Sem este
    passo, um jogo em Ultra abre em Performance. Medido na AYN: +1,76% em conta pura.
-   Na LineageOS **ainda não foi ligado**. Para voltar, opção **3**.
+   Ligado na LineageOS em 29/12/2026. Para voltar, opção **3**.
 
 700 MHz ou mais não funciona neste aparelho: a GPU cai para 19,2 MHz.
 

@@ -2,3 +2,4 @@
 attribute vendor_sysfs_valhalla_gpu_type;
 attribute vendor_sysfs_valhalla_battery_type;
 attribute vendor_sysfs_valhalla_graphics_type;
+attribute vendor_sysfs_valhalla_gpu_clock_type;

@@ -57,6 +57,7 @@ class VolumeOverlay(private val app: Context) {
 
     /** [adjustment] is AudioManager.ADJUST_*; zero is a key let go. */
     internal fun key(adjustment: Int) {
+        PadTest.volume(adjustment)
         if (adjustment == AudioManager.ADJUST_SAME) return
         audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, adjustment, 0)
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)

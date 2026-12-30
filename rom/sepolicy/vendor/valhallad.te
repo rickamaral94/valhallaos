@@ -1,3 +1,4 @@
 typeattribute vendor_sysfs_kgsl vendor_sysfs_valhalla_gpu_type;
 typeattribute vendor_sysfs_battery_supply vendor_sysfs_valhalla_battery_type;
 typeattribute vendor_sysfs_graphics vendor_sysfs_valhalla_graphics_type;
+typeattribute vendor_sysfs_kgsl_gpuclk vendor_sysfs_valhalla_gpu_clock_type;

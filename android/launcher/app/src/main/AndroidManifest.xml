@@ -50,6 +50,9 @@
     <!-- Only on Valhalla OS: the welcome page (console/FirstRun.kt). -->
     <uses-permission android:name="android.permission.SET_TIME_ZONE" />
 
+    <!-- Only for the controller test (console/PadTest.kt). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -115,6 +118,13 @@
             android:launchMode="singleInstance"
             android:taskAffinity="org.valhallaos.launcher.power"
             android:theme="@style/Theme.ValhallaLauncher.Over" />
+
+        <!-- Every button as the system receives it (console/PadTest.kt). -->
+        <activity
+            android:name=".console.PadTest"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape" />
 
         <!-- Home only while no real one can run, in place of Android's "starting" text. -->
         <activity

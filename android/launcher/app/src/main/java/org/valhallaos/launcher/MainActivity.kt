@@ -23,6 +23,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.valhallaos.launcher.console.PadTest
 import org.valhallaos.launcher.data.Library
 import org.valhallaos.launcher.game.GamePrefs
 import org.valhallaos.launcher.game.GameSessionService
@@ -131,7 +132,7 @@ class MainActivity : ComponentActivity() {
     /** The Home button, from a game or from another page of the launcher. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+        if (intent.hasCategory(Intent.CATEGORY_HOME) && !PadTest.homePressed(this)) {
             library.homePressed()
             gamepad.onHome()
         }

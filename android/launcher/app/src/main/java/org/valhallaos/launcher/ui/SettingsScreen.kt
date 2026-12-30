@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
+import org.valhallaos.launcher.console.PadTest
 import org.valhallaos.launcher.console.PowerMenu
 import org.valhallaos.launcher.data.GameLauncher
 import org.valhallaos.launcher.data.Library
@@ -193,6 +194,7 @@ fun SettingsScreen(
                     SettingsTab.SCREEN -> ScreenPage(pageFocus)
                     SettingsTab.SYSTEM -> if (console) {
                         OptionRow("Desligar ou reiniciar", { context.startActivity(Intent(context, PowerMenu::class.java)) }, focus = pageFocus, opens = true)
+                        PadTestRow()
                         ZoneRow(ask)
                         OptionRow("Versão", {}, remember { systemVersion(context) }, "Para atualizar, use o pacote do Valhalla no PC. Jogos e saves ficam.")
                         Help("Idioma e armazenamento ainda ficam nos ajustes do Android.")
@@ -202,6 +204,7 @@ fun SettingsScreen(
                         val dims = brightnessRow(pageFocus)
                         ScreenCareRow()
                         BackdropRow()
+                        PadTestRow()
                         Help("Páginas do próprio Android e da AYN.")
                         SYSTEM_PAGES.forEachIndexed { index, (label, action) ->
                             OptionRow(label, { onSystem(action) }, focus = pageFocus.takeIf { index == 0 && !dims }, opens = true)
@@ -228,6 +231,12 @@ internal fun brightnessRow(pageFocus: FocusRequester?): Boolean {
         focus = pageFocus,
     )
     return true
+}
+
+@Composable
+private fun PadTestRow() {
+    val context = LocalContext.current
+    OptionRow("Testar controle", { PadTest.open(context) }, "Botões, analógicos e gatilhos", opens = true)
 }
 
 @Composable

@@ -4,7 +4,8 @@ type valhallad, domain, coredomain, mlstrustedsubject;
 type valhallad_exec, exec_type, file_type, system_file_type;
 type valhallad_data_file, file_type, data_file_type, core_data_file_type;
 type valhallad_socket, file_type, coredomain_socket, mlstrustedobject;
-# Whether a TV is connected; without a label of its own nobody could read it.
+# Whether a TV is connected, and the frames of the outputs the vendor left out;
+# without a label of their own nobody could read them.
 type valhalla_sysfs_tv, fs_type, sysfs_type;
 
 init_daemon_domain(valhallad)
@@ -20,6 +21,8 @@ r_dir_file(valhallad, sysfs_thermal)
 allow valhallad sysfs_thermal:file w_file_perms;
 r_dir_file(valhallad, vendor_sysfs_valhalla_gpu_type)
 allow valhallad vendor_sysfs_valhalla_gpu_type:file w_file_perms;
+# Its clock right now has a label of its own; only to be read.
+allow valhallad vendor_sysfs_valhalla_gpu_clock_type:file r_file_perms;
 r_dir_file(valhallad, vendor_sysfs_valhalla_battery_type)
 
 # Frames per second, and the built-in panel's light while a TV is connected.
