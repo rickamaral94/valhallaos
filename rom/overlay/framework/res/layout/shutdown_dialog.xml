@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android shows while it turns off or restarts, from any menu: the light
+     leaves the V (rom/bootanimation), in the same place where it came on.
+     SystemUI looks for text1 (a reason, mostly none), text2 and progress. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="#ff000000">
+    <ImageView android:layout_width="800px" android:layout_height="760px" android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="160px" android:src="@drawable/valhalla_farewell" android:importantForAccessibility="no" />
+    <TextView android:id="@android:id/text1" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="150px" android:textSize="15sp" android:visibility="gone" />
+    <TextView android:id="@android:id/text2" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="92px" android:textSize="15sp" android:letterSpacing="0.06" />
+    <ProgressBar android:id="@android:id/progress" android:layout_width="1px" android:layout_height="1px" android:visibility="gone" />
+</FrameLayout>
