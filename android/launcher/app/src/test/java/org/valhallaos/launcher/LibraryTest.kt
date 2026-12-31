@@ -28,6 +28,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.valhallaos.launcher.data.GameLauncher
 import org.valhallaos.launcher.data.Library
+import org.valhallaos.launcher.data.OpenWindows
 import org.valhallaos.launcher.model.LibraryItem
 
 /** Scanning, persistence and the exact intents sent to emulators. */
@@ -140,6 +141,21 @@ class LibraryTest {
         assertEquals(okami.id, restarted.openGame?.id)
         assertEquals("xyz.aethersx2.android", restarted.openGame?.packageName)
         Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 7)
+        assertNull(Library(context).apply { homePressed(); shown() }.openGame)
+    }
+
+    /** Seen on the Odin: Eden's process was there, its page was not (31/12/2026). */
+    @Test
+    fun aGameWithoutAPageIsNotOpen() = runBlocking {
+        library.markOpened(game("Okami"), "xyz.aethersx2.android")
+        library.homePressed()
+        val dump = "ActivityRecord{202153615 u0 org.valhallaos.launcher/.MainActivity t20}"
+        library.forgetClosedGame { OpenWindows.parse("Can't find service: window", "org.valhallaos.launcher") }
+        assertEquals("nothing could be read", "xyz.aethersx2.android", library.openGame?.packageName)
+        library.forgetClosedGame { OpenWindows.parse("$dump\n  ActivityRecord{1f u0 xyz.aethersx2.android/.EmulationActivity t21}", "org.valhallaos.launcher") }
+        assertEquals("behind the launcher", "xyz.aethersx2.android", library.openGame?.packageName)
+        library.forgetClosedGame { OpenWindows.parse(dump, "org.valhallaos.launcher") }
+        assertNull(library.openGame)
         assertNull(Library(context).apply { homePressed(); shown() }.openGame)
     }
 

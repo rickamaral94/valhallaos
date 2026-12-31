@@ -406,10 +406,19 @@ class Library(private val context: Context) {
         } catch (e: SecurityException) {
             false
         }
-        if (ended) {
-            openGame = null
-            prefs.edit().remove("launched").remove("launchedAt").apply()
-        }
+        if (ended) closed()
+    }
+
+    /** The app may go on without the game's page: then there is nothing to go back to. */
+    suspend fun forgetClosedGame(read: () -> Set<String>? = { OpenWindows.read(context.packageName) }) {
+        val open = openGame ?: return
+        val pages = withContext(Dispatchers.IO) { read() } ?: return
+        if (open.packageName !in pages && openGame == open) closed()
+    }
+
+    private fun closed() {
+        openGame = null
+        prefs.edit().remove("launched").remove("launchedAt").apply()
     }
 
     private fun readLaunched(): OpenGame? {

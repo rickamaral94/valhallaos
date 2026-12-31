@@ -170,6 +170,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         library.shown()
+        lifecycleScope.launch { library.forgetClosedGame() }
         care.start()
         if (covered) quickReturn()
         covered = false
