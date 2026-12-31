@@ -59,6 +59,9 @@ uma linha. Volte com `.\fastboot reboot`.
    692 vale só no Ultra, escolhido por jogo; os outros modos param em 680. Sem este
    passo, um jogo em Ultra abre em Performance. Medido na AYN: +1,76% em conta pura.
    Ligado na LineageOS em 29/12/2026. Para voltar, opção **3**.
+5. **Controle embutido mais rápido (opcional).** `./instalar.sh controle` (ou opção 4
+   no Windows): o controle manda dados a cada 6 ms em vez de 12, medido girando os
+   analógicos. Para voltar: `./instalar.sh controle-volta` (opção 5).
 
 700 MHz ou mais não funciona neste aparelho: a GPU cai para 19,2 MHz.
 

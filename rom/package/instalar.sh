@@ -5,6 +5,8 @@
 #   ./instalar.sh sistema     launcher e serviço de energia
 #   ./instalar.sh gpu         GPU a 692 MHz, só no Ultra (depois do sistema)
 #   ./instalar.sh gpu-volta   tabela original da GPU
+#   ./instalar.sh controle    controle embutido com metade da espera
+#   ./instalar.sh controle-volta   driver original do controle
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -14,7 +16,9 @@ case ${1:-} in
     sistema) images=(system_ext:system_ext.img) ;;
     gpu) images=(vendor_boot:vendor_boot-692.img) ;;
     gpu-volta) images=(vendor_boot:vendor_boot-original.img) ;;
-    *) sed -n '2,7p' "$0"; exit 1 ;;
+    controle) images=(vendor_dlkm:vendor_dlkm-controle.img) ;;
+    controle-volta) images=(vendor_dlkm:vendor_dlkm-original.img) ;;
+    *) sed -n '2,9p' "$0"; exit 1 ;;
 esac
 
 [ "${VALHALLA_RESTORE_CONFIRMED:-}" = true ] ||

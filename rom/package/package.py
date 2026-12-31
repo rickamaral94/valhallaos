@@ -312,7 +312,7 @@ def main():
     need(zipfile.is_zipfile(apk), "launcher.apk inválido")
     with tempfile.TemporaryDirectory(dir=out) as d:
         work = Path(d)
-        extract(ota, ["system_ext", "odm", "vbmeta", "vendor_boot"], work)
+        extract(ota, ["system_ext", "odm", "vbmeta", "vendor_boot", "vendor_dlkm"], work)
         flags, = struct.unpack(">I", (work / "vbmeta.img").read_bytes()[120:124])
         need(flags == 3, "a verificação de partições está ligada: imagem modificada não iniciaria")
         props = dict(re.findall(r"^ro\.system_ext\.build\.version\.(\w+)=(\w+)$",
@@ -327,6 +327,13 @@ def main():
         except gpu_lineage.g.Refused as e:
             raise Refused(f"GPU: {e}")
         os.replace(work / "vendor_boot.img", out / "vendor_boot-original.img")
+        import controle
+        dlkm = work / "vendor_dlkm.img"
+        try:
+            (out / "vendor_dlkm-controle.img").write_bytes(controle.patch(dlkm.read_bytes(), Ext4(dlkm).read(controle.MODULE)))
+        except controle.Refused as e:
+            raise Refused(f"controle: {e}")
+        os.replace(dlkm, out / "vendor_dlkm-original.img")
     (out / "build.txt").write_text(build + "\n", newline="\n")
     (out / "google.txt").write_text(("sim" if google else "nao") + "\n", newline="\n")
     (out / "instalar.sh").write_bytes(text(ROOT / "rom/package/instalar.sh"))

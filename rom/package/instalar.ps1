@@ -20,13 +20,17 @@ $etapas = [ordered]@{
     "sistema"      = @("system_ext=system_ext.img")
     "gpu"          = @("vendor_boot=vendor_boot-692.img")
     "gpu-volta"    = @("vendor_boot=vendor_boot-original.img")
+    "controle"     = @("vendor_dlkm=vendor_dlkm-controle.img")
+    "controle-volta" = @("vendor_dlkm=vendor_dlkm-original.img")
 }
 if (-not $Etapa) {
     Write-Host "Valhalla OS - Odin 2 Portal`n"
     Write-Host "  1  Launcher e serviço de energia"
     Write-Host "  2  GPU a 692 MHz, só no Ultra (depois do 1)"
-    Write-Host "  3  Voltar a GPU ao original`n"
-    $Etapa = @{ "1" = "sistema"; "2" = "gpu"; "3" = "gpu-volta" }["$(Read-Host 'Número')".Trim()]
+    Write-Host "  3  Voltar a GPU ao original"
+    Write-Host "  4  Controle embutido com metade da espera"
+    Write-Host "  5  Voltar o controle ao original`n"
+    $Etapa = @{ "1" = "sistema"; "2" = "gpu"; "3" = "gpu-volta"; "4" = "controle"; "5" = "controle-volta" }["$(Read-Host 'Número')".Trim()]
 }
 if (-not $Etapa -or -not $etapas.Contains($Etapa)) { Parar "opção inválida; nada foi gravado" }
 
