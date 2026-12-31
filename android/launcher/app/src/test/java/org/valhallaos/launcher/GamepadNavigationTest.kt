@@ -203,6 +203,23 @@ class GamepadNavigationTest {
     }
 
     @Test
+    fun foldersStayBehindOneRowAndLeaveOnlyWhenConfirmed() {
+        addRoms()
+        menu(0, 5)
+        press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
+        assertFocused("Pastas")
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        settle { shows("Pastas da biblioteca") }
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        settle { shows("Tirar esta pasta da biblioteca?") }
+        press(KeyEvent.KEYCODE_BUTTON_A) // the marked answer is to cancel
+        assertFocused("Pastas")
+        press(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_A)
+        settle { !shows("Pastas") }
+        assertFocused("Adicionar pasta") // the row went away: the controller is not left without a place
+    }
+
+    @Test
     fun scrolledListsStillStartFocusedAndXForgetsOldPages() {
         addRoms()
         repeat(5) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }

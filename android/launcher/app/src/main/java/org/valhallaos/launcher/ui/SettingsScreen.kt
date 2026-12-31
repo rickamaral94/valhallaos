@@ -118,16 +118,9 @@ fun SettingsScreen(
                         Help("Adicione a pasta que tem uma subpasta por console: snes, ps2, switch… O launcher nunca apaga arquivos.")
                         OptionRow("Adicionar pasta", onAddFolder, focus = pageFocus, opens = true)
                         OptionRow("Atualizar biblioteca", onRescan, if (library.scanning) "Atualizando…" else "${library.games.size} jogos")
-                        library.folders.forEach { folder ->
-                            OptionRow(folderName(folder), {
-                                ask(
-                                    Question(
-                                        "Tirar esta pasta da biblioteca?",
-                                        "${folderName(folder)}\nOs arquivos continuam no lugar; os jogos só deixam de aparecer aqui.",
-                                        listOf(Choice("Cancelar") {}, Choice("Tirar da biblioteca") { library.removeFolder(folder) }),
-                                    ),
-                                )
-                            }, "Tirar da biblioteca")
+                        // One folder per console is common: in a row each, they would bury what comes after.
+                        if (library.folders.isNotEmpty()) {
+                            OptionRow("Pastas", { ask(folderList(library, ask)) }, "${library.folders.size}", opens = true)
                         }
                         OptionRow(
                             "Capas automáticas", library::toggleAutoCovers, if (library.autoCovers) "Ligadas" else "Desligadas",
@@ -356,6 +349,22 @@ private val SYSTEM_PAGES = listOf(
     "Som" to Settings.ACTION_SOUND_SETTINGS,
     "Tela" to Settings.ACTION_DISPLAY_SETTINGS,
     "Todos os ajustes do Android" to Settings.ACTION_SETTINGS,
+)
+
+/** The folders in use; picking one offers to take it out. */
+private fun folderList(library: Library, ask: (Question) -> Unit) = Question(
+    "Pastas da biblioteca", "Escolha uma para tirar da biblioteca.",
+    library.folders.map { folder ->
+        Choice(folderName(folder)) {
+            ask(
+                Question(
+                    "Tirar esta pasta da biblioteca?",
+                    "${folderName(folder)}\nOs arquivos continuam no lugar; os jogos só deixam de aparecer aqui.",
+                    listOf(Choice("Cancelar") {}, Choice("Tirar da biblioteca") { library.removeFolder(folder) }),
+                ),
+            )
+        }
+    } + Choice("Fechar") {},
 )
 
 /** "…/tree/primary%3AROMs" → "Interno / ROMs". */
