@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.UserManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import org.valhallaos.launcher.console.AlwaysLandscape
 import org.valhallaos.launcher.console.Farewell
 import org.valhallaos.launcher.console.PowerMenu
 import org.valhallaos.launcher.console.Speakers
@@ -98,6 +99,7 @@ class ValhallaApplication : Application() {
             wearOurColors(contentResolver)
             PowerMenu.takeButton(this)
             Farewell.watch(this)
+            if (Build.VERSION.SDK_INT >= 30) AlwaysLandscape(this).start()
             if (Build.VERSION.SDK_INT >= 31) VolumeOverlay(this).start()
         }
     }
