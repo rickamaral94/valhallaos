@@ -133,6 +133,20 @@ class WindowsInstallerTest(InstallerTest):
             self.assertEqual(data.count(b"\n"), data.count(b"\r\n"))
 
 
+class ScreenTimingTest(unittest.TestCase):
+    def test_all_six_are_set_before_the_display_service(self):
+        """One left at the original value and the phases would disagree; later than early-init, nobody reads them."""
+        trigger, found = None, {}
+        for line in (ROOT / "rom/package/valhalla.rc").read_text(encoding="utf-8").splitlines():
+            if line.startswith("on "):
+                trigger = line[3:]
+            elif m := re.fullmatch(r"    setprop (debug\.sf\.\S+) (\d+)", line):
+                found[m[1]] = (trigger, int(m[2]))
+        self.assertEqual(found, {f"debug.sf.{kind}.{who}.duration": ("early-init", ns)
+                                 for kind in ("early", "earlyGl", "late")
+                                 for who, ns in (("app", 9000000), ("sf", 10000000))})
+
+
 class Gpu692Test(unittest.TestCase):
     """On the real image when it is around: C:\\valhalla\\lineage, never in the repository."""
     def setUp(self):

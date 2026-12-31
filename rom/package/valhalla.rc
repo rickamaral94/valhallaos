@@ -3,6 +3,15 @@
 on early-init
     # The Portal has Home and Back buttons: Android draws none of its own.
     setprop qemu.hw.mainkeys 1
+    # Each picture starts 19 ms before it shows, not 29: the button reaches the
+    # screen one frame sooner (relatorios, 31/12/2026). The display service reads
+    # these once, when it starts, so here and not later. LineageOS: 13666666/15666666.
+    setprop debug.sf.early.app.duration 9000000
+    setprop debug.sf.early.sf.duration 10000000
+    setprop debug.sf.earlyGl.app.duration 9000000
+    setprop debug.sf.earlyGl.sf.duration 10000000
+    setprop debug.sf.late.app.duration 9000000
+    setprop debug.sf.late.sf.duration 10000000
 
 # Our boot animation in the place where Android looks first. If the file is not
 # there or the mount is refused, the original one plays.
