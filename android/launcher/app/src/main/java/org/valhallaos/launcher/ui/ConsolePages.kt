@@ -49,6 +49,7 @@ import org.valhallaos.launcher.console.Security
 import org.valhallaos.launcher.console.VolumeOverlay
 import org.valhallaos.launcher.console.Wifi
 import org.valhallaos.launcher.lock.ValhallaApplication
+import org.valhallaos.launcher.supervisor.ScreenColor
 
 /*
  * The launcher's own pages for what Android's settings do elsewhere. Only on
@@ -188,10 +189,11 @@ internal fun SoundPage(pageFocus: FocusRequester) {
 }
 
 @Composable
-internal fun ScreenPage(pageFocus: FocusRequester) {
+internal fun ScreenPage(pageFocus: FocusRequester, onOverlayPermission: () -> Unit) {
     val resolver = LocalContext.current.contentResolver
     var light by remember { mutableIntStateOf(resolver.number(Settings.System.SCREEN_BRIGHTNESS, 128)) }
     var sleep by remember { mutableIntStateOf(resolver.number(Settings.System.SCREEN_OFF_TIMEOUT, 60_000)) }
+    Note("A taxa da tela fica em Energia, no menu.", Modifier.padding(bottom = 4.dp))
     LevelRow("Brilho", (light * 100 + 127) / 255, pageFocus) { step ->
         val wanted = (((light * 100 + 127) / 255 + step * 5).coerceIn(2, 100) * 255 + 50) / 100
         runCatching {
@@ -201,13 +203,18 @@ internal fun ScreenPage(pageFocus: FocusRequester) {
         light = resolver.number(Settings.System.SCREEN_BRIGHTNESS, light)
     }
     brightnessRow(null)
+    val color = remember { ScreenColor(resolver) }
+    if (color.available) {
+        OptionRow("Cores", color::nextVivid, color.vivid, "Aperte A e veja na hora. Vale para tudo, até dentro dos jogos.")
+        OptionRow("Tom", color::nextTone, color.tone, "Quente tira um pouco do azul.")
+    }
     OptionRow("Apagar a tela sem uso", {
         val next = SLEEP.firstOrNull { it > sleep } ?: SLEEP.first()
         runCatching { Settings.System.putInt(resolver, Settings.System.SCREEN_OFF_TIMEOUT, next) }
         sleep = resolver.number(Settings.System.SCREEN_OFF_TIMEOUT, sleep)
     }, if (sleep < 60_000) "${sleep / 1000} s" else "${sleep / 60_000} min")
     ScreenCareRow()
-    Note("A taxa da tela fica em Energia, no menu.", Modifier.padding(top = 8.dp))
+    LockRow(onOverlayPermission)
 }
 
 private fun ContentResolver.number(name: String, otherwise: Int) = Settings.System.getInt(this, name, otherwise)

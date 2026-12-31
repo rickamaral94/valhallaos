@@ -21,6 +21,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.valhallaos.launcher.supervisor.SUPERVISOR_FEATURE
 import org.valhallaos.launcher.supervisor.valhallad
+import org.valhallaos.launcher.ui.SettingsTab
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -43,6 +44,9 @@ class OsScreensTest {
             shadowOf(InstrumentationRegistry.getInstrumentation().targetContext.packageManager)
                 .setSystemFeature(SUPERVISOR_FEATURE, true)
             valhallad = ::answer
+            lineage.clear()
+            val info = android.content.pm.ProviderInfo().apply { authority = "lineagesettings" }
+            org.robolectric.Robolectric.buildContentProvider(LineageSettings::class.java).create(info)
         }
 
         override fun after() {
@@ -57,6 +61,29 @@ class OsScreensTest {
     val rule = createAndroidComposeRule<MainActivity>()
 
     private var ultra = false
+
+    /** LineageOS's settings, which refuse what its own check refuses (Odin, 31/12/2026). */
+    class LineageSettings : android.content.ContentProvider() {
+        override fun onCreate() = true
+        override fun query(uri: android.net.Uri, columns: Array<String>?, where: String?, args: Array<String>?, sort: String?) =
+            android.database.MatrixCursor(columns).apply {
+                lineage.filterKeys { args == null || it in args }.forEach { (name, value) -> addRow(arrayOf(name, value)) }
+            }
+        override fun insert(uri: android.net.Uri, values: android.content.ContentValues?): android.net.Uri {
+            val name = values!!.getAsString("name")
+            val value = values.getAsString("value")
+            require(name != "display_picture_adjustment" || value.split(',').all { it.split(':').size == 2 })
+            lineage[name] = value
+            return uri
+        }
+        override fun getType(uri: android.net.Uri): String? = null
+        override fun delete(uri: android.net.Uri, where: String?, args: Array<String>?) = 0
+        override fun update(uri: android.net.Uri, values: android.content.ContentValues?, where: String?, args: Array<String>?) = 0
+    }
+
+    private companion object {
+        val lineage = mutableMapOf<String, String>()
+    }
 
     private fun answer(line: String): String {
         asked += line
@@ -259,12 +286,26 @@ class OsScreensTest {
         fun setting(name: String) = android.provider.Settings.System.getInt(app.contentResolver, name, -1)
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(140, setting("screen_brightness")) // 50% to 55%
+        goTo("Cores", KeyEvent.KEYCODE_DPAD_DOWN)
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals("0:0.0|0.12|0.0|0.0|0.0", lineage["display_picture_adjustment"])
+        settle("the new colours") { shows("Mais vivas") }
+        press(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals("0:0.0|0.0|0.0|0.0|0.0", lineage["display_picture_adjustment"])
+        goTo("Tom", KeyEvent.KEYCODE_DPAD_DOWN)
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals("1.0 0.96 0.88", lineage["display_color_adjustment"])
         goTo("Apagar a tela sem uso", KeyEvent.KEYCODE_DPAD_DOWN)
         press(KeyEvent.KEYCODE_BUTTON_A)
         assertEquals(120_000, setting("screen_off_timeout"))
         frame("45-tela")
         press(KeyEvent.KEYCODE_BUTTON_R1)
-        settle("the system page") { "Desligar ou reiniciar" in focused() }
+        goTo("Desligar ou reiniciar", KeyEvent.KEYCODE_BUTTON_R1)
+        val hidden = SettingsTab.entries.filterNot { tab ->
+            rule.onAllNodes(hasText(tab.label)).fetchSemanticsNodes().any { it.boundsInRoot.height >= it.size.height - 1 }
+        }
+        assertEquals("every subject on one screen", emptyList<SettingsTab>(), hidden)
+        frame("46-sistema")
         assertTrue(shows("Ajustes avançados"))
         assertTrue("those have pages of their own now", !shows("Todos os ajustes do Android"))
     }

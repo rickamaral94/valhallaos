@@ -151,7 +151,7 @@ internal fun TopBar(mode: String?, hot: Boolean, onSearch: (() -> Unit)?) {
 @Composable
 internal fun Footer(
     confirm: String, options: String?, onMenu: () -> Unit, onPanel: () -> Unit, setup: Boolean = false,
-    letters: Boolean = false, search: Boolean = true, back: Boolean = true,
+    letters: Boolean = false, search: Boolean = true, back: Boolean = true, subjects: Boolean = false,
 ) {
     Row(
         Modifier.fillMaxWidth().background(Color(0x73020810)).height(36.dp).padding(horizontal = PAGE_MARGIN),
@@ -162,6 +162,7 @@ internal fun Footer(
         Hint("R3", "Desempenho", Modifier.tap("Abrir desempenho", onPanel))
         Spacer(Modifier.weight(1f))
         if (letters) Hint("LT/RT", "Letra")
+        if (subjects) Hint("LB/RB", "Assunto")
         if (search && !setup) Hint("Y", "Buscar")
         if (options != null) Hint("X", options)
         Hint("A", confirm)

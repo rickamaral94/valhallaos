@@ -140,7 +140,7 @@ fun ValhallaLauncherApp(
     var homeTab by remember { mutableStateOf(if (library.favorites.isEmpty()) HomeTab.PLATFORMS else HomeTab.FAVORITES) }
     var libraryTab by remember { mutableStateOf(LibraryTab.ALL) }
     var platform by remember { mutableStateOf<String?>(null) } // one console's games, in the library
-    var settingsTab by remember { mutableStateOf(SettingsTab.LIBRARY) }
+    var settingsTab by remember { mutableStateOf(if (isConsole(context)) SettingsTab.WIFI else SettingsTab.GAMES) }
     var query by remember { mutableStateOf<String?>(null) } // non-null: searching
     var detailId by remember { mutableStateOf<String?>(null) }
     var group by remember(detailId) { mutableStateOf<DetailGroup?>(null) } // a page of that game
@@ -641,13 +641,13 @@ fun ValhallaLauncherApp(
                             HomeScreen(
                                 library, homeTab, { homeTab = it }, pageFocus, returnTo, actions, ::emulatorOf,
                                 onPlatform = { showLibrary(LibraryTab.PLATFORMS, it) },
-                                onSetup = { showSection(Section.SETTINGS) },
+                                onSetup = { settingsTab = SettingsTab.GAMES; showSection(Section.SETTINGS) },
                             )
                         }
                         section == Section.LIBRARY -> LibraryScreen(
                             library, libraryTab, { showLibrary(it) }, platform, { showLibrary(LibraryTab.PLATFORMS, it) },
                             gamesGrid, pageFocus, returnTo, actions, letters,
-                            onSetup = { showSection(Section.SETTINGS) },
+                            onSetup = { settingsTab = SettingsTab.GAMES; showSection(Section.SETTINGS) },
                         )
                         section == Section.APPS -> AppsHome(library, appsGrid, pageFocus, returnTo, actions, letters)
                         section == Section.POWER -> PowerScreen(
@@ -701,6 +701,7 @@ fun ValhallaLauncherApp(
                 onPanel = { setPanel(true) },
                 setup = welcome,
                 letters = letters.ready,
+                subjects = section == Section.SETTINGS && detail == null && query == null,
                 search = query == null,
                 back = if (welcome) welcomeWifi else section != Section.HOME || detail != null || query != null,
             )

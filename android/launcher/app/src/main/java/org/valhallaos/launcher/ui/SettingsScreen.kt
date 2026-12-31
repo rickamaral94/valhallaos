@@ -20,11 +20,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -60,10 +63,11 @@ import org.valhallaos.launcher.supervisor.SUPERVISOR_FEATURE
 import org.valhallaos.launcher.supervisor.ScreenLight
 import org.valhallaos.launcher.supervisor.StickLights
 
+/** In the order of the list: what changes from day to day comes first. All nine fit on the Odin's screen. */
 enum class SettingsTab(val label: String, val glyph: Glyph) {
-    LIBRARY("Biblioteca", Glyph.FOLDER), COVERS("Capas", Glyph.IMAGE), EMULATORS("Emuladores", Glyph.PAD),
-    IN_GAME("No jogo", Glyph.GAUGE), LIGHTS("Luzes", Glyph.BULB), TV("TV", Glyph.TV), LOCK("Bloqueio", Glyph.LOCK),
-    WIFI("Wi-Fi", Glyph.WIFI), BLUETOOTH("Bluetooth", Glyph.BLUETOOTH), SOUND("Som", Glyph.SOUND), SCREEN("Tela", Glyph.SUN), SYSTEM("Sistema", Glyph.SLIDERS),
+    WIFI("Wi-Fi", Glyph.WIFI), BLUETOOTH("Bluetooth", Glyph.BLUETOOTH), SOUND("Som", Glyph.SOUND), SCREEN("Tela", Glyph.SUN),
+    LIGHTS("Luzes", Glyph.BULB), TV("TV", Glyph.TV), GAMES("Jogos", Glyph.FOLDER), EMULATORS("Emuladores", Glyph.PAD),
+    SYSTEM("Sistema", Glyph.SLIDERS),
 }
 
 private val CONSOLE_TABS = setOf(SettingsTab.WIFI, SettingsTab.BLUETOOTH, SettingsTab.SOUND, SettingsTab.SCREEN)
@@ -110,11 +114,8 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 when (tab) {
-                    SettingsTab.LIBRARY -> {
-                        Help(
-                            "Escolha a pasta que tem uma subpasta por console: snes, ps2, switch… " +
-                                "O launcher só enxerga as pastas que você adicionar e nunca apaga arquivos.",
-                        )
+                    SettingsTab.GAMES -> {
+                        Help("Adicione a pasta que tem uma subpasta por console: snes, ps2, switch… O launcher nunca apaga arquivos.")
                         OptionRow("Adicionar pasta", onAddFolder, focus = pageFocus, opens = true)
                         OptionRow("Atualizar biblioteca", onRescan, if (library.scanning) "Atualizando…" else "${library.games.size} jogos")
                         library.folders.forEach { folder ->
@@ -128,20 +129,21 @@ fun SettingsScreen(
                                 )
                             }, "Tirar da biblioteca")
                         }
-                    }
-                    SettingsTab.COVERS -> {
-                        Help(
-                            "O launcher busca a capa pelo nome do jogo no libretro-thumbnails (GitHub) e no GameTDB.com. " +
-                                "As suas têm prioridade: pasta covers ou images em cada console, ou downloaded_media do ES-DE.",
+                        OptionRow(
+                            "Capas automáticas", library::toggleAutoCovers, if (library.autoCovers) "Ligadas" else "Desligadas",
+                            "Busca pelo nome do jogo no libretro-thumbnails (GitHub) e no GameTDB.com.",
                         )
-                        OptionRow("Capas automáticas", library::toggleAutoCovers, if (library.autoCovers) "Ligadas" else "Desligadas", focus = pageFocus)
-                        OptionRow("Buscar agora", onFindCovers, if (library.findingCovers) "Buscando…" else "")
-                        OptionRow("Pasta de capas", onArtFolder, library.artFolder?.let(::folderName) ?: "Escolher", opens = true)
+                        OptionRow("Buscar capas agora", onFindCovers, if (library.findingCovers) "Buscando…" else "")
+                        OptionRow(
+                            "Pasta de capas", onArtFolder, library.artFolder?.let(::folderName) ?: "Escolher",
+                            "As suas têm prioridade. Também valem covers ou images em cada console, ou downloaded_media do ES-DE.", opens = true,
+                        )
+                        InGame(tools, onOverlayPermission)
                     }
                     SettingsTab.EMULATORS -> {
                         val systems = library.games.mapNotNull { RomSystems.byId(it.system) }.distinct()
                         Help(if (systems.isEmpty()) "Adicione jogos de console para escolher os emuladores." else "Qual emulador abre os jogos de cada console.")
-                        if (systems.isEmpty()) OptionRow("Adicionar jogos", { onTab(SettingsTab.LIBRARY) }, focus = pageFocus, opens = true)
+                        if (systems.isEmpty()) OptionRow("Adicionar jogos", { onTab(SettingsTab.GAMES) }, focus = pageFocus, opens = true)
                         systems.forEachIndexed { index, system ->
                             val installed = remember(system, library.apps) { launcher.installedEmulators(system) }
                             val chosen = installed.firstOrNull { it.label == library.preferredEmulator(system.id) } ?: installed.firstOrNull()
@@ -151,7 +153,6 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    SettingsTab.IN_GAME -> InGame(tools, pageFocus, onOverlayPermission)
                     SettingsTab.LIGHTS -> {
                         val level = lights?.state?.level
                         Help(
@@ -178,20 +179,10 @@ fun SettingsScreen(
                         )
                         OptionRow("Transmitir sem fio", { onSystem(Settings.ACTION_CAST_SETTINGS) }, opens = true)
                     }
-                    SettingsTab.LOCK -> {
-                        Help("A tela do Valhalla aparece antes; a senha continua sendo a do Android.")
-                        val context = LocalContext.current
-                        var on by remember { mutableStateOf(LockScreen.enabled(context)) }
-                        if (canDrawOverGames()) {
-                            OptionRow("Tela de bloqueio do Valhalla", { on = LockScreen.toggle(context) }, if (on) "Ligada" else "Desligada", focus = pageFocus)
-                        } else {
-                            OptionRow("Permitir aparecer sobre outras telas", onOverlayPermission, focus = pageFocus, opens = true)
-                        }
-                    }
                     SettingsTab.WIFI -> if (Build.VERSION.SDK_INT >= 31) WifiPage(pageFocus, ask)
                     SettingsTab.BLUETOOTH -> BluetoothPage(pageFocus, ask)
                     SettingsTab.SOUND -> SoundPage(pageFocus)
-                    SettingsTab.SCREEN -> ScreenPage(pageFocus)
+                    SettingsTab.SCREEN -> ScreenPage(pageFocus, onOverlayPermission)
                     SettingsTab.SYSTEM -> if (console) {
                         OptionRow("Desligar ou reiniciar", { context.startActivity(Intent(context, PowerMenu::class.java)) }, focus = pageFocus, opens = true)
                         PadTestRow()
@@ -203,6 +194,7 @@ fun SettingsScreen(
                     } else {
                         val dims = brightnessRow(pageFocus)
                         ScreenCareRow()
+                        LockRow(onOverlayPermission)
                         BackdropRow()
                         PadTestRow()
                         Help("Páginas do próprio Android e da AYN.")
@@ -231,6 +223,21 @@ internal fun brightnessRow(pageFocus: FocusRequester?): Boolean {
         focus = pageFocus,
     )
     return true
+}
+
+/** The lock page of Valhalla in place of Android's. */
+@Composable
+internal fun LockRow(onOverlayPermission: () -> Unit) {
+    val context = LocalContext.current
+    var on by remember { mutableStateOf(LockScreen.enabled(context)) }
+    if (canDrawOverGames()) {
+        OptionRow(
+            "Tela de bloqueio do Valhalla", { on = LockScreen.toggle(context) }, if (on) "Ligada" else "Desligada",
+            "Aparece antes; a senha continua sendo a do Android.",
+        )
+    } else {
+        OptionRow("Tela de bloqueio do Valhalla", onOverlayPermission, "Permitir", "Precisa de permissão para aparecer sobre outras telas.", opens = true)
+    }
 }
 
 @Composable
@@ -275,8 +282,11 @@ private fun Help(text: String) = Note(text, Modifier.padding(bottom = 8.dp))
 
 @Composable
 private fun Subject(entry: SettingsTab, on: Boolean, open: () -> Unit) {
+    // Large letters can push the last ones off the screen: the open one always shows.
+    val view = remember { BringIntoViewRequester() }
+    LaunchedEffect(on) { if (on) view.bringIntoView() }
     Row(
-        Modifier.fillMaxWidth().gamepadCard(open, selected = on).heightIn(min = 44.dp).semantics { selected = on }.padding(horizontal = 14.dp),
+        Modifier.bringIntoViewRequester(view).fillMaxWidth().gamepadCard(open, selected = on).heightIn(min = 40.dp).semantics { selected = on }.padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -286,13 +296,17 @@ private fun Subject(entry: SettingsTab, on: Boolean, open: () -> Unit) {
 }
 
 @Composable
-private fun InGame(tools: GamePrefs, pageFocus: FocusRequester, onOverlayPermission: () -> Unit) {
+private fun InGame(tools: GamePrefs, onOverlayPermission: () -> Unit) {
     if (!canDrawOverGames()) {
-        Help("O menu do jogo e o editor de toques precisam de permissão para aparecer sobre os jogos.")
-        OptionRow("Permitir aparecer sobre os jogos", onOverlayPermission, focus = pageFocus, opens = true)
+        OptionRow(
+            "Menu lateral no jogo", onOverlayPermission, "Permitir",
+            "O menu e o editor de toques precisam de permissão para aparecer sobre os jogos.", opens = true,
+        )
     } else {
-        Help("Uma barrinha na borda direita abre FPS, temperatura e bateria sem sair do jogo. Toque nela ou puxe.")
-        OptionRow("Menu lateral no jogo", tools::toggleSideMenu, onOff(tools.sideMenu), focus = pageFocus)
+        OptionRow(
+            "Menu lateral no jogo", tools::toggleSideMenu, onOff(tools.sideMenu),
+            "Uma barrinha na borda direita abre FPS, temperatura e bateria sem sair do jogo.",
+        )
     }
     if (Build.VERSION.SDK_INT >= 33) {
         var asked by remember { mutableStateOf(false) }

@@ -175,9 +175,6 @@ class GalleryTest {
         assertFocused("Adicionar pasta")
         frame("12-ajustes")
         press(KeyEvent.KEYCODE_BUTTON_R1)
-        assertFocused("Capas automáticas")
-        frame("13-capas")
-        press(KeyEvent.KEYCODE_BUTTON_R1)
         frame("14-emuladores")
     }
 

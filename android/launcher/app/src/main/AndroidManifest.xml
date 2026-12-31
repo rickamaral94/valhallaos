@@ -50,6 +50,9 @@
     <!-- Only on Valhalla OS: the welcome page (console/FirstRun.kt). -->
     <uses-permission android:name="android.permission.SET_TIME_ZONE" />
 
+    <!-- Only on Valhalla OS: the screen's colours (supervisor/ScreenColor.kt). Any app gets it. -->
+    <uses-permission android:name="lineageos.permission.WRITE_SETTINGS" />
+
     <!-- Only for the controller test (console/PadTest.kt). -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
@@ -60,6 +63,8 @@
         </intent>
         <!-- Valhalla Ponte: AYN's modes, on AYN's firmware. -->
         <provider android:authorities="org.valhallaos.ponte" />
+        <!-- LineageOS's own settings: the screen's colours. -->
+        <provider android:authorities="lineagesettings" />
     </queries>
 
     <application

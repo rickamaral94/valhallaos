@@ -399,7 +399,7 @@ class GamepadNavigationTest {
         menu(0, 5)
         assertFocused("Adicionar pasta")
         assertFalse(shows("Opções"))
-        press(KeyEvent.KEYCODE_BUTTON_L1) // from the first subject to the last
+        press(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R1) // two subjects down, the last
         assertFocused("Wi-Fi")
         press(KeyEvent.KEYCODE_BUTTON_A)
         assertEquals(Settings.ACTION_WIFI_SETTINGS, shadowOf(rule.activity).nextStartedActivity.action)

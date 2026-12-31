@@ -371,7 +371,7 @@ fun LibraryScreen(
             Note(
                 when (tab) {
                     LibraryTab.NATIVE -> "Nada aqui ainda. Jogos que rodam direto no console, sem emulador, aparecem aqui."
-                    LibraryTab.EMULATED -> "Nada aqui ainda. Adicione sua pasta de jogos em Configurações, Biblioteca."
+                    LibraryTab.EMULATED -> "Nada aqui ainda. Adicione sua pasta de jogos em Configurações, Jogos."
                     LibraryTab.STORED -> "Nenhum jogo guardado."
                     else -> "Nada aqui ainda. Aperte X em um jogo e escolha Favoritar."
                 },
