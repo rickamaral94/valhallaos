@@ -60,6 +60,10 @@ class GamepadRouter {
     var onSearch: () -> Unit = {}
     var onMenu: () -> Unit = {}
 
+    /** LT (-1) and RT (1). */
+    var onLetter: (Int) -> Unit = {}
+    private val pulled = mutableSetOf<Pair<Int, Boolean>>()
+
     /** The side menu or a question is open: it takes every button, the page behind keeps its focus. */
     var modal: () -> Boolean = { false }
     var onModalMove: (Int) -> Unit = {}
@@ -72,6 +76,19 @@ class GamepadRouter {
 
     /** The Home button arrives as an Intent, not as a key. */
     var onHome: () -> Unit = {}
+
+    /** The triggers come as an axis, and from some pads as a button too: one pull counts once. */
+    fun triggers(left: Float, right: Float) {
+        pull(-1, false, left)
+        pull(1, false, right)
+    }
+
+    private fun pull(side: Int, button: Boolean, amount: Float) {
+        val source = side to button
+        val before = pulled.any { it.first == side }
+        if (amount > PULLED) pulled += source else if (amount < RELEASED) pulled -= source
+        if (!before && source in pulled && !panelOpen && !modal()) onLetter(side)
+    }
 
     /** Returns true when consumed; [dispatch] forwards a translated event. */
     fun route(event: KeyEvent, onBack: () -> Unit, dispatch: (KeyEvent) -> Boolean): Boolean {
@@ -92,6 +109,11 @@ class GamepadRouter {
                 if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) onBack()
             }
             return event.keyCode != KeyEvent.KEYCODE_VOLUME_UP && event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R2) {
+            val side = if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2) -1 else 1
+            pull(side, true, if (event.action == KeyEvent.ACTION_DOWN) 1f else 0f)
+            return true
         }
         val a = event.keyCode == KeyEvent.KEYCODE_BUTTON_A
         if (firstDown && (a || event.keyCode == KeyEvent.KEYCODE_BUTTON_L1 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R1)) {
@@ -146,6 +168,8 @@ class GamepadRouter {
     }
 }
 
+private const val PULLED = .6f
+private const val RELEASED = .4f
 private val CONFIRM = setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)
 
 /** Corners are nearly square everywhere. */

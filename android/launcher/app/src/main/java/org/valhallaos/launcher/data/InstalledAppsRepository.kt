@@ -33,7 +33,7 @@ class InstalledAppsRepository(private val context: Context) {
             val app = it.activityInfo.applicationInfo
             LibraryItem(
                 id = "app:${app.packageName}",
-                title = it.loadLabel(packageManager).toString(),
+                title = TITLES[app.packageName] ?: it.loadLabel(packageManager).toString(),
                 isGame = isGame(app),
                 packageName = app.packageName,
             )
@@ -84,6 +84,9 @@ class InstalledAppsRepository(private val context: Context) {
         )
 
     companion object {
+        /** Ports that call themselves by a working name. */
+        private val TITLES = mapOf("com.gtavport.app" to "Grand Theft Auto V")
+
         /** Apps that run or stream games but are not one. */
         internal val PLAYERS: Set<String> =
             RomSystems.all.flatMap { it.emulators }.flatMap { it.components }.map { it.substringBefore('/') }.toSet() + setOf(

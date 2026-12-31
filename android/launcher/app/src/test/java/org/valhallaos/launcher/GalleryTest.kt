@@ -10,7 +10,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
@@ -96,6 +98,15 @@ class GalleryTest {
         settle { shows("Configurações") }
         repeat(kotlin.math.abs(to - from)) { press(if (to > from) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP) }
         press(KeyEvent.KEYCODE_BUTTON_A)
+    }
+
+    /** By the letters on the screen; their row ends at the first result. */
+    private fun search(text: String, finds: String) {
+        assertFocused("Tecla a")
+        text.forEach { rule.onNodeWithContentDescription("Tecla $it").performSemanticsAction(SemanticsActions.OnClick) }
+        settle { shows(finds) }
+        repeat(6) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        assertFocused(finds)
     }
 
     private fun startedPackage() = shadowOf(rule.activity).nextStartedActivity?.component?.packageName
@@ -194,10 +205,7 @@ class GalleryTest {
         assertFocused("★ Favorito")
         frame("05-favorito")
         press(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_Y)
-        assertFocused("Buscar jogo")
-        rule.onNode(isFocused()).performTextInput("shadow")
-        settle { shows("Shadow of the Colossus") }
-        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        search("shadow", "Shadow of the Colossus")
         frame("03-busca")
     }
 

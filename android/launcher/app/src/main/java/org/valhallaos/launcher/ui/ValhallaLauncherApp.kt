@@ -106,6 +106,7 @@ fun ValhallaLauncherApp(
     val rates = screenRates()
     val gamesGrid = rememberLazyGridState()
     val appsGrid = rememberLazyGridState()
+    val letters = remember { LetterJump() }
 
     var panel by remember { mutableStateOf(false) }
     fun setPanel(open: Boolean) {
@@ -347,7 +348,10 @@ fun ValhallaLauncherApp(
         gamepad.onModalConfirm = { if (question != null) answer(cursor) else goTo(MenuEntry.entries[cursor]) }
         gamepad.onPreviousSection = { turnTab(-1) }
         gamepad.onNextSection = { turnTab(1) }
-        gamepad.onOptions = { if (detail == null) focused?.let { (item, card) -> openOptions(item, card) } }
+        gamepad.onLetter = { step -> letters.go(step) }
+        gamepad.onOptions = {
+            if (detail == null) focused?.let { (item, card) -> openOptions(item, card) } ?: run { query = query?.dropLast(1) }
+        }
         gamepad.onHome = {
             setPanel(false)
             menu = false
@@ -633,10 +637,10 @@ fun ValhallaLauncherApp(
                         }
                         section == Section.LIBRARY -> LibraryScreen(
                             library, libraryTab, { showLibrary(it) }, platform, { showLibrary(LibraryTab.PLATFORMS, it) },
-                            gamesGrid, pageFocus, returnTo, actions,
+                            gamesGrid, pageFocus, returnTo, actions, letters,
                             onSetup = { showSection(Section.SETTINGS) },
                         )
-                        section == Section.APPS -> AppsHome(library, appsGrid, pageFocus, returnTo, actions)
+                        section == Section.APPS -> AppsHome(library, appsGrid, pageFocus, returnTo, actions, letters)
                         section == Section.POWER -> PowerScreen(
                             power, pageFocus,
                             onChoice = { choice -> scope.launch { message = power.setGlobal(choice) } },
@@ -683,10 +687,13 @@ fun ValhallaLauncherApp(
                     card.isGame -> if (library.openGame?.id == card.id) "Voltar ao jogo" else "Jogar"
                     else -> "Abrir"
                 },
-                hasOptions = detail == null && card != null,
+                options = if (detail != null) null else if (card != null) "Opções" else if (query.isNullOrEmpty()) null else "Apagar",
                 onMenu = ::openMenu,
                 onPanel = { setPanel(true) },
                 setup = welcome,
+                letters = letters.ready,
+                search = query == null,
+                back = if (welcome) welcomeWifi else section != Section.HOME || detail != null || query != null,
             )
         }
         SideMenu(menu, cursor, { goTo(MenuEntry.entries[it]) }) { menu = false }

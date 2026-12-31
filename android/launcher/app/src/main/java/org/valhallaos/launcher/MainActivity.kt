@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
@@ -48,7 +49,7 @@ class MainActivity : ComponentActivity() {
 
     private val power by lazy { Power(supervisorFor(applicationContext)) }
     private val lights by lazy { StickLights.of(applicationContext) }
-    private val gamepad = GamepadRouter()
+    internal val gamepad = GamepadRouter()
     private val care by lazy { ScreenCare.of(this) }
     private var lighting = 0 // the key whose press only lit the page
     private var lightingTouch = false
@@ -142,6 +143,8 @@ class MainActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) return
+        // Back from a game played by touch: something is selected before the first press, which was lost.
+        if (isConsole(this)) window.decorView.post { gamepad.onWake() }
         WindowCompat.getInsetsController(window, window.decorView).run {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(if (isConsole(this@MainActivity)) WindowInsetsCompat.Type.systemBars() else WindowInsetsCompat.Type.statusBars())
@@ -199,6 +202,16 @@ class MainActivity : ComponentActivity() {
         val lit = care.touched()
         if (event.actionMasked == MotionEvent.ACTION_DOWN) lightingTouch = lit
         return lightingTouch || super.dispatchTouchEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.actionMasked == MotionEvent.ACTION_MOVE) {
+            gamepad.triggers(
+                maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE)),
+                maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS)),
+            )
+        }
+        return super.dispatchGenericMotionEvent(event)
     }
 
     /** The sticks. */

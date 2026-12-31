@@ -67,7 +67,7 @@ internal fun PadKeyboard(text: String, onText: (String) -> Unit, max: Int, first
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.PadKey(
+internal fun androidx.compose.foundation.layout.RowScope.PadKey(
     label: String, says: String, focus: FocusRequester? = null, on: Boolean = true, press: () -> Unit,
 ) = Box(
     Modifier.weight(1f).gamepadCard(press, focus).semantics { contentDescription = says }.height(40.dp),

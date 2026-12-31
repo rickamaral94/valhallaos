@@ -1,6 +1,5 @@
 package org.valhallaos.launcher.ui
 
-import android.view.KeyEvent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -34,11 +33,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -56,15 +51,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,7 +64,6 @@ import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import org.valhallaos.launcher.data.Library
-import org.valhallaos.launcher.data.RomFiles
 import org.valhallaos.launcher.data.RomSystems
 import org.valhallaos.launcher.data.isNative
 import org.valhallaos.launcher.model.LibraryItem
@@ -331,6 +322,7 @@ fun LibraryScreen(
     pageFocus: FocusRequester,
     returnTo: String?,
     actions: ItemActions,
+    jump: LetterJump,
     onSetup: () -> Unit,
 ) {
     val games = library.games
@@ -349,6 +341,7 @@ fun LibraryScreen(
         }
     }
     var marked by remember(tab, platform) { mutableStateOf<LibraryItem?>(null) }
+    var landing by remember(tab, platform) { mutableStateOf<String?>(null) }
     val listing = tab == LibraryTab.PLATFORMS && platform == null && games.isNotEmpty()
     val tabs = libraryTabs(library, tab)
     Column(Modifier.fillMaxSize()) {
@@ -385,20 +378,28 @@ fun LibraryScreen(
                 Modifier.padding(horizontal = PAGE_MARGIN, vertical = 14.dp),
             )
         }
-        val target = shown.firstOrNull { it.id == returnTo }?.id ?: shown.firstOrNull()?.id
+        val target = landing ?: shown.firstOrNull { it.id == returnTo }?.id ?: shown.firstOrNull()?.id
+        // Where every game is native, the mark says nothing.
+        val badge = tab != LibraryTab.NATIVE && platform != NATIVE
         val marking = ItemActions(actions.onPlay, actions.onOptions) { item, card, focused ->
-            if (focused) marked = item
+            if (focused) {
+                marked = item
+                if (item.id == landing) landing = null
+            }
             actions.onFocus(item, card, focused)
         }
         // New cards for each tab: one that stayed would not say again that it has the focus.
         androidx.compose.runtime.key(tab, platform) {
-            LibraryGrid(GAME_COLUMNS, grid) {
-                items(shown, key = { it.id }) { item ->
-                    Tile(
-                        item, item.id, pageFocus.takeIf { item.id == target }, marking, item.id in library.favorites,
-                        Modifier.fillMaxWidth().aspectRatio(.72f),
-                    )
+            Box {
+                LibraryGrid(GAME_COLUMNS, grid) {
+                    items(shown, key = { it.id }) { item ->
+                        Tile(
+                            item, item.id, pageFocus.takeIf { item.id == target }, marking, item.id in library.favorites,
+                            Modifier.fillMaxWidth().aspectRatio(.72f), badge = badge,
+                        )
+                    }
                 }
+                Letters(shown, marked?.id, landing, grid, pageFocus, jump) { landing = it }
             }
         }
     }
@@ -406,7 +407,7 @@ fun LibraryScreen(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LibraryGrid(columns: Int, state: LazyGridState, content: LazyGridScope.() -> Unit) {
+internal fun LibraryGrid(columns: Int, state: LazyGridState, content: LazyGridScope.() -> Unit) {
     val margin = with(LocalDensity.current) { 14.dp.toPx() }
     CompositionLocalProvider(LocalBringIntoViewSpec provides remember(margin) { RoomyScroll(margin) }) {
         LazyVerticalGrid(
@@ -443,7 +444,7 @@ private fun EmptyLibrary(pageFocus: FocusRequester, onSetup: () -> Unit) {
 
 /** A cover that is one focus stop. */
 @Composable
-private fun Tile(
+internal fun Tile(
     item: LibraryItem,
     card: String,
     focus: FocusRequester?,
@@ -451,6 +452,7 @@ private fun Tile(
     favorite: Boolean,
     coverSize: Modifier,
     says: String = item.title,
+    badge: Boolean = true,
 ) {
     val art = rememberArtwork(item)
     val interactionSource = remember { MutableInteractionSource() }
@@ -472,7 +474,7 @@ private fun Tile(
             },
     ) {
         Cover(item, art, Modifier.fillMaxSize().clip(RoundedCornerShape(CORNER)))
-        if (item.isNative) {
+        if (badge && item.isNative) {
             Text(
                 "NATIVO",
                 Modifier.align(Alignment.TopStart).padding(5.dp).background(Color(0xD9040D18), RoundedCornerShape(CORNER))
@@ -491,7 +493,7 @@ private fun Tile(
 
 /** An icon and its name on a flat panel. */
 @Composable
-private fun AppTile(item: LibraryItem, focus: FocusRequester?, actions: ItemActions) {
+internal fun AppTile(item: LibraryItem, focus: FocusRequester?, actions: ItemActions) {
     val art = rememberArtwork(item)
     val interactionSource = remember { MutableInteractionSource() }
     var focused by remember { mutableStateOf(false) }
@@ -524,92 +526,30 @@ fun AppsHome(
     pageFocus: FocusRequester,
     returnTo: String?,
     actions: ItemActions,
+    jump: LetterJump,
 ) {
     val apps = library.apps
-    val target = returnTo?.takeIf { id -> apps.any { it.id == id } } ?: apps.firstOrNull()?.id
+    var marked by remember { mutableStateOf<String?>(null) }
+    var landing by remember { mutableStateOf<String?>(null) }
+    val marking = ItemActions(actions.onPlay, actions.onOptions) { item, card, focused ->
+        if (focused) {
+            marked = item.id
+            if (item.id == landing) landing = null
+        }
+        actions.onFocus(item, card, focused)
+    }
+    val target = landing ?: returnTo?.takeIf { id -> apps.any { it.id == id } } ?: apps.firstOrNull()?.id
     Column(Modifier.fillMaxSize()) {
         PageTitle(
             "Aplicativos", if (apps.size == 1) "1 aplicativo" else "${apps.size} aplicativos",
             Modifier.padding(horizontal = PAGE_MARGIN).padding(bottom = 4.dp),
         )
         if (apps.isEmpty()) Note("Nenhum aplicativo disponível.", Modifier.padding(PAGE_MARGIN))
-        LibraryGrid(APP_COLUMNS, grid) {
-            items(apps, key = { it.id }) { AppTile(it, pageFocus.takeIf { _ -> it.id == target }, actions) }
-        }
-    }
-}
-
-@Composable
-fun SearchScreen(
-    library: Library,
-    pageFocus: FocusRequester,
-    returnTo: String?,
-    query: String,
-    onQuery: (String) -> Unit,
-    actions: ItemActions,
-) {
-    val keyboard = LocalSoftwareKeyboardController.current
-    val index = remember(library.games, library.apps) {
-        (library.games + library.apps).map { it to RomFiles.searchable("${it.title} ${groupOf(it)}") }
-    }
-    val found = remember(index, query) {
-        val words = RomFiles.searchable(query).split(' ').filter { it.isNotEmpty() }
-        if (words.isEmpty()) emptyList() else index.mapNotNull { (item, text) ->
-            item.takeIf { words.all { word -> word in text } }
-        }
-    }
-    val returning = returnTo != null && found.any { it.id == returnTo }
-    // Down must reach the first result; plain focus search prefers the rail.
-    val firstResult = remember { FocusRequester() }
-    val resultFocus = if (returning) pageFocus else firstResult
-    fun toResults() {
-        keyboard?.hide()
-        if (found.isNotEmpty()) resultFocus.requestFocus()
-    }
-    Column(Modifier.fillMaxSize().padding(top = 6.dp)) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQuery,
-            singleLine = true,
-            shape = RoundedCornerShape(CORNER),
-            textStyle = LocalTextStyle.current,
-            placeholder = { Text("Buscar jogo, app ou console") },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { toResults() }),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = PAGE_MARGIN)
-                .then(if (!returning) Modifier.focusRequester(pageFocus) else Modifier)
-                // A text field keeps the D-pad for its cursor; give the
-                // controller a way out and a way to bring the keyboard back.
-                .onPreviewKeyEvent { event ->
-                    val down = event.nativeKeyEvent.action == KeyEvent.ACTION_DOWN
-                    when (event.nativeKeyEvent.keyCode) {
-                        KeyEvent.KEYCODE_DPAD_DOWN -> {
-                            if (down) toResults()
-                            true
-                        }
-                        KeyEvent.KEYCODE_DPAD_CENTER -> {
-                            if (down) keyboard?.show()
-                            true
-                        }
-                        else -> false
-                    }
-                },
-        )
-        if (query.isNotBlank() && found.isEmpty()) {
-            Text("Nenhum resultado.", color = ValhallaColors.Muted, modifier = Modifier.padding(horizontal = PAGE_MARGIN, vertical = 20.dp))
-        }
-        LibraryGrid(GAME_COLUMNS, rememberLazyGridState()) {
-            val first = if (returning) returnTo else found.firstOrNull()?.id
-            items(found, key = { it.id }) { item ->
-                val focus = resultFocus.takeIf { item.id == first }
-                if (item.isGame) {
-                    Tile(item, item.id, focus, actions, item.id in library.favorites, Modifier.fillMaxWidth().aspectRatio(.72f))
-                } else {
-                    AppTile(item, focus, actions)
-                }
+        Box {
+            LibraryGrid(APP_COLUMNS, grid) {
+                items(apps, key = { it.id }) { AppTile(it, pageFocus.takeIf { _ -> it.id == target }, marking) }
             }
+            Letters(apps, marked, landing, grid, pageFocus, jump) { landing = it }
         }
     }
 }

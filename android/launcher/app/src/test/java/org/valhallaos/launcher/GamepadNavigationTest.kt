@@ -10,7 +10,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
@@ -101,6 +102,15 @@ class GamepadNavigationTest {
         settle { shows("Configurações") }
         repeat(kotlin.math.abs(to - from)) { press(if (to > from) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP) }
         press(KeyEvent.KEYCODE_BUTTON_A)
+    }
+
+    /** By the letters on the screen; their row ends at the first result. */
+    private fun search(text: String, finds: String) {
+        assertFocused("Tecla a")
+        text.forEach { rule.onNodeWithContentDescription("Tecla $it").performSemanticsAction(SemanticsActions.OnClick) }
+        settle { shows(finds) }
+        repeat(6) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        assertFocused(finds)
     }
 
     private fun startedPackage() = shadowOf(rule.activity).nextStartedActivity?.component?.packageName
@@ -211,15 +221,49 @@ class GamepadNavigationTest {
     fun ySearchesWithoutAccentsAndPlays() {
         addRoms()
         press(KeyEvent.KEYCODE_BUTTON_Y)
-        assertFocused("Buscar jogo")
-        rule.onNode(isFocused()).performTextInput("configuracoes")
-        settle { shows("Configurações") }
-        press(KeyEvent.KEYCODE_DPAD_DOWN)
-        assertFocused("Configurações")
+        search("configuracoes", "Configurações")
         press(KeyEvent.KEYCODE_BUTTON_A)
         assertEquals("com.android.settings", startedPackage())
         press(KeyEvent.KEYCODE_BUTTON_B)
         assertFocused("Chrono Trigger")
+    }
+
+    @Test
+    fun xErasesWhileSearchingAndBGoesHome() {
+        addRoms()
+        assertFalse("nada para onde voltar", rule.onAllNodes(hasText("Voltar")).fetchSemanticsNodes().isNotEmpty())
+        press(KeyEvent.KEYCODE_BUTTON_Y)
+        assertFocused("Tecla a")
+        assertFalse(shows("Apagar\n"))
+        press(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_BUTTON_A)
+        settle { shows("Nenhum resultado") }
+        press(KeyEvent.KEYCODE_BUTTON_X)
+        settle { shows("resultado") && !shows("Nenhum resultado") }
+        assertFocused("Tecla b")
+        assertTrue(rule.onAllNodes(hasText("Voltar")).fetchSemanticsNodes().isNotEmpty())
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        assertFocused("Chrono Trigger")
+    }
+
+    @Test
+    fun triggersJumpByLetterInTheLibrary() {
+        addRoms()
+        press(KeyEvent.KEYCODE_BUTTON_R2) // no list of letters on the home page
+        assertFocused("Chrono Trigger")
+        menu(0, 1)
+        assertFocused("Chrono Trigger")
+        assertTrue(shows("Letra"))
+        press(KeyEvent.KEYCODE_BUTTON_R2)
+        assertFocused("Hades")
+        rule.runOnUiThread { repeat(3) { rule.activity.gamepad.triggers(0f, 1f) } } // held: one jump
+        assertFocused("Lumines")
+        rule.runOnUiThread { rule.activity.gamepad.triggers(0f, 0f) }
+        press(KeyEvent.KEYCODE_BUTTON_L2)
+        assertFocused("Hades")
+        press(KeyEvent.KEYCODE_BUTTON_X)
+        assertFocused("Jogar")
+        press(KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_BUTTON_B)
+        assertFocused("Hades")
     }
 
     @Test
@@ -301,11 +345,7 @@ class GamepadNavigationTest {
         home(fromGame = true)
         assertFocused("Voltar ao jogo")
         press(KeyEvent.KEYCODE_BUTTON_Y)
-        assertFocused("Buscar jogo")
-        rule.onNode(isFocused()).performTextInput("colossus") // same emulator
-        settle { shows("Shadow of the Colossus") }
-        press(KeyEvent.KEYCODE_DPAD_DOWN)
-        assertFocused("Shadow of the Colossus")
+        search("colossus", "Shadow of the Colossus") // same emulator
         press(KeyEvent.KEYCODE_BUTTON_A)
         assertTrue(shows("Okami está aberto"))
         assertNull(startedPackage())
