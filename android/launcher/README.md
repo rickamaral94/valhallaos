@@ -47,7 +47,7 @@ porque lá `renameTo` não substitui um arquivo existente; no Android substitui.
 - Capas: `covers`/`images` dentro do console, `downloaded_media` do ES-DE, ou
   escolhida por jogo. Sem nenhuma dessas, busca pelo nome (`data/CoverMatch.kt`)
   no libretro-thumbnails (GitHub) e, para Switch e PS3, no GameTDB.com, cuja lista
-  de nomes vai reduzida em `assets/covers`. Desliga em Ajustes; nada é baixado com
+  de nomes vai reduzida em `assets/covers`. O cartão vermelho da eShop é trocado pela caixa de outra região ou só pela arte (`data/ShopCover.kt`); a caixa do Hades II vem do LaunchBox. Desliga em Ajustes; nada é baixado com
   um jogo aberto. Na dúvida o jogo fica sem capa, em vez de ganhar a errada.
 - Telas (`ui/`): Início (recentes; abas Favoritos, Plataformas e Aplicativos),
   Biblioteca, Aplicativos, Energia, Configurações, busca e opções por item.

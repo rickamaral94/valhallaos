@@ -17,6 +17,7 @@ import java.net.URL
  * - libretro-thumbnails, on GitHub: one public repository per console.
  * - GameTDB.com for Switch and PS3, which the first lacks. Its list of names
  *   ships inside the app (assets/covers), so only the pictures are fetched.
+ *   One box it lacks comes from LaunchBox.
  */
 class CoverSources(private val context: Context) {
 
@@ -58,14 +59,24 @@ class CoverSources(private val context: Context) {
     @Throws(IOException::class)
     fun picture(system: String, entry: CoverEntry): ByteArray? {
         if (system in GAMETDB) {
+            BOXES[entry.ref]?.let { box ->
+                try {
+                    return download(box, 4 * MB)
+                } catch (e: IOException) {
+                    // gone from there: as any other game
+                }
+            }
+            var card: ByteArray? = null
             regions(entry.ref).forEach { region ->
                 try {
-                    return download("https://art.gametdb.com/$system/coverM/$region/${entry.ref}.jpg", 4 * MB)
+                    val bytes = download("https://art.gametdb.com/$system/coverM/$region/${entry.ref}.jpg", 4 * MB)
+                    if (system != "switch" || !ShopCover.isOne(bytes)) return bytes
+                    if (card == null) card = bytes
                 } catch (e: Missing) {
                     // the next region may have it
                 }
             }
-            return null
+            return card?.let(ShopCover::art)
         }
         var name = entry.ref
         repeat(2) {
@@ -85,7 +96,7 @@ class CoverSources(private val context: Context) {
     }
 
     private fun regions(id: String) = when {
-        id.length == 5 -> listOf("US", "EN", "JA")
+        id.length == 5 -> listOf("US", "EN", "JA", "DE")
         id[2] == 'U' -> listOf("US")
         id[2] == 'E' -> listOf("EN")
         else -> listOf("JA", "US")
@@ -122,6 +133,9 @@ class CoverSources(private val context: Context) {
         const val MB = 1024 * 1024
         const val MONTH_MS = 30L * 24 * 60 * 60 * 1000
         val GAMETDB = setOf("switch", "ps3")
+
+        /** Sold in a box, which GameTDB does not have: LaunchBox's picture of it. */
+        val BOXES = mapOf("BA3FA" to "https://images.launchbox-app.com/6af357db-b3b5-460d-a3f8-1891aa5ef0cb.jpg") // Hades II
 
         /** Console games that run as an Android app here, and whose box they came in. */
         val PORTS = mapOf(

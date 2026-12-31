@@ -201,14 +201,15 @@ class Library(private val context: Context) {
         if (!(autoCovers || again) || !coverLock.tryLock()) return null
         try {
             forgetLostCovers()
+            val cards = shopCards()
             val now = System.currentTimeMillis()
             val tried = mutableSetOf<String>()
             var found = 0
             var missing = 0
             var offline = false
             while (true) { // folders added meanwhile bring more games
-                val wanted = games.filter { it.cover == null && it.id !in tried }
-                    .filter { again || now - prefs.getLong("noCover:${it.id}", 0) > RETRY_MS }
+                val wanted = (games.filter { it.cover == null && (again || now - prefs.getLong("noCover:${it.id}", 0) > RETRY_MS) } +
+                    everything.filter { it.id in cards }).filter { it.id !in tried }
                     .mapNotNull { item -> coverSources.question(item)?.let { item to it } }
                 if (wanted.isEmpty()) break
                 findingCovers = true
@@ -244,6 +245,7 @@ class Library(private val context: Context) {
                     edit.apply()
                 }
             }
+            if (!offline) prefs.edit().putBoolean(CARDS_CHECKED, true).apply()
             if (tried.isEmpty()) return if (again) "Todos os jogos conhecidos já têm capa." else null
             return when {
                 offline && found == 0 -> "Não foi possível buscar capas. O Wi-Fi está ligado?".takeIf { again }
@@ -267,6 +269,21 @@ class Library(private val context: Context) {
         foundCovers = foundCovers - lost
     }
 
+    /** Fetched before the launcher knew the eShop's red card: these are asked for again, once. */
+    private suspend fun shopCards(): Set<String> {
+        if (prefs.getBoolean(CARDS_CHECKED, false)) return emptySet()
+        val mine = foundCovers.filterKeys { it !in covers }
+        return withContext(Dispatchers.IO) {
+            mine.filterValues { uri ->
+                try {
+                    ShopCover.isOne(File(Uri.parse(uri).path.orEmpty()).readBytes())
+                } catch (e: IOException) {
+                    false
+                }
+            }.keys
+        }
+    }
+
     private class Picture(val uri: String?)
 
     private fun fetchCover(index: CoverMatch, system: String, item: LibraryItem, title: String): String? =
@@ -280,11 +297,15 @@ class Library(private val context: Context) {
 
     private fun keepCover(item: LibraryItem, bytes: ByteArray): String {
         coverFolder.mkdirs()
-        val name = MessageDigest.getInstance("SHA-1").digest(item.id.toByteArray()).joinToString("") { "%02x".format(it) }
+        val base = MessageDigest.getInstance("SHA-1").digest(item.id.toByteArray()).joinToString("") { "%02x".format(it) }
+        // A new picture under the old name would not be read again.
+        val old = File(coverFolder, base)
+        val name = if (old.exists()) "$base-2" else base
         val temp = File(coverFolder, "$name.tmp")
         val file = File(coverFolder, name)
         temp.writeBytes(bytes)
         if (!temp.renameTo(file)) throw IOException("não gravou $name")
+        if (name != base) old.delete()
         return Uri.fromFile(file).toString()
     }
 
@@ -440,6 +461,7 @@ class Library(private val context: Context) {
         const val MAX_RECENT = 10
         const val MAX_EXITS = 8
         const val AT_ONCE = 4
+        const val CARDS_CHECKED = "shopCardsChecked"
         const val RETRY_MS = 14L * 24 * 60 * 60 * 1000
     }
 }
