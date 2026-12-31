@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
             finish()
             return
         }
+        closeOthers()
         enableEdgeToEdge()
         // Android ended the launcher while a game was open: assume it still is.
         library.homePressed()
@@ -85,9 +86,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Opened by [org.valhallaos.launcher.lock.Updated], this page is an app like
+     * any other to Android, and the Home button then opens a second one.
+     */
+    private fun closeOthers() = getSystemService(ActivityManager::class.java)?.appTasks.orEmpty().forEach { task ->
+        try {
+            if (task.taskInfo.taskId != taskId && task.taskInfo.baseActivity?.className == javaClass.name) task.finishAndRemoveTask()
+        } catch (e: IllegalArgumentException) {
+            // it has just closed by itself
+        }
+    }
+
     /** Back from a game, a store or an uninstall: show what is there now. */
     override fun onStart() {
         super.onStart()
+        front = this
         GameSessionService.stop(this)
         val mem = ActivityManager.MemoryInfo()
         getSystemService(ActivityManager::class.java)?.getMemoryInfo(mem)
@@ -118,6 +132,8 @@ class MainActivity : ComponentActivity() {
         contentResolver.unregisterContentObserver(vendorChanges)
         contentResolver.unregisterContentObserver(lightChanges)
         covers?.cancel() // nothing is fetched behind a game
+        if (front !== this) return // another one has already taken over
+        front = null
         ArtLoader.background()
     }
 
@@ -221,6 +237,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        @SuppressLint("StaticFieldLeak") // only between onStart and onStop
+        var front: MainActivity? = null
         const val QUICK_RETURN_MS = 700L
         val VOLUME = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE)
     }
