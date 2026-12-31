@@ -281,12 +281,41 @@ class GamepadNavigationTest {
         press(KeyEvent.KEYCODE_BUTTON_X)
         assertFocused("Jogar")
         press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertFocused("Desempenho")
+        press(KeyEvent.KEYCODE_BUTTON_A)
         assertFocused("Modo de energia")
         press(KeyEvent.KEYCODE_BUTTON_A)
         repeat(4) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
         press(KeyEvent.KEYCODE_BUTTON_A)
         settle { shows("Só tem efeito na ROM Valhalla") } // no question in between
         assertFocused("Modo de energia")
+    }
+
+    @Test
+    fun aGamesPagesGoBackToWhereTheyWereOpened() {
+        addRoms()
+        press(KeyEvent.KEYCODE_BUTTON_X)
+        assertFocused("Jogar")
+        press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
+        assertFocused("Controles")
+        assertTrue(shows("Padrão"))
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertFocused("Mapear toques")
+        press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_A)
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        assertFocused("Turbo em A")
+        press(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_UP)
+        assertFocused("Jogar")
+        press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
+        press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_A)
+        assertFocused("Trocar capa")
+        assertFalse("out of the way", shows("Favoritar"))
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        assertFocused("Mais opções")
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        assertFocused("Chrono Trigger")
+        press(KeyEvent.KEYCODE_BUTTON_X) // from the start again
+        assertFocused("Jogar")
     }
 
     /** Android's Home button, with a game (or nothing) in front of the launcher. */

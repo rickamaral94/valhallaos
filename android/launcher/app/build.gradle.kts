@@ -15,8 +15,8 @@ android {
         applicationId = "org.valhallaos.launcher"
         minSdk = 29
         targetSdk = 35
-        versionCode = 61
-        versionName = "0.49.0"
+        versionCode = 62
+        versionName = "0.50.0"
     }
 
     buildTypes {

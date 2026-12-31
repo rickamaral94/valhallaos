@@ -143,6 +143,8 @@ fun ValhallaLauncherApp(
     var settingsTab by remember { mutableStateOf(SettingsTab.LIBRARY) }
     var query by remember { mutableStateOf<String?>(null) } // non-null: searching
     var detailId by remember { mutableStateOf<String?>(null) }
+    var group by remember(detailId) { mutableStateOf<DetailGroup?>(null) } // a page of that game
+    var cameFrom by remember(detailId) { mutableStateOf<DetailGroup?>(null) } // its row gets the focus on B
     var focused by remember { mutableStateOf<Pair<LibraryItem, String>?>(null) }
     var returnTo by remember { mutableStateOf<String?>(null) } // card that gets the focus on B
     var opening by remember { mutableStateOf(false) }
@@ -375,6 +377,7 @@ fun ValhallaLauncherApp(
             question != null -> question = null
             menu -> menu = false
             welcome -> welcomeWifi = false
+            group != null -> group = null
             detailId != null -> detailId = null
             query != null -> {
                 query = null
@@ -454,7 +457,7 @@ fun ValhallaLauncherApp(
     // Each page change removes the focused card: without this the controller
     // would have nothing selected.
     LaunchedEffect(
-        welcome, section, libraryTab, platform, settingsTab, detail?.id, query != null, library.loaded, library.games.isEmpty(), homePresses, wakes,
+        welcome, section, libraryTab, platform, settingsTab, detail?.id, group, query != null, library.loaded, library.games.isEmpty(), homePresses, wakes,
     ) {
         focusPage()
     }
@@ -580,7 +583,7 @@ fun ValhallaLauncherApp(
         ) {
             val running = power.state?.takeUnless { power.isSimulated }
             TopBar(running?.modeLabel, running?.limited == true, { gamepad.onSearch() }.takeIf { !welcome })
-            val page = if (welcome) "welcome" else detail?.id ?: if (query != null) "search" else section.name
+            val page = if (welcome) "welcome" else detail?.let { it.id + group?.name.orEmpty() } ?: if (query != null) "search" else section.name
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 Box(Modifier.fillMaxSize().pageEntrance(page)) {
                     val search = query
@@ -596,6 +599,12 @@ fun ValhallaLauncherApp(
                         )
                         detail != null -> DetailScreen(
                             item = detail,
+                            group = group,
+                            cameFrom = cameFrom,
+                            onGroup = {
+                                cameFrom = it
+                                group = it
+                            },
                             favorite = detail.id in library.favorites,
                             pageFocus = pageFocus,
                             saved = library.power(detail),

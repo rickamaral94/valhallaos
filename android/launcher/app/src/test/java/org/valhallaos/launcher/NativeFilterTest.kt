@@ -107,11 +107,14 @@ class NativeFilterTest {
         assertFalse("no empty tab", shows("Guardados"))
         repeat(8) { if ("Okami" !in focused()) press(KeyEvent.KEYCODE_DPAD_RIGHT) }
         press(KeyEvent.KEYCODE_BUTTON_X)
+        settle { shows("Mais opções") }
+        down("Mais opções")
+        press(KeyEvent.KEYCODE_BUTTON_A)
         settle { shows("Guardar só o arquivo") }
         down("Guardar só o arquivo")
         press(KeyEvent.KEYCODE_BUTTON_A)
         settle { shows("Voltar para a biblioteca") }
-        press(KeyEvent.KEYCODE_BUTTON_B)
+        press(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_B)
         settle { shows("Guardados") && !card("Okami") }
 
         // Another launch, and another reading of the folders: still out, still known.
@@ -124,9 +127,12 @@ class NativeFilterTest {
         press(KeyEvent.KEYCODE_BUTTON_L1) // from the first tab to the last
         settle { card("Okami") && !card("Ágil Corrida") }
         press(KeyEvent.KEYCODE_BUTTON_X)
+        settle { shows("Mais opções") }
+        down("Mais opções")
+        press(KeyEvent.KEYCODE_BUTTON_A)
         settle { shows("Voltar para a biblioteca") }
         down("Voltar para a biblioteca")
-        press(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_R1)
+        press(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_R1)
         settle { card("Okami") && card("Ágil Corrida") && !shows("Guardados") }
     }
 
