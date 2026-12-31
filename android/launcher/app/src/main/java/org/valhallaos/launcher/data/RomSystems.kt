@@ -145,6 +145,7 @@ object RomSystems {
         ),
         system(
             "ps3", "PlayStation 3", "playstation3", setOf("iso"),
+            Emulator("ARMSX3", listOf("com.armsx3/com.armsx2.Main"), action = VIEW),
             Emulator(
                 "aPS3e",
                 listOf("aenu.aps3e.premium/aenu.aps3e.EmulatorActivity", "aenu.aps3e/aenu.aps3e.EmulatorActivity"),

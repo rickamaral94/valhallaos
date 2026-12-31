@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.valhallaos.launcher.data.HeavyGames
+import org.valhallaos.launcher.data.RomSystems
 import org.valhallaos.launcher.model.CpuPlan
 import org.valhallaos.launcher.model.LibraryItem
 import org.valhallaos.launcher.model.PowerChoice
@@ -19,6 +20,11 @@ class HeavyGamesTest {
             rom("switch"), rom("wiiu"), app("dev.nxnative.android.peanuts"), app("dev.nxnative.android.evolved"),
             app("com.botwrecomp.android"), app("com.totkrecompandroid"),
         ).forEach { assertEquals(it.toString(), ultra, HeavyGames.modeFor(it)) }
+    }
+
+    @Test fun `PS3 is heavy and stops at Performance`() {
+        assertEquals(PowerChoice(PowerProfile.PERFORMANCE, 120), HeavyGames.modeFor(rom("ps3")))
+        assertEquals("ARMSX3", RomSystems.byId("ps3")?.emulators?.first()?.label)
     }
 
     @Test fun `each measured game brings its own plan`() {

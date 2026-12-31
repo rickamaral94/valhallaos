@@ -6,12 +6,13 @@ import org.valhallaos.launcher.model.PowerChoice
 import org.valhallaos.launcher.model.PowerProfile
 
 /**
- * What asks everything of this chip: Switch and Wii U games, and the native
+ * What asks everything of this chip: Switch, Wii U and PS3 games, and the native
  * ports of them. These open in Ultra and with the memory cleaned, unless the
- * person chose another mode for that game.
+ * person chose another mode for that game. PS3 stops at Performance: the
+ * processor holds it back, and Ultra's graphics and memory gave UFC 3 nothing.
  */
 object HeavyGames {
-    private val SYSTEMS = setOf("switch", "wiiu")
+    private val SYSTEMS = setOf("switch", "wiiu", "ps3")
 
     /** Ports are one app each, or one app that holds several games (Cherry Native). */
     fun isPort(packageName: String?): Boolean =
@@ -48,5 +49,5 @@ object HeavyGames {
      * while a game runs at a steady 60.
      */
     fun modeFor(item: LibraryItem): PowerChoice? =
-        if (!isHeavy(item)) null else PowerChoice(ready(item)?.mode ?: PowerProfile.ULTRA, PowerProfile.ULTRA.defaultRefreshHz)
+        if (!isHeavy(item)) null else PowerChoice(ready(item)?.mode ?: if (item.system == "ps3") PowerProfile.PERFORMANCE else PowerProfile.ULTRA, PowerProfile.ULTRA.defaultRefreshHz)
 }
