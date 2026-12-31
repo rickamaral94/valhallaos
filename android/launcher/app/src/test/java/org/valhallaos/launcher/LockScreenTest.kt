@@ -13,6 +13,7 @@ import org.robolectric.annotation.Config
 import org.valhallaos.launcher.lock.BootLock
 import org.valhallaos.launcher.lock.LockActivity
 import org.valhallaos.launcher.lock.LockScreen
+import org.valhallaos.launcher.lock.Updated
 
 /** When our lock screen is asked for; that it really covers Android's only a device shows. */
 @RunWith(RobolectricTestRunner::class)
@@ -28,6 +29,25 @@ class LockScreenTest {
         LockScreen.toggle(app)
         LockScreen.show(app)
         assertNull("turned off by the person", started)
+    }
+
+    @Test
+    fun anUpdateBringsHomeBackButNotOverAGame() {
+        shadowOf(app.packageManager).setSystemFeature("org.valhallaos.supervisor", true)
+        val updated = Intent(Intent.ACTION_MY_PACKAGE_REPLACED)
+        val prefs = app.getSharedPreferences("library", 0)
+        Updated().onReceive(app, updated)
+        assertEquals(MainActivity::class.java.name, started)
+        assertNull("not locked", started)
+        prefs.edit().putBoolean("inFront", false).commit()
+        Updated().onReceive(app, updated)
+        assertNull("a game is on screen", started)
+        shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
+        prefs.edit().putBoolean("inFront", true).commit()
+        Updated().onReceive(app, updated)
+        // the last one asked for comes first
+        assertEquals("in front of it", LockActivity::class.java.name, started)
+        assertEquals(MainActivity::class.java.name, started)
     }
 
     @Test

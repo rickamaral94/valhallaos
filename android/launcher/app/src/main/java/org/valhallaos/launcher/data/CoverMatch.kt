@@ -60,6 +60,17 @@ class CoverMatch(entries: List<CoverEntry>) {
             )?.first?.entry
     }
 
+    /** The game's own name for a file called by its code or by exactly these words; a near match is no name. */
+    fun official(title: String): String? {
+        val words = words(title)
+        val code = words.singleOrNull()
+        val name = known.firstOrNull { code != null && it.entry.ref.equals(code, ignoreCase = true) }?.entry?.name
+            ?: known.filter { it.words == words }.minByOrNull { it.entry.name.length }?.entry?.name
+            ?: return null
+        if (name.any(Char::isLowerCase)) return name
+        return name.split(' ').joinToString(" ") { if (it.length > 3) it.take(1) + it.drop(1).lowercase() else it }
+    }
+
     private fun starts(long: List<String>, short: List<String>) =
         long.size >= short.size && long.subList(0, short.size) == short
 

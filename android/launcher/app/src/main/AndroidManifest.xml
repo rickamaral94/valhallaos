@@ -173,6 +173,15 @@
             </intent-filter>
         </receiver>
 
+        <!-- Home again after an update, which closes it. -->
+        <receiver
+            android:name=".lock.Updated"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".game.GameSessionService"
             android:exported="false"

@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.UserManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import org.valhallaos.launcher.MainActivity
 import org.valhallaos.launcher.console.AlwaysLandscape
 import org.valhallaos.launcher.console.Farewell
 import org.valhallaos.launcher.console.PowerMenu
@@ -18,6 +19,7 @@ import org.valhallaos.launcher.console.Speakers
 import org.valhallaos.launcher.console.VolumeOverlay
 import org.valhallaos.launcher.console.hideAndroidBars
 import org.valhallaos.launcher.console.wearOurColors
+import org.valhallaos.launcher.data.Library
 import org.valhallaos.launcher.supervisor.ScreenLight
 import org.valhallaos.launcher.ui.isConsole
 
@@ -73,6 +75,29 @@ class BootLock : BroadcastReceiver() {
         val waiting = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
         // BootScreen has usually asked for it already.
         if (!LockActivity.open && (waiting || !LockScreen.unlockedOnce(context))) LockScreen.show(context)
+    }
+}
+
+/**
+ * Android closes the launcher to update it and does not open it again. With the
+ * screen off, unlocking then showed Android's empty recents (Odin, 31/12/2026).
+ */
+class Updated : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED || SafeStart.on || !isConsole(context)) return
+        val locked = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+        // A game on screen stays there.
+        if (LockScreen.unlockedOnce(context) && Library.wasInFront(context)) {
+            try {
+                context.startActivity(
+                    Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
+                )
+            } catch (e: RuntimeException) {
+                // The Home button still opens it.
+            }
+        }
+        if (locked) LockScreen.show(context)
     }
 }
 

@@ -45,6 +45,7 @@ class Library(private val context: Context) {
     private val coverSources = CoverSources(context)
     private val coverFolder = File(context.filesDir, "covers")
     private val coverLock = Mutex()
+    private var named = false // the names kept from an earlier version
 
     private var androidApps by mutableStateOf<List<LibraryItem>>(emptyList())
     private var gamesInside by mutableStateOf<List<LibraryItem>>(emptyList())
@@ -124,6 +125,27 @@ class Library(private val context: Context) {
         gamesInside = inside
         installed.seen(changes) // only now: a cancelled read must be made again
         loaded = true
+        if (!named) {
+            val before = roms
+            val after = withContext(Dispatchers.IO) { withNames(before) }
+            if (roms === before && after != before) {
+                roms = after
+                withContext(Dispatchers.IO) { writeCache(after) }
+            }
+            named = true
+        }
+    }
+
+    /** "v-hades ii" and "hr-bprwa" by the game's name. Only what is shown changes, never the file. */
+    private fun withNames(items: List<LibraryItem>): List<LibraryItem> {
+        val lists = mutableMapOf<String, CoverMatch>()
+        return items.map { item ->
+            val system = item.system
+            val released = RomFiles.released(item.title)
+            if (released == null || system == null || !coverSources.knowsNames(system)) return@map item
+            val name = lists.getOrPut(system) { coverSources.index(system) }.official(item.title) ?: RomFiles.written(released)
+            if (name == null) item else item.copy(title = name)
+        }
     }
 
     /** Reads every folder again. Returns a message for the user. */
@@ -138,7 +160,7 @@ class Library(private val context: Context) {
                     // Keep what we knew about a folder on a removed SD card.
                     readable { scanner.scan(Uri.parse(folder), art) }
                         ?: previous.filter { it.belongsTo(folder) }.also { unavailable++ }
-                }.distinctBy { it.id }
+                }.distinctBy { it.id }.let(::withNames)
             }
             roms = found.filter { rom -> folders.any { rom.belongsTo(it) } } // one may be gone by now
             val current = roms
@@ -349,6 +371,7 @@ class Library(private val context: Context) {
         openGame = null
         prefs.edit().putString("launched", "${bootCount()}\n$packageName\n${item.id}")
             .putString("launchedTitle", item.title)
+            .putBoolean(IN_FRONT, false)
             .putLong("launchedAt", System.currentTimeMillis()).apply()
     }
 
@@ -360,6 +383,7 @@ class Library(private val context: Context) {
 
     /** The launcher is on screen. Without Home before it, the game closed itself. */
     fun shown() {
+        prefs.edit().putBoolean(IN_FRONT, true).apply()
         if (launched != null) openGame = null
         launched = null
         if (openGame == null) prefs.edit().remove("launched").apply()
@@ -432,7 +456,7 @@ class Library(private val context: Context) {
         List(array.length()) { i ->
             val o = array.getJSONObject(i)
             LibraryItem(
-                id = o.getString("uri"), title = o.getString("title"), isGame = true,
+                id = o.getString("uri"), title = RomFiles.tidy(o.getString("title")), isGame = true,
                 system = o.getString("system"), uri = o.getString("uri"),
                 cover = if (o.has("cover")) o.getString("cover") else null,
                 panorama = if (o.has("panorama")) o.getString("panorama") else null,
@@ -457,11 +481,17 @@ class Library(private val context: Context) {
         Files.move(temp.toPath(), cache.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
 
-    private companion object {
-        const val MAX_RECENT = 10
-        const val MAX_EXITS = 8
-        const val AT_ONCE = 4
-        const val CARDS_CHECKED = "shopCardsChecked"
-        const val RETRY_MS = 14L * 24 * 60 * 60 * 1000
+    companion object {
+        private const val IN_FRONT = "inFront"
+
+        /** Whether the launcher, and not something opened from it, was the last thing on screen. */
+        fun wasInFront(context: Context) = context.getSharedPreferences("library", Context.MODE_PRIVATE)
+            .run { getBoolean(IN_FRONT, !contains("launched")) }
+
+        private const val MAX_RECENT = 10
+        private const val MAX_EXITS = 8
+        private const val AT_ONCE = 4
+        private const val CARDS_CHECKED = "shopCardsChecked"
+        private const val RETRY_MS = 14L * 24 * 60 * 60 * 1000
     }
 }

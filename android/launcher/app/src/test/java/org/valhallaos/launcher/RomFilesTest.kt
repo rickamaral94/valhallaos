@@ -22,6 +22,30 @@ class RomFilesTest {
     }
 
     @Test
+    fun whatSitesAndGroupsLeaveIsNotTheName() {
+        mapOf(
+            "Cities Skylines Base eShop NSP.nsp" to "Cities Skylines",
+            "The Legend of Zelda Breath of the Wild [01007EF00011E000] ROMSNS.COM.nsp" to "The Legend of Zelda Breath of the Wild",
+            "MediEvil 2 (PT) (www.romsportugues.com).bin.ecm" to "MediEvil 2",
+            "RE1 - Dublado (Nemesis Fandub).cue" to "Resident Evil 1",
+            "RE Code Veronica X (BR).iso" to "Resident Evil Code Veronica X",
+            "Resident Evil 3 DUB (BR) (T2.0).cue" to "Resident Evil 3",
+            "Memórias Despedaçadas PSP (BR-USA).iso" to "Memórias Despedaçadas",
+            "Driver 2 DUB (Disco 1).cue" to "Driver 2 · Disco 1",
+            // names that only look like it
+            "V-Rally 3.gba" to "V-Rally 3", "Reel Fishing.cue" to "Reel Fishing", "Dub Dash.nsp" to "Dub Dash",
+            "Base Jumping.cue" to "Base Jumping", "Need for Speed - ProStreet.iso" to "Need for Speed - ProStreet",
+        ).forEach { (file, name) ->
+            assertEquals(name, RomFiles.title(file))
+            assertEquals(name, RomFiles.tidy(name))
+        }
+        assertEquals("hades ii", RomFiles.released(RomFiles.title("v-hades_ii.nsp")))
+        assertEquals(null, RomFiles.released("V-Rally 4"))
+        assertEquals("Some Game III", RomFiles.written("some game iii"))
+        assertEquals(null, RomFiles.written("bprwa")) // a code nobody knows
+    }
+
+    @Test
     fun hidesTracksButKeepsLooseBins() {
         assertEquals(
             listOf("Crash.cue", "Outro.bin"),

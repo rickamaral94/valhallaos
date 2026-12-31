@@ -51,4 +51,16 @@ class CoverMatchTest {
             RomFiles.games(listOf("v-game.nsp", "v-game_v393216.nsp", "v-game_spanish_dlc.nsp"), switch),
         )
     }
+
+    @Test
+    fun `a file gets the game's name only when it is surely that game`() {
+        val names = CoverMatch(
+            listOf("BA3FA" to "Hades II", "ADM2B" to "Hades", "BPRWA" to "OCTOPATH TRAVELER 0", "BSYBA" to "EA SPORTS FC 27")
+                .map { (code, name) -> CoverEntry(name, code) },
+        )
+        assertEquals("Hades II", names.official("v-hades ii"))
+        assertEquals("Octopath Traveler 0", names.official("hr-bprwa"))
+        assertNull(names.official("v-hades iii"))
+        assertNull(names.official("hr-aaaaa"))
+    }
 }

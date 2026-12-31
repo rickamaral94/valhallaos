@@ -29,6 +29,9 @@ class CoverSources(private val context: Context) {
         else -> null
     }
 
+    /** Names come with the app only for these: nothing is asked of the internet. */
+    fun knowsNames(system: String?) = system in GAMETDB
+
     @Throws(IOException::class)
     fun index(system: String): CoverMatch {
         if (system in GAMETDB) {
