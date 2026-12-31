@@ -202,6 +202,22 @@ class GamepadNavigationTest {
         assertFocused("★ Lumines")
     }
 
+    /** Seen on the Odin: LB on the first tab went to the last, on the right (31/12/2026). */
+    @Test
+    fun theTabsOfTheHomePageStopAtBothEnds() {
+        addRoms()
+        fun open() = rule.onAllNodes(androidx.compose.ui.test.isSelected()).fetchSemanticsNodes().joinToString { it.config.toString() }
+        press(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_L1)
+        settle { "Favoritos" in open() }
+        press(KeyEvent.KEYCODE_BUTTON_R1)
+        settle { "Plataformas" in open() }
+        press(KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R1)
+        settle { "Aplicativos" in open() }
+        press(KeyEvent.KEYCODE_BUTTON_L1)
+        settle { "Plataformas" in open() }
+        assertFocused("Chrono Trigger")
+    }
+
     @Test
     fun foldersStayBehindOneRowAndLeaveOnlyWhenConfirmed() {
         addRoms()

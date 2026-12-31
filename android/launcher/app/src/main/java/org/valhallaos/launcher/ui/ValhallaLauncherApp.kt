@@ -223,17 +223,22 @@ fun ValhallaLauncherApp(
     /** LB and RB: the tabs of whichever page is showing. */
     fun turnTab(step: Int) {
         if (welcome || detailId != null || query != null) return
+        // Side by side, the tabs stop at the ends: going round, LB on the first one jumped to
+        // the right. The subjects of the settings, one under the other, do go round.
+        fun <T> List<T>.beside(now: T) = getOrNull(indexOf(now) + step)
+        val tabs = libraryTabs(library, libraryTab)
+        if (section == Section.HOME && HomeTab.entries.beside(homeTab) == null) return
+        if (section == Section.LIBRARY && tabs.beside(libraryTab) == null) return
         message = null
         returnTo = null
-        fun <T> List<T>.beside(now: T) = this[(indexOf(now) + step).mod(size)]
         when (section) {
-            Section.HOME -> homeTab = HomeTab.entries.beside(homeTab)
+            Section.HOME -> homeTab = HomeTab.entries.beside(homeTab) ?: homeTab
             Section.LIBRARY -> {
                 platform = null
                 focused = null
-                libraryTab = libraryTabs(library, libraryTab).beside(libraryTab)
+                libraryTab = tabs.beside(libraryTab) ?: libraryTab
             }
-            Section.SETTINGS -> settingsTab = settingsTabs(lights, isConsole(context)).beside(settingsTab)
+            Section.SETTINGS -> settingsTab = settingsTabs(lights, isConsole(context)).let { it[(it.indexOf(settingsTab) + step).mod(it.size)] }
             Section.APPS, Section.POWER -> Unit
         }
     }

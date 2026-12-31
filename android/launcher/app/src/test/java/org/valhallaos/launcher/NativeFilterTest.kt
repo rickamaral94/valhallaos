@@ -124,7 +124,7 @@ class NativeFilterTest {
         assertFalse(again.games.any { it.title == "Okami" })
         assertTrue("the file is untouched", FakeStorage.files.any { "Okami" in it })
 
-        press(KeyEvent.KEYCODE_BUTTON_L1) // from the first tab to the last
+        repeat(5) { press(KeyEvent.KEYCODE_BUTTON_R1) } // from the first tab to the last
         settle { card("Okami") && !card("Ágil Corrida") }
         press(KeyEvent.KEYCODE_BUTTON_X)
         settle { shows("Mais opções") }
@@ -132,7 +132,8 @@ class NativeFilterTest {
         press(KeyEvent.KEYCODE_BUTTON_A)
         settle { shows("Voltar para a biblioteca") }
         down("Voltar para a biblioteca")
-        press(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_R1)
+        press(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_B)
+        repeat(5) { press(KeyEvent.KEYCODE_BUTTON_L1) }
         settle { card("Okami") && card("Ágil Corrida") && !shows("Guardados") }
     }
 

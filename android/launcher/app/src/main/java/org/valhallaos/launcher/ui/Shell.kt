@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
@@ -170,14 +171,14 @@ internal fun Footer(
     }
 }
 
-/** A controller button, drawn. */
+/** A controller button, drawn; not [lit]: it does nothing right now. */
 @Composable
-internal fun Key(name: String) {
+internal fun Key(name: String, lit: Boolean = true) {
     val round = name.length == 1 && name != "≡"
     Text(
         name,
         color = Color.White, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-        modifier = Modifier
+        modifier = Modifier.alpha(if (lit) 1f else .3f)
             .border(1.2.dp, Color(0xE6FFFFFF), if (round) CircleShape else RoundedCornerShape(5.dp))
             .widthIn(min = if (round) 19.dp else 23.dp)
             .padding(horizontal = if (name.length > 1) 5.dp else 0.dp, vertical = if (round) 3.dp else 2.dp),
@@ -197,7 +198,7 @@ internal fun Hint(button: String, action: String, modifier: Modifier = Modifier)
 internal fun TabStrip(labels: List<String>, current: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val accent = LocalAccent.current
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        Key("LB")
+        Key("LB", lit = current > 0)
         labels.forEachIndexed { index, label ->
             val on = index == current
             Text(
@@ -209,7 +210,7 @@ internal fun TabStrip(labels: List<String>, current: Int, onSelect: (Int) -> Uni
                 }.padding(top = 5.dp, bottom = 6.dp),
             )
         }
-        Key("RB")
+        Key("RB", lit = current < labels.lastIndex)
     }
 }
 

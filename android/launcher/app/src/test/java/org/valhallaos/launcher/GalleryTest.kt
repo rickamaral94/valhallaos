@@ -156,7 +156,7 @@ class GalleryTest {
         menu(0, 1)
         assertFocused("Chrono Trigger")
         frame("20-biblioteca")
-        press(KeyEvent.KEYCODE_BUTTON_L1)
+        repeat(4) { press(KeyEvent.KEYCODE_BUTTON_R1) }
         settle { shows("5 jogos") || shows("1 jogo") }
         frame("21-plataformas")
         press(KeyEvent.KEYCODE_BUTTON_START)
