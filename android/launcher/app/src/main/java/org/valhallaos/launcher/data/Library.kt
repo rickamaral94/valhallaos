@@ -200,6 +200,7 @@ class Library(private val context: Context) {
     suspend fun findCovers(again: Boolean = false): String? {
         if (!(autoCovers || again) || !coverLock.tryLock()) return null
         try {
+            forgetLostCovers()
             val now = System.currentTimeMillis()
             val tried = mutableSetOf<String>()
             var found = 0
@@ -254,6 +255,16 @@ class Library(private val context: Context) {
             findingCovers = false
             coverLock.unlock()
         }
+    }
+
+    /** A picture noted but no longer on disk would hide the game behind its app's icon, and never be fetched again. */
+    private suspend fun forgetLostCovers() {
+        val lost = withContext(Dispatchers.IO) {
+            foundCovers.filterValues { uri -> Uri.parse(uri).let { it.scheme == "file" && !File(it.path.orEmpty()).exists() } }.keys
+        }
+        if (lost.isEmpty()) return
+        prefs.edit().apply { lost.forEach { remove("auto:$it") } }.apply()
+        foundCovers = foundCovers - lost
     }
 
     private class Picture(val uri: String?)

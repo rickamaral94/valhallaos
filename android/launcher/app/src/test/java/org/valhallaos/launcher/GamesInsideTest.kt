@@ -66,6 +66,20 @@ class GamesInsideTest {
         assertEquals(listOf("EA SPORTS FC 27"), library().stored.map { it.title })
     }
 
+    /** On the console three games showed Peanuts' icon: their pictures were noted, but gone from disk. */
+    @Test
+    fun aCoverGoneFromDiskIsForgotten() = runBlocking {
+        apps.setHasShortcutHostPermission(true)
+        val prefs = context.getSharedPreferences("library", Context.MODE_PRIVATE)
+        val kept = java.io.File(context.filesDir, "kept").apply { writeText("x") }
+        val (fc, mario) = listOf("0100C49025D3E000", "0100152000022000").map { "auto:app:${FakeDevice.HOLDER}#game-$it" }
+        prefs.edit().putString(fc, "file://${context.filesDir}/lost").putString(mario, "file://$kept").commit()
+        val library = library()
+        library.findCovers()
+        assertFalse(prefs.contains(fc) && prefs.getString(fc, "")!!.endsWith("/lost"))
+        assertEquals("file://$kept", library.games.first { it.title == "Mario Kart 8 Deluxe" }.cover)
+    }
+
     @Test
     fun withoutBeingTheHomeTheAppKeepsItsCard() {
         apps.setHasShortcutHostPermission(false)
