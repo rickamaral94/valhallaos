@@ -145,6 +145,17 @@ class LibraryTest {
     }
 
     /** Seen on the Odin: Eden's process was there, its page was not (31/12/2026). */
+    /** Android counts a new start only after its first screens: the lock screen came before. */
+    @Test
+    fun theLockScreenNamesNoGameFromBeforeTheReboot() {
+        library.markOpened(game("Okami"), "xyz.aethersx2.android")
+        assertEquals("Okami", Library.openTitle(context))
+        val prefs = context.getSharedPreferences("library", Context.MODE_PRIVATE)
+        prefs.edit().putLong("launchedAt", System.currentTimeMillis() - 60 * 60 * 1000L).commit()
+        assertNull(Library.openTitle(context))
+        assertNull(Library(context).apply { homePressed(); shown() }.openGame)
+    }
+
     @Test
     fun aGameWithoutAPageIsNotOpen() = runBlocking {
         library.markOpened(game("Okami"), "xyz.aethersx2.android")

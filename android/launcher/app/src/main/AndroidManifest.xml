@@ -67,9 +67,13 @@
         <provider android:authorities="lineagesettings" />
     </queries>
 
+    <!-- What is drawn over a game (FPS panel, side menu, volume) leaves the
+         graphics chip to the game: each picture it drew there could stall it
+         for a fifth of a second. The launcher's own pages use the chip. -->
     <application
         android:name=".lock.ValhallaApplication"
         android:allowBackup="false"
+        android:hardwareAccelerated="false"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
@@ -77,6 +81,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:hardwareAccelerated="true"
             android:theme="@style/Theme.ValhallaLauncher.Home"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:exported="true"
@@ -105,6 +110,7 @@
         <!-- Drawn over Android's lock, which still asks for the PIN (lock/LockScreen.kt). -->
         <activity
             android:name=".lock.LockActivity"
+            android:hardwareAccelerated="true"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:directBootAware="true"
             android:excludeFromRecents="true"
@@ -118,6 +124,7 @@
         <!-- Held power button on Valhalla OS (console/PowerMenu.kt). -->
         <activity
             android:name=".console.PowerMenu"
+            android:hardwareAccelerated="true"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:excludeFromRecents="true"
             android:exported="true"
@@ -128,6 +135,7 @@
         <!-- Every button as the system receives it (console/PadTest.kt). -->
         <activity
             android:name=".console.PadTest"
+            android:hardwareAccelerated="true"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:exported="false"
             android:screenOrientation="sensorLandscape" />
@@ -135,6 +143,7 @@
         <!-- Home only while no real one can run, in place of Android's "starting" text. -->
         <activity
             android:name=".lock.BootScreen"
+            android:hardwareAccelerated="true"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:directBootAware="true"
             android:excludeFromRecents="true"
@@ -152,6 +161,7 @@
         <!-- When the launcher keeps closing itself (lock/SafeStart.kt). The icon only shows then. -->
         <activity
             android:name=".lock.SafeActivity"
+            android:hardwareAccelerated="true"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:exported="false"
             android:screenOrientation="sensorLandscape"

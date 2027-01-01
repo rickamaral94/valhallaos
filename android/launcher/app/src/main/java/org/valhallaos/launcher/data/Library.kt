@@ -3,7 +3,9 @@ package org.valhallaos.launcher.data
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -423,12 +425,11 @@ class Library(private val context: Context) {
 
     private fun readLaunched(): OpenGame? {
         val parts = prefs.getString("launched", null)?.split('\n', limit = 3) ?: return null
-        if (parts.size != 3 || parts[0] != bootCount()) return null // nothing survives a reboot
+        if (parts.size != 3 || !sameStart(context, prefs)) return null
         return OpenGame(id = parts[2], packageName = parts[1])
     }
 
-    private fun bootCount(): String =
-        Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0).toString()
+    private fun bootCount() = bootCount(context)
 
     fun markPlayed(item: LibraryItem) {
         recent = (listOf(item.id) + (recent - item.id)).take(MAX_RECENT)
@@ -496,6 +497,23 @@ class Library(private val context: Context) {
         /** Whether the launcher, and not something opened from it, was the last thing on screen. */
         fun wasInFront(context: Context) = context.getSharedPreferences("library", Context.MODE_PRIVATE)
             .run { getBoolean(IN_FRONT, !contains("launched")) }
+
+        /** What the lock screen calls the open game, without a [Library] of its own. */
+        fun openTitle(context: Context): String? = context.getSharedPreferences("library", Context.MODE_PRIVATE)
+            .run { getString("launchedTitle", null).takeIf { contains("launched") && sameStart(context, this) } }
+
+        /**
+         * Nothing survives a reboot. Android counts the new start only some time
+         * after the first screens, so the hour it was opened has a say too.
+         */
+        private fun sameStart(context: Context, prefs: SharedPreferences): Boolean {
+            val started = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+            return prefs.getString("launched", null)?.substringBefore('\n') == bootCount(context) &&
+                prefs.getLong("launchedAt", Long.MAX_VALUE) >= started
+        }
+
+        private fun bootCount(context: Context): String =
+            Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0).toString()
 
         private const val MAX_RECENT = 10
         private const val MAX_EXITS = 8

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import org.valhallaos.launcher.data.Library
 import org.valhallaos.launcher.ui.Fjord
 import org.valhallaos.launcher.ui.Hint
 import org.valhallaos.launcher.ui.LockClock
@@ -51,8 +52,7 @@ class LockActivity : ComponentActivity() {
         open = true
         setShowWhenLocked(true)
         enableEdgeToEdge()
-        val game = if (!LockScreen.unlockedOnce(this)) null else getSharedPreferences("library", Context.MODE_PRIVATE)
-            .run { getString("launchedTitle", null).takeIf { contains("launched") } }
+        val game = if (!LockScreen.unlockedOnce(this)) null else Library.openTitle(this)
         setContent {
             ValhallaLauncherTheme { LockPage(game, onUnlock = ::unlock) }
         }
